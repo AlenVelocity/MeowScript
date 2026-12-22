@@ -6,6 +6,17 @@ use std::{
     time::Duration,
 };
 
+fn eval(script: &str) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_meowscript"))
+        .args(["eval", script])
+        .env_remove("HTTP_PROXY")
+        .env_remove("http_proxy")
+        .env_remove("ALL_PROXY")
+        .env_remove("all_proxy")
+        .output()
+        .unwrap()
+}
+
 fn server(options: &str, respond: impl FnOnce(TcpStream) + Send + 'static) -> Output {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
@@ -23,14 +34,7 @@ fn server(options: &str, respond: impl FnOnce(TcpStream) + Send + 'static) -> Ou
         purr(r's status, r's ok, r's headers["x-cat"], r's body);
     "#
     );
-    let output = Command::new(env!("CARGO_BIN_EXE_meowscript"))
-        .args(["eval", &script])
-        .env_remove("HTTP_PROXY")
-        .env_remove("http_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("all_proxy")
-        .output()
-        .unwrap();
+    let output = eval(&script);
     worker.join().unwrap();
     output
 }
@@ -115,14 +119,7 @@ fn a_second_request_uses_the_same_connection() {
     let script = format!(
         r#"pawckage "nya:prowl"; fur i ~ 2 {{ purr(fetch("http://{addr}/", {{ timeout: 3000 }})'s body); }}"#
     );
-    let out = Command::new(env!("CARGO_BIN_EXE_meowscript"))
-        .args(["eval", &script])
-        .env_remove("HTTP_PROXY")
-        .env_remove("http_proxy")
-        .env_remove("ALL_PROXY")
-        .env_remove("all_proxy")
-        .output()
-        .unwrap();
+    let out = eval(&script);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "Tom\nLuna\n");
     worker.join().unwrap();
 }
@@ -143,11 +140,95 @@ fn timeout_is_io() {
 #[test]
 fn says_what_is_wrong_with_a_url() {
     for url in ["file:///etc/hosts", "example.com", "http://a b", ""] {
-        let out = Command::new(env!("CARGO_BIN_EXE_meowscript"))
-            .args(["eval", &format!(r#"pawckage "nya:prowl"; fetch("{url}");"#)])
-            .output()
-            .unwrap();
+        let out = eval(&format!(r#"pawckage "nya:prowl"; fetch("{url}");"#));
         let text = String::from_utf8_lossy(&out.stderr);
         assert!(text.contains("a full http:// or https:// URL"), "{text}");
     }
+}
+
+/// Answers every request with a redirect to `to` and that status, or says what it was asked.
+fn redirecting_site(to: String) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for socket in listener.incoming() {
+            let mut socket = socket.unwrap();
+            let to = to.clone();
+            thread::spawn(move || {
+                let mut reader = BufReader::new(socket.try_clone().unwrap());
+                let mut head = String::new();
+                while reader.read_line(&mut head).unwrap_or(0) > 0 {
+                    if !head.ends_with("\r\n\r\n") {
+                        continue;
+                    }
+                    let value = |name: &str| {
+                        head.lines()
+                            .find_map(|l| l.to_lowercase().strip_prefix(name).map(str::to_owned))
+                            .unwrap_or("none".into())
+                    };
+                    let length = value("content-length: ").parse().unwrap_or(0);
+                    let mut body = vec![0; length];
+                    reader.read_exact(&mut body).unwrap();
+                    let (method, path) = head.split_once(" /").unwrap();
+                    let path = path.split(' ').next().unwrap();
+                    let (status, location, answer) = match path.split_once('-') {
+                        Some((status, "loop")) => (status, format!("/{path}"), String::new()),
+                        Some((status, "away")) => (status, format!("{to}/end"), String::new()),
+                        Some((status, _)) => (status, "end".into(), String::new()),
+                        None => {
+                            let body = String::from_utf8(body).unwrap();
+                            let (kind, key) = (value("content-type: "), value("authorization: "));
+                            (
+                                "200",
+                                String::new(),
+                                format!("{method} {body} {kind} {key}"),
+                            )
+                        }
+                    };
+                    write!(
+                        socket,
+                        "HTTP/1.1 {status} X\r\nLocation: {location}\r\nContent-Length: {}\r\n\r\n{answer}",
+                        answer.len()
+                    )
+                    .unwrap();
+                    head.clear();
+                }
+            });
+        }
+    });
+    format!("http://{addr}")
+}
+
+#[test]
+fn redirects_keep_what_a_browser_would_keep() {
+    let other = redirecting_site(String::new());
+    let site = redirecting_site(other);
+    let json = "application/json";
+    let put = format!("PUT [1] {json}");
+    let post = format!("POST [1] {json}");
+    for (method, path, expected) in [
+        ("POST", "301-here", "GET  none key".to_owned()),
+        ("POST", "302-here", "GET  none key".into()),
+        ("POST", "303-here", "GET  none key".into()),
+        ("POST", "307-here", format!("{post} key")),
+        ("POST", "308-here", format!("{post} key")),
+        ("PUT", "301-here", format!("{put} key")),
+        ("PUT", "302-here", format!("{put} key")),
+        ("PUT", "303-here", "GET  none key".into()),
+        ("PUT", "308-here", format!("{put} key")),
+        ("PUT", "307-away", format!("{put} none")),
+        ("POST", "302-away", "GET  none none".into()),
+    ] {
+        let out = eval(&format!(
+            r#"pawckage "nya:prowl"; purr(fetch("{site}/{path}", {{ method: "{method}", headers: {{ authorization: "key" }}, body: [1], timeout: 3000 }})'s body);"#
+        ));
+        let text = String::from_utf8_lossy(&out.stdout);
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(text.trim_end(), expected, "{method} {path} {error}");
+    }
+    let out = eval(&format!(
+        r#"pawckage "nya:prowl"; fetch("{site}/302-loop");"#
+    ));
+    let error = String::from_utf8_lossy(&out.stderr);
+    assert!(error.contains("redirects more than 5 times"), "{error}");
 }
