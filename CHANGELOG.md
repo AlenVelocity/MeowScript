@@ -32,6 +32,8 @@ Error handling, text templates, `self`, default arguments and `+=`. And hardenin
 
 ### Standard library
 
+- New: `nya:jsonya` reads and writes JSON, and `nya:prowl` fetches HTTP and HTTPS URLs on the command line.
+- New: `nya:hunt` searches whiskers with regular expressions, and `nya:meowment` reads, builds and formats dates in UTC or local time.
 - New: `args` in `nya:clawtility`, and `code_at` and `from_code` in `nya:whiskers`.
 
 ### Command line

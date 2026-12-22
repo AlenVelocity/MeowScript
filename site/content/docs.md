@@ -295,6 +295,68 @@ purr(lives_left(2));
 
 File pawckages need a filesystem, so they work from the command line but not in the browser playground.
 
+## JSON, HTTP, patterns and dates
+
+### JSON with nya:jsonya
+
+`from_json(text)` reads one JSON value. Objects keep their key order. A repeated key keeps its last value. Numbers have the same precision as other MeowScript numbers, so keep long IDs in quotes.
+
+```meow
+pawckage "nya:jsonya";
+
+scratch bowl = from_json("{\"flavour\":\"tuna\",\"full\":false}");
+amew bowl's full = purrfect;
+purr(to_json(bowl, 2));
+```
+
+`to_json(value)` writes compact JSON. Give it 1 to 10 spaces for indentation, or 0 for compact output. Leave out pawctions, infinities, NaN and containers that hold themselves. Nesting stops at 48 levels. The reader accepts up to 500,000 values.
+
+### HTTP with nya:prowl
+
+On the command line, `fetch(url)` waits for a GET request over HTTP or HTTPS. For example, `scratch reply = fetch("https://example.com");` gives an object with `status`, `ok` (200 through 299), `headers` and a UTF-8 `body`. Read a header with `reply's headers["content-type"]`. Names are lowercase and the last value wins.
+
+Pass an object as the second argument to set `method`, `headers` (whiskers for each value), `body` or `timeout` (whole milliseconds from 1 to 86,400,000). A body changes the default method to POST. Whiskers go as written. An object or furrball goes as JSON with `Content-Type: application/json` unless you set that header yourself.
+
+A 404 is a reply. A failed connection, a timeout (30 seconds by default), more than five redirects or a response over 16 MB raises an IO error. The playground has no network access.
+
+### Regular expressions with nya:hunt
+
+Give the text first and the pattern second. `regex_test` answers yes or no. `regex_find` gives the first match or `mew`, and `regex_all` gives a furrball of non-overlapping matches.
+
+```meow
+pawckage "nya:hunt";
+
+scratch hit = regex_find("🐾 cat 12", "cat (?<id>\\d+)");
+purr(hit's text, hit's index);    // cat 12 2
+purr(hit's named's id);            // 12
+purr(regex_split("a, b;c", "[,;] *"));
+purr(regex_replace("a1b2", "\\d", "#"));  // a#b#
+```
+
+The index counts characters from zero. `groups[0]` holds the whole match, `groups[1]` the first capture, and so on. An optional group that didn't match gives `mew`. Replacement text is literal, including dollar signs.
+
+Patterns use [regex-lite syntax](https://docs.rs/regex-lite/latest/regex_lite/#syntax). Double each backslash in a whiskers literal. A dot matches one character except a newline. Shorthands like `\w` and `\d` and case folding with `(?i)` cover ASCII. There are no backreferences or lookarounds. Patterns allow 4 KB of text, 32 captures and 128 KB of compiled instructions. For long inputs with many matches, search smaller pieces to stay within the repeated search budget.
+
+### Dates with nya:meowment
+
+Dates are milliseconds since midnight on 1 January 1970 UTC, just like `now()` in `nya:clawtility`. Years run from 0000 to 9999. Months start at 1.
+
+```meow
+pawckage "nya:meowment";
+
+scratch t = parse_date("2024-02-29T23:30:00-02:00");
+purr(format_date(t));                  // 2024-03-01T01:30:00.000Z
+scratch parts = date_parts(t);
+amew parts's hour = 9;
+purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));  // 2024-03-01 09:30
+```
+
+`parse_date` reads an ISO calendar date or timestamp with seconds. A missing time zone means UTC. `make_date` needs `year`, `month` and `day`. The other fields from `date_parts` are `hour`, `minute`, `second` and `millisecond`, each zero by default.
+
+`format_date` writes ISO text by default. In a custom format, use `%Y`, `%m`, `%d` for the date, `%H`, `%M`, `%S` for the time, `%3f` for milliseconds and `%%` for a percent sign.
+
+Pass `purrfect` last to `date_parts`, `make_date` or `format_date` to use the computer's local time zone. If a clock change repeats an hour, `make_date` picks the earlier one. If it skips an hour, that time is an error.
+
 ## Errors
 
 Every error says what went wrong and points at where:
