@@ -340,7 +340,9 @@ A second argument says more about the request:
 | `body` | whiskers, sent as they are, or an object or furrball, sent as JSON |
 | `timeout` | how many milliseconds to wait, 30,000 by default |
 
-A 404 is an answer like any other, so check `ok`. No answer is an error of the kind `"io"`: no connection, too slow, or more than five redirects.
+A 404 is an answer like any other, so check `ok`. These are errors of the kind `"io"`: no connection, too slow, more than five redirects, or a body that isn't UTF-8.
+
+Redirects work as in a browser. After a 307 or 308, the next request is the same as yours. After a 303 it is a `GET` without the body, and so it is for a `POST` after a 301 or 302. Another site doesn't get your `authorization` and `cookie` headers.
 
 ### Regular expressions with nya:hunt
 
@@ -497,9 +499,9 @@ A program that asks for too much gets an error instead of taking the computer do
 | Calls inside calls | 10,000 |
 | Brackets, blocks and other parts inside each other | about 200, or 60 in the playground |
 | JSON inside JSON | the same |
-| Values in one JSON text | 10 million |
-| Matches from one `regex_all` | 1 million |
+| Values that `from_json` reads from one text | 10 million |
+| Matches from one `regex_all` | 1 million, or fewer if the pattern has more than nine groups |
 | Pawckages importing pawckages | 32 |
 | Whiskers, and so a page from `fetch` | 256 MB |
-| Numbers from one `range` | 10 million |
+| Numbers from one `range`, or pieces from one `split`, `chars` or `regex_split` | 10 million |
 | Built-ins calling pawctions that call built-ins, such as `map` in `map` | the stack there is; 40 in the playground |
