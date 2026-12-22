@@ -168,7 +168,7 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
     while (i < line.length && IDENT.test(line[i])) i++;
     const word = line.slice(pos, i);
     // The name after `'s` is a property, never a keyword, and so is a key in an object.
-    if (isProperty || /^\s*:/.test(line.slice(i))) return ["property", i];
+    if (isProperty || /^(?:\s|\/\*.*?\*\/)*:/.test(line.slice(i))) return ["property", i];
     if (ATOMS.has(word)) return ["atom", i];
     if (KEYWORD_SET.has(word)) return ["keyword", i];
     let j = i;

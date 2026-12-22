@@ -31,6 +31,16 @@ impl ErrorKind {
         }
     }
 
+    /// The ones that the interpreter finds while a program runs.
+    const CAUGHT: [ErrorKind; 6] = [
+        ErrorKind::Name,
+        ErrorKind::Type,
+        ErrorKind::Arity,
+        ErrorKind::Import,
+        ErrorKind::Io,
+        ErrorKind::Runtime,
+    ];
+
     /// What `caught` sees as the error's `kind`.
     pub fn word(self) -> &'static str {
         match self {
@@ -91,22 +101,29 @@ pub struct TracedCall {
     pub file: Option<Rc<SourceFile>>,
 }
 
-/// The text for an error that was caught and then `yowl`ed as it was.
+/// The text for an error that was caught and then `yowl`ed as it was. An object of the program's
+/// own is not that, even if it has a `kind` and a `message` too.
 fn yowled_again(value: &Value) -> Option<String> {
     let Value::Object(map) = value else {
         return None;
     };
-    let part = |key: &str| map.borrow().get(&Str::from(key)).cloned();
-    let (Some(Value::Str(kind)), Some(Value::Str(message))) = (part("kind"), part("message"))
-    else {
+    let map = map.borrow();
+    let mut parts = map.iter();
+    let mut part = |wanted: &str| parts.next().filter(|(key, _)| ***key == *wanted);
+    let (_, Value::Str(kind)) = part("kind")? else {
         return None;
     };
-    let place = match (part("file"), part("line")) {
-        (Some(Value::Str(file)), Some(Value::Number(line))) => format!(" at {file}:{line}"),
-        (_, Some(Value::Number(line))) => format!(" on line {line}"),
-        _ => String::new(),
+    let (_, Value::Str(message)) = part("message")? else {
+        return None;
     };
-    Some(format!("{message} ({kind} error{place})"))
+    let place = match (part("line")?.1, part("file")?.1) {
+        (Value::Number(line), Value::Str(file)) => format!(" at {file}:{line}"),
+        (Value::Number(line), Value::Null) => format!(" on line {line}"),
+        (Value::Null, Value::Null) => String::new(),
+        _ => return None,
+    };
+    let whole = map.len() == 4 && ErrorKind::CAUGHT.iter().any(|k| k.word() == &**kind);
+    whole.then(|| format!("{message} ({kind} error{place})"))
 }
 
 impl Error {

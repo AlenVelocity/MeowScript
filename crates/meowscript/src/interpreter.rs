@@ -1719,6 +1719,15 @@ mod tests {
         assert_eq!(error("yowl { code: 1 };").message, "{code: 1}");
         let e = error("curious { 1 / 0 } caught e {\n yowl e; }");
         assert_eq!(e.message, "can't divide by zero (runtime error on line 1)");
+        for own in [
+            r#"{kind: "cat", message: "hi", id: 42}"#,
+            r#"{kind: "type", message: "hi"}"#,
+            r#"{kind: "type", message: "hi", line: 1, file: mew, id: 42}"#,
+            r#"{kind: "cat", message: "hi", line: 1, file: mew}"#,
+            r#"{message: "hi"}"#,
+        ] {
+            assert_eq!(error(&format!("yowl {own};")).message, own);
+        }
     }
 
     #[test]
@@ -1820,6 +1829,14 @@ mod tests {
         // Like `x = x + f()`, the old value is read before the other side is worked out.
         let src = "scratch x = 1; pawction f() { amew x = 10; 5 } amew x += f(); x";
         assert_eq!(eval(src), Value::from(6.0));
+        // Written out or not, `-1` is the last item at the time.
+        for change in [
+            "amew a[-1] += pounce(a);",
+            "amew a[-1] = a[-1] + pounce(a);",
+        ] {
+            let src = format!("pawckage \"nya:furrball\"; scratch a = [10, 20]; {change} a");
+            assert_eq!(eval(&src).to_string(), "[40]");
+        }
         let src =
             "scratch o = { x: 1 }; pawction f() { amew o's x = 10; 5 } amew o's x += f(); o's x";
         assert_eq!(eval(src), Value::from(6.0));
