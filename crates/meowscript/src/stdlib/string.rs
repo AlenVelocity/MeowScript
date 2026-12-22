@@ -123,7 +123,7 @@ fn pawrse(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     })
 }
 
-fn furrball(items: impl Iterator<Item = Value>) -> Result<Value> {
+pub(super) fn furrball(items: impl Iterator<Item = Value>) -> Result<Value> {
     let items: Vec<Value> = items.take(MAX_ITEMS + 1).collect();
     check_item_count(items.len())?;
     Ok(Value::array(items))

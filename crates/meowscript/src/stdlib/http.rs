@@ -2,6 +2,7 @@ use super::{Package, json, object, string};
 use crate::{
     Error, Interpreter, Result, Value,
     host::HttpRequest,
+    text::Str,
     value::{Arity, Builtin, Map, check_text_size},
 };
 
@@ -107,8 +108,14 @@ fn fetch(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let response = interp.host().fetch(request)?;
     check_text_size(response.body.len() as f64)?;
     let mut headers = Map::default();
-    for (k, v) in response.headers {
-        headers.insert(k.to_ascii_lowercase().into(), Value::from(v));
+    for (name, value) in response.headers {
+        let name = Str::from(name.to_ascii_lowercase());
+        // A header that is there more than once is one list, as far as HTTP is concerned.
+        let value = match headers.get(&name) {
+            Some(earlier) => format!("{earlier}, {value}"),
+            None => value,
+        };
+        headers.insert(name, Value::from(value));
     }
     let mut result = Map::default();
     result.insert("status".into(), Value::from(response.status as usize));

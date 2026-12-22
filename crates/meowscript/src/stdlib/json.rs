@@ -1,8 +1,9 @@
 use super::{Package, integer, string};
 use crate::{
     Error, Interpreter, Result, Value,
+    parser::MAX_NESTING,
     text::MAX_BYTES,
-    value::{Arity, Builtin, Map},
+    value::{Arity, Builtin, Map, format_number},
 };
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::cell::Cell;
@@ -31,7 +32,14 @@ pub static PACKAGE: Package = Package {
     ],
 };
 
-const DEPTH: usize = 48;
+/// Reading and writing recurse once per level, just as the parser does for a program.
+const DEPTH: usize = MAX_NESTING;
+/// The most values that one text may hold, the same as for `range`.
+const MOST_VALUES: usize = 10_000_000;
+
+fn too_deep() -> String {
+    format!("it is nested more than {DEPTH} levels deep")
+}
 
 #[derive(Clone, Copy)]
 struct Reader<'a> {
@@ -42,9 +50,10 @@ struct Reader<'a> {
 impl<'de> DeserializeSeed<'de> for Reader<'_> {
     type Value = Value;
     fn deserialize<D: Deserializer<'de>>(self, d: D) -> std::result::Result<Value, D::Error> {
-        let remaining = self.remaining.get().checked_sub(1).ok_or_else(|| {
-            de::Error::custom("try a smaller JSON document (at most 500000 values)")
-        })?;
+        let remaining =
+            self.remaining.get().checked_sub(1).ok_or_else(|| {
+                de::Error::custom(format!("it holds more than {MOST_VALUES} values"))
+            })?;
         self.remaining.set(remaining);
         d.deserialize_any(self)
     }
@@ -53,7 +62,7 @@ impl<'de> DeserializeSeed<'de> for Reader<'_> {
 impl Reader<'_> {
     fn child<E: de::Error>(self) -> std::result::Result<Self, E> {
         if self.depth >= DEPTH {
-            return Err(E::custom("try nesting JSON at most 48 levels deep"));
+            return Err(E::custom(too_deep()));
         }
         Ok(Self {
             depth: self.depth + 1,
@@ -106,9 +115,11 @@ impl<'de> Visitor<'de> for Reader<'_> {
 fn from_json(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let text = string("from_json", args, 0)?;
     let mut input = serde_json::Deserializer::from_str(&text);
+    // `Reader` has a limit of its own.
+    input.disable_recursion_limit();
     let reader = Reader {
         depth: 0,
-        remaining: &Cell::new(500_000),
+        remaining: &Cell::new(MOST_VALUES),
     };
     reader
         .deserialize(&mut input)
@@ -174,7 +185,7 @@ impl Output {
             return Err(io::Error::other("a container holds itself"));
         }
         if self.path.len() >= DEPTH {
-            return Err(io::Error::other("try nesting at most 48 levels deep"));
+            return Err(io::Error::other(too_deep()));
         }
         self.path.push(id);
         Ok(())
@@ -184,10 +195,17 @@ impl Output {
         match value {
             Value::Null => self.write_all(b"null"),
             Value::Bool(b) => write!(self, "{b}"),
-            Value::Number(n) if n.is_finite() => write!(self, "{n}"),
-            Value::Number(_) => Err(io::Error::other("use a finite number")),
+            Value::Number(n) if !n.is_finite() => Err(io::Error::other(format!(
+                "JSON has no {}",
+                format_number(*n)
+            ))),
+            // Written out in full, these would have hundreds of digits.
+            Value::Number(n) if *n != 0.0 && !(1e-7..1e21).contains(&n.abs()) => {
+                write!(self, "{n:e}")
+            }
+            Value::Number(n) => write!(self, "{n}"),
             Value::Function(_) | Value::Builtin(_) => {
-                Err(io::Error::other("leave out the pawction"))
+                Err(io::Error::other("JSON has no pawctions"))
             }
             Value::Str(s) => Ok(serde_json::to_writer(self, s.as_str())?),
             Value::Object(o) => {

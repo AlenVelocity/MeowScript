@@ -41,14 +41,14 @@ fn json_fails_cleanly() {
         rejects(&format!("from_json({s:?})"), "column");
     }
     rejects(r#"from_json("[1,\n]")"#, "line 2 column 1");
-    rejects(r#"from_json("[" * 100000)"#, "48 levels");
+    rejects(r#"from_json("[" * 100000)"#, "200 levels");
     rejects(
         "scratch a = []; fur i ~ 100000 { amew a = [a]; } to_json(a)",
-        "48 levels",
+        "200 levels",
     );
     rejects("scratch a = {}; amew a's loop = [a]; to_json(a)", "itself");
-    rejects("to_json([meow])", "pawction");
-    rejects("to_json(1e300 * 1e300)", "finite");
+    rejects("to_json([meow])", "JSON has no pawctions");
+    rejects("to_json(1e300 * 1e300)", "JSON has no");
     rejects("to_json(0,-1)", "indentation");
 }
 
@@ -68,8 +68,68 @@ fn patterns_have_limits() {
     rejects(r#"regex_test("x","(" * 4000)"#, "regular expression");
     rejects(r#"regex_test("x","a{1000000000}")"#, "regular expression");
     rejects(r#"regex_test("x","a" * 100000)"#, "shorter");
-    rejects(r#"regex_split("x" * 100000,"x")"#, "smaller pieces");
+    rejects(r#"regex_all("x" * 1000001, "x")"#, "1000000 matches");
+    rejects(
+        r#"regex_replace("x" * 100000, "x", "y" * 10000)"#,
+        "bytes long",
+    );
     check(r#"!regex_test("a"*100000,"(a+)+b")"#);
+}
+
+#[test]
+fn long_texts_are_searched_whole() {
+    let import = r#"pawckage "nya:clawtility"; "#;
+    let all = |script: &str| check(&format!("{import}{script}"));
+    all(r#"length(regex_split("the quick brown cat " * 5000, " +")) == 20001"#);
+    all(r#"length(regex_split("x" * 100000, "x")) == 100001"#);
+    all(
+        r#"scratch hits = regex_all("GET /cats/12 é\n" * 20000, "cats/(\\d+)");
+           length(hits) == 20000 && hits[19999]'s index == 19999 * 15 + 5"#,
+    );
+    all(r#"length(from_json("[" + "{\"a\": [1, 2]}, " * 200000 + "0]")) == 200001"#);
+}
+
+#[test]
+fn a_pawction_can_say_what_replaces_a_match() {
+    check(
+        r#"regex_replace("Tom is 3, Luna is 12", "(?<name>\\w+) is (\\d+)", pawction(m) { `${m's groups[2]}: ${m's named's name}` }) == "3: Tom, 12: Luna""#,
+    );
+    check(r#"regex_replace("a1b2", "\\d", pawction(m) { m's index }) == "a1b3""#);
+    check(
+        r#"regex_replace("ab ab", "\\w+", pawction(m) { regex_replace(m's text, "a", "c") }) == "cb cb""#,
+    );
+    check(
+        r#"(curious { regex_replace("ab", "b", pawction(m) { yowl m; }) } caught m { m's index }) == 1"#,
+    );
+    rejects(
+        r#"regex_replace("ab", "b", pawction() { 1 })"#,
+        "0 arguments",
+    );
+    rejects(r#"regex_replace("ab", "b", 1)"#, "whiskers");
+}
+
+#[test]
+fn json_reaches_its_full_depth_where_the_stack_ends() {
+    let nested = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));
+    let deep = nested(200);
+    check(&format!(r#"to_json(from_json("{deep}")) == "{deep}""#));
+    rejects(&format!(r#"from_json("{}")"#, nested(201)), "200 levels");
+    // Each level leaves less of the stack, and the last ones have hardly any to spare.
+    check(&format!(
+        r#"pawckage "nya:furrball"; scratch deep = "{deep}"; scratch levels = 0;
+           pawction down(n) {{ map([n], pawction(n) {{ to_json(from_json(deep)); amew levels += 1; down(n) }}) }}
+           curious {{ down(0); }} caught e {{ levels > 20 && e's kind == "runtime" }}"#
+    ));
+}
+
+#[test]
+fn json_numbers_stay_short_and_exact() {
+    check(
+        r#"to_json([1e300, 5e-324, 1e21, 123456789012, 1e20, -0.5, 0.1, 0]) == "[1e300,5e-324,1e21,123456789012,100000000000000000000,-0.5,0.1,0]""#,
+    );
+    check(
+        "scratch ns = [1e300, 5e-324, 1e21, 1.7976931348623157e308, 1e-7, 123456.789]; from_json(to_json(ns)) == ns",
+    );
 }
 
 #[test]
@@ -79,6 +139,9 @@ fn calendar() {
     );
     check(
         r#"make_date(date_parts(-123456789))==-123456789 && make_date({year:2024,month:2,day:29})==parse_date("2024-02-29")"#,
+    );
+    check(
+        r#"date_parts(parse_date("2026-12-23"))'s weekday == 3 && date_parts(-1)'s weekday == 3"#,
     );
     check(r#"format_date(parse_date("2024-02-29T15:12:03"),"%d/%m/%Y %H:%M")=="29/02/2024 15:12""#);
     for script in [
@@ -109,7 +172,9 @@ impl Host for TestHost {
         Ok(HttpResponse {
             status: 404,
             body: "missing".into(),
-            headers: vec![("X-Cat".into(), "Tom".into())],
+            headers: [("X-Cat", "Tom"), ("Vary", "a"), ("vary", "b")]
+                .map(|(name, value)| (name.into(), value.into()))
+                .into(),
         })
     }
 }
@@ -117,7 +182,7 @@ impl Host for TestHost {
 #[test]
 fn host_controls_network_and_time() {
     let mut interp = Interpreter::new(TestHost);
-    let script = r#"scratch r=fetch("http://test",{body:[1,2],timeout:250}); !r's ok && r's status==404 && r's headers["x-cat"]=="Tom" && r's body=="missing" && format_date(0,purrfect)=="1970-01-01T05:30:00.000+05:30" && make_date(date_parts(0,purrfect),purrfect)==0"#;
+    let script = r#"scratch r=fetch("http://test",{body:[1,2],timeout:250}); !r's ok && r's status==404 && r's headers=={"x-cat":"Tom",vary:"a, b"} && r's body=="missing" && format_date(0,purrfect)=="1970-01-01T05:30:00.000+05:30" && make_date(date_parts(0,purrfect),purrfect)==0"#;
     assert_eq!(
         interp.run(&format!("{IMPORTS}{script}")).unwrap(),
         Value::Bool(true)

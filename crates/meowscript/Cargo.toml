@@ -12,7 +12,7 @@ indexmap.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["alloc"] }
 regex-lite = "0.1"
 serde = "1"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = { version = "1", features = ["float_roundtrip", "unbounded_depth"] }
 
 [dev-dependencies]
 

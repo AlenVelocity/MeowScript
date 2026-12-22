@@ -16,7 +16,7 @@ pub static PACKAGE: Package = Package {
             name: "date_parts",
             arity: Arity::Between(1, 2),
             func: date_parts,
-            doc: "Break milliseconds into year, month, day, hour, minute, second and millisecond. Pass purrfect for local time.",
+            doc: "Break milliseconds into year, month, day, hour, minute, second, millisecond and weekday (1 is Monday). Pass purrfect for local time.",
         },
         Builtin {
             name: "make_date",
@@ -104,6 +104,7 @@ fn date_parts(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
         ("minute", dt.minute()),
         ("second", dt.second()),
         ("millisecond", dt.timestamp_subsec_millis()),
+        ("weekday", dt.weekday().number_from_monday()),
     ] {
         parts.insert(k.into(), Value::from(f64::from(v)));
     }

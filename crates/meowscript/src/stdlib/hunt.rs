@@ -1,4 +1,4 @@
-use super::{Package, string};
+use super::{Package, string, string::furrball};
 use crate::{
     Error, Interpreter, Result, Value,
     text::Str,
@@ -34,7 +34,7 @@ pub static PACKAGE: Package = Package {
             name: "regex_replace",
             arity: Arity::Exact(3),
             func: regex_replace,
-            doc: "Replace every match with the third argument, taken literally.",
+            doc: "Replace every match with the third argument: whiskers, taken literally, or a pawction that gets the match and returns what to put there.",
         },
         Builtin {
             name: "regex_split",
@@ -51,14 +51,18 @@ fn inputs(name: &str, args: &[Value]) -> Result<(Str, Rc<Regex>)> {
     if pattern.len() > 4096 {
         return Err(Error::runtime("try a shorter pattern (at most 4096 bytes)"));
     }
-    thread_local! {static CACHE:RefCell<VecDeque<(Str,Rc<Regex>)>>=const{RefCell::new(VecDeque::new())};}
+    // Patterns are often written inside a loop, and take longer to compile than to run.
+    const KEPT: usize = 32;
+    thread_local! {
+        static CACHE: RefCell<VecDeque<(Str, Rc<Regex>)>> = const { RefCell::new(VecDeque::new()) };
+    }
     CACHE.with_borrow_mut(|cache| {
         if let Some((_, re)) = cache.iter().find(|(key, _)| key == &pattern) {
             return Ok((text, re.clone()));
         }
         let re = RegexBuilder::new(&pattern)
             .nest_limit(32)
-            .size_limit(128 * 1024)
+            .size_limit(1024 * 1024)
             .build()
             .map_err(|e| Error::runtime(format!("invalid regular expression: {e}")))?;
         if re.captures_len() > 33 {
@@ -67,7 +71,7 @@ fn inputs(name: &str, args: &[Value]) -> Result<(Str, Rc<Regex>)> {
             ));
         }
         let re = Rc::new(re);
-        if cache.len() == 8 {
+        if cache.len() == KEPT {
             cache.pop_front();
         }
         cache.push_back((pattern, re.clone()));
@@ -113,44 +117,44 @@ fn regex_find(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
         .map_or(Ok(Value::Null), |c| record(&text, &re, c, &mut 0))
 }
 
-// Each search is linear, but a greedy alternative can rescan the entire
-// remaining suffix before yielding a single character. Bound that sum too.
-fn searches<T>(matches: impl Iterator<Item = T>, len: usize) -> impl Iterator<Item = Result<T>> {
-    let mut budget = 512 * 1024 * 1024usize;
-    matches.enumerate().map(move |(i, m)| {
-        budget = budget.checked_sub(len.saturating_sub(i)).ok_or_else(|| {
-            Error::runtime("too much text to search repeatedly, try smaller pieces")
-        })?;
-        if i >= 65536 {
-            return Err(Error::runtime(
-                "more than 65536 matches, try smaller pieces",
-            ));
-        }
-        Ok(m)
-    })
-}
-
 fn regex_all(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    // Each one is an object with furrballs in it, so they take far more memory than the text.
+    const MOST: usize = 1_000_000;
     let (text, re) = inputs("regex_all", args)?;
+    let mut items = Vec::new();
     let mut bytes = 0;
-    let items = searches(re.captures_iter(&text), text.len())
-        .map(|m| record(&text, &re, m?, &mut bytes))
-        .collect::<Result<_>>()?;
+    for caps in re.captures_iter(&text) {
+        if items.len() == MOST {
+            return Err(Error::runtime(format!(
+                "there are more than {MOST} matches; search a smaller piece of the text"
+            )));
+        }
+        items.push(record(&text, &re, caps, &mut bytes)?);
+    }
     Ok(Value::array(items))
 }
 
-fn regex_replace(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+fn regex_replace(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let (text, re) = inputs("regex_replace", args)?;
-    let replacement = string("regex_replace", args, 2)?;
     let mut output = String::new();
     let mut last = 0;
-    for m in searches(re.find_iter(&text), text.len()) {
-        let m = m?;
-        let before = &text[last..m.start()];
-        check_text_size((output.len() + before.len() + replacement.len()) as f64)?;
-        output.push_str(before);
-        output.push_str(&replacement);
-        last = m.end();
+    if let Value::Function(_) | Value::Builtin(_) = &args[2] {
+        for caps in re.captures_iter(&text) {
+            let whole = caps.get(0).expect("a match has a whole");
+            output.push_str(&text[last..whole.start()]);
+            last = whole.end();
+            let found = record(&text, &re, caps, &mut 0)?;
+            interp
+                .call(&args[2], &[found], None)?
+                .write_to(&mut output)?;
+        }
+    } else {
+        let replacement = string("regex_replace", args, 2)?;
+        for whole in re.find_iter(&text) {
+            output.push_str(&text[last..whole.start()]);
+            last = whole.end();
+            Value::Str(replacement.clone()).write_to(&mut output)?;
+        }
     }
     check_text_size((output.len() + text.len() - last) as f64)?;
     output.push_str(&text[last..]);
@@ -159,13 +163,5 @@ fn regex_replace(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
 
 fn regex_split(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let (text, re) = inputs("regex_split", args)?;
-    let mut items = Vec::new();
-    let mut last = 0;
-    for m in searches(re.find_iter(&text), text.len()) {
-        let m = m?;
-        items.push(Value::from(&text[last..m.start()]));
-        last = m.end();
-    }
-    items.push(Value::from(&text[last..]));
-    Ok(Value::array(items))
+    furrball(re.split(&text).map(Value::from))
 }

@@ -5,6 +5,7 @@ use crate::error::{Error, Result};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// What a program asks of [`Host::fetch`].
 pub struct HttpRequest {
     pub url: String,
     pub method: String,
@@ -13,13 +14,16 @@ pub struct HttpRequest {
     pub timeout_ms: u64,
 }
 
+/// What came back, whatever its status is.
 pub struct HttpResponse {
     pub status: u16,
+    /// In the order they came. A name may be there more than once.
     pub headers: Vec<(String, String)>,
     pub body: String,
 }
 
 pub trait Host {
+    /// Fails only if there is no response: a 404 is one.
     fn fetch(&mut self, _request: HttpRequest) -> Result<HttpResponse> {
         Err(Error::io("there's no internet here, try the command line"))
     }
