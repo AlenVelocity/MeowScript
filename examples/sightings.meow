@@ -1,0 +1,21 @@
+// List cats from a trail camera. Pass a feed URL to read live sightings.
+pawckage "nya:clawtility";
+pawckage "nya:jsonya";
+pawckage "nya:prowl";
+pawckage "nya:hunt";
+pawckage "nya:meowment";
+
+scratch feed = "[{\"at\":\"2024-02-29T23:30:00-02:00\",\"note\":\"cat: Pepper\"}]";
+purrhaps length(args()) > 0 {
+    scratch reply = fetch(args()[0]);
+    assert(reply's ok, "Camera returned HTTP " + reply's status);
+    amew feed = reply's body;
+}
+
+fur sighting ~ from_json(feed) {
+    scratch cat = regex_find(sighting's note, "cat: (?<name>.+)");
+    purrhaps cat {
+        scratch at = parse_date(sighting's at);
+        purr(format_date(at, "%Y-%m-%d %H:%M UTC"), cat's named's name);
+    }
+}
