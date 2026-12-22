@@ -174,6 +174,39 @@ fn built_ins_take_any_arguments_without_crashing() {
     assert!(worked > 2_000, "only {worked} calls got past the checks");
 }
 
+#[test]
+fn built_ins_take_any_numbers_without_crashing() {
+    let numbers = [f64::NAN, f64::NEG_INFINITY, -1.0, -0.0, 2.5, 1e19].map(number);
+    let mut interp = Interpreter::new(Files::default());
+    for builtin in PACKAGES.iter().flat_map(|p| p.builtins) {
+        let callee = Value::Builtin(builtin);
+        for a in &numbers {
+            let _ = interp.call(&callee, std::slice::from_ref(a), None);
+            for b in &numbers {
+                let _ = interp.call(&callee, &[a.clone(), b.clone()], None);
+                for c in &numbers {
+                    let _ = interp.call(&callee, &[a.clone(), b.clone(), c.clone()], None);
+                }
+            }
+        }
+    }
+    let e = error(r#"pawckage "nya:catculator"; clamp(0, sqrt(-1), 1)"#);
+    assert!(e.message.contains("`low`"), "{e}");
+}
+
+#[test]
+fn padding_is_measured_by_what_it_adds() {
+    assert_eq!(
+        packed(r#"length(pad_end("", 16385, "x" * 16384))"#),
+        number(16385.0)
+    );
+    assert_eq!(
+        packed(r#"[pad_start("a", 6, "é🐱"), pad_end("a", 4, "é🐱"), pad_end("é", 3)]"#),
+        Value::array(vec!["é🐱é🐱éa".into(), "aé🐱é".into(), "é  ".into()])
+    );
+    error(&format!(r#"{PACKED}pad_end("", 200000000, "é🐱")"#));
+}
+
 // ---- source text -------------------------------------------------------------------------------
 
 #[test]
@@ -389,6 +422,35 @@ fn recursion_through_a_built_in_stops_at_the_stack_it_was_given() {
 }
 
 #[test]
+fn recursion_from_built_in_to_built_in_stops_too() {
+    let source = format!(
+        "{PACKED}scratch a = [apply, mew]; amew a[1] = a; pawction go() {{ apply(apply, a) }}"
+    );
+    let mut interp = Interpreter::new(BufferHost::new());
+    interp.set_stack_budget(100_000);
+    interp.run(&source).unwrap();
+    for _ in 0..2 {
+        let e = interp.run("go()").unwrap_err();
+        assert!(e.message.contains("more stack"), "{e}");
+    }
+    assert_eq!(
+        interp.run("apply(max, [1, 2])").unwrap_err().kind,
+        ErrorKind::Name
+    );
+    assert_eq!(interp.run("apply(length, [[1, 2]])").unwrap(), number(2.0));
+}
+
+#[test]
+fn calls_go_exactly_as_deep_as_the_docs_say() {
+    const DOWN: &str = "pawction down(n) { purrhaps n > 1 { down(n - 1) } meowtually { 42 } }";
+    assert_eq!(eval(&format!("{DOWN} down(10000)")), number(42.0));
+    error(&format!("{DOWN} down(10001)"));
+    let host = Files::with(&[("deep.meow", &format!("{DOWN} scratch end = down(10000);"))]);
+    let mut interp = Interpreter::new(host);
+    assert_eq!(interp.run(r#"pawckage "deep"; end"#).unwrap(), number(42.0));
+}
+
+#[test]
 fn long_chains_run() {
     let n = 50_000;
     assert_eq!(eval(&vec!["1"; n].join(" + ")), number(n as f64));
@@ -432,11 +494,17 @@ fn bitwise_operators_dont_wrap() {
     assert_eq!(eval("1 << 40"), number(1099511627776.0));
     assert_eq!(eval("-8 >> 1"), number(-4.0));
     assert_eq!(eval("5 >> 63"), number(0.0));
+    let least = number(-9223372036854775808.0);
+    assert_eq!(eval("-1 << 63"), least);
+    assert_eq!(eval("(-1 << 63) | 0"), least);
     for source in [
         "1 << 64",
         "1 << -1",
         "1 >> 64",
         "3 << 62",
+        "1 << 63",
+        "-4611686018427387905 << 2",
+        "9223372036854775808 | 0",
         "1 | 1e30",
         "1 & (0 - 1e30)",
     ] {
@@ -483,6 +551,16 @@ fn a_pawckage_runs_once_however_it_is_reached() {
     // At the prompt, a file that was edited in between is read again.
     host.write("a.meow", "scratch cats = 2;");
     assert_eq!(interp.run(r#"pawckage "./a"; cats"#).unwrap(), number(2.0));
+}
+
+#[test]
+fn a_program_that_imports_itself_runs_once() {
+    let source = r#"purr("ran"); pawckage "./b";"#;
+    let host = Files::with(&[("a.meow", source), ("b.meow", r#"pawckage "./a";"#)]);
+    let mut interp = Interpreter::new(host.clone());
+    let e = interp.run_as("a.meow", source).unwrap_err();
+    assert!(e.message.contains("a.meow -> ./b -> ./a"), "{e}");
+    assert_eq!(host.screen.take(), ["ran"]);
 }
 
 #[test]
@@ -613,6 +691,34 @@ fn pawctions_let_go_of_what_they_captured() {
         };
         assert_eq!(Rc::strong_count(items), 1, "{source}");
     }
+}
+
+#[test]
+fn a_pawckage_that_fails_leaves_nothing_behind() {
+    let host = Files::with(&[
+        ("shared.meow", "scratch cats = [1];"),
+        (
+            "bad.meow",
+            r#"pawckage "./shared"; scratch mine = cats; pawction f() {} 1 / 0;"#,
+        ),
+        (
+            "worse.meow",
+            r#"pawckage "nya:furrball"; pawckage "./shared"; scratch n = 7; push(cats, pawction() { n }); 1 / 0;"#,
+        ),
+    ]);
+    let mut interp = Interpreter::new(host);
+    let cats = interp.run(r#"pawckage "./shared"; cats"#).unwrap();
+    let Value::Array(items) = &cats else {
+        panic!("{cats}")
+    };
+    let before = Rc::strong_count(items);
+    for _ in 0..3 {
+        interp.run(r#"pawckage "./bad";"#).unwrap_err();
+    }
+    assert_eq!(Rc::strong_count(items), before);
+    // Unless somebody else got hold of a pawction of it, which still needs its names.
+    interp.run(r#"pawckage "./worse";"#).unwrap_err();
+    assert_eq!(interp.run("cats[1]()").unwrap(), number(7.0));
 }
 
 // ---- newer parts of the language ---------------------------------------------------------------

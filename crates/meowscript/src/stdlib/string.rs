@@ -223,8 +223,11 @@ fn pad(fname: &str, args: &[Value], at_start: bool) -> Result<Value> {
     if fill.is_empty() || len >= width {
         return Ok(Value::Str(s));
     }
-    check_text_size((width - len) as f64 * fill.len() as f64)?;
-    let padding: String = fill.chars().cycle().take(width - len).collect();
+    let missing = width - len;
+    let (times, rest) = (missing / fill.char_len(), missing % fill.char_len());
+    let rest = fill.slice(0, rest);
+    check_text_size((s.len() + rest.len()) as f64 + times as f64 * fill.len() as f64)?;
+    let padding = fill.repeat(times) + &rest;
     Ok(Value::from(if at_start {
         format!("{padding}{s}")
     } else {

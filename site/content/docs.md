@@ -238,7 +238,7 @@ pawckage "nya:catculator";
 purr(map(range(5), pawction(n) { round(sqrt(n)) }));
 ```
 
-Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off. A file runs once, however many others import it, so they all share what's in it. Two files can't import each other.
+Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off. A file runs once, however many others import it, so they share its furrballs, objects and pawctions. A name that holds a number, whiskers or a boolean is copied when you import it: if the file changes it later, you keep the value you got. Two files can't import each other.
 
 ```meow
 pawckage "./lib/kitty_math";
@@ -297,7 +297,7 @@ A program that asks for too much gets an error instead of taking the computer do
 | What | At most |
 | --- | --- |
 | Calls inside calls | 10,000 |
-| Brackets and blocks inside each other | 200, or 60 in the playground |
+| Brackets, blocks and other parts inside each other | about 200, or 60 in the playground |
 | Pawckages importing pawckages | 32 |
 | Whiskers | 256 MB |
 | Numbers from one `range` | 10 million |

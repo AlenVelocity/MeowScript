@@ -73,6 +73,16 @@ impl Module {
             .collect()
     }
 
+    /// Whether only the pawctions among its own names still hold on to it.
+    pub(crate) fn is_forgotten(self: &Rc<Module>) -> bool {
+        let names = self.names.borrow();
+        let own = names.values().filter(|value| match value {
+            Some(Value::Function(f)) => Rc::strong_count(f) == 1 && Rc::ptr_eq(&f.module, self),
+            _ => false,
+        });
+        Rc::strong_count(self) == 1 + own.count()
+    }
+
     /// Lets go of every value. Top-level pawctions hold on to their module, so a module that is
     /// done with would otherwise never be freed.
     pub(crate) fn clear(&self) {

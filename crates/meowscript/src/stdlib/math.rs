@@ -1,7 +1,7 @@
 use super::{Package, number};
 use crate::error::{Error, Result};
 use crate::interpreter::Interpreter;
-use crate::value::{Arity, Builtin, Value};
+use crate::value::{Arity, Builtin, Value, format_number};
 
 pub const RANDOM: Builtin = Builtin {
     name: "random",
@@ -218,8 +218,12 @@ fn clamp(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let x = number("clamp", args, 0)?;
     let lo = number("clamp", args, 1)?;
     let hi = number("clamp", args, 2)?;
-    if lo > hi {
-        return Err(Error::runtime("`clamp` needs `low` to be at most `high`"));
+    if lo.is_nan() || hi.is_nan() || lo > hi {
+        return Err(Error::runtime(format!(
+            "`clamp` needs `low` to be at most `high`, but got {} and {}",
+            format_number(lo),
+            format_number(hi)
+        )));
     }
     Ok(Value::Number(x.clamp(lo, hi)))
 }

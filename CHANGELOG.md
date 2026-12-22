@@ -11,8 +11,8 @@ Hardening. A program that asks for too much gets an error where it used to crash
 - The interpreter now compiles a program to instructions and runs them on a stack of its own. Recursion can go 10,000 calls deep, up from 1,000, and behaves the same everywhere. The playground used to crash after as few as 44 calls in WebKit (Safari) and 265 in Chromium.
 - Asking for too much is an error: whiskers over 256 MB, a `range` over 10 million, code nested over 200 levels. These used to take all the memory or abort.
 - Furrballs and objects may contain themselves. Comparing and printing them ends, and so does freeing very deep ones.
-- `sort` accepts a comparison that contradicts itself, which used to panic.
-- A pawction that refers to itself is freed when nothing else uses it.
+- `sort` accepts a comparison that contradicts itself, `clamp` turns down bounds that aren't numbers, and `apply` can't recurse without end. Each of these used to crash.
+- A pawction that refers to itself is freed when nothing else uses it, and so is what a pawckage made before it failed.
 - Files may start with a byte order mark or a `#!` line.
 
 ### Language
@@ -20,7 +20,8 @@ Hardening. A program that asks for too much gets an error where it used to crash
 - New: `sniff` compares a value with several, like `switch`. It's a keyword now, so a variable can't be called `sniff`.
 - A file pawckage runs once, however many files import it. It used to run again for each one.
 - An error inside a pawction lists the calls that led there, and an error in a pawckage points into the right file.
-- Shifting by less than 0 or more than 63 is an error. `1 << 64` used to be `1`.
+- Shifting by less than 0 or more than 63 is an error, and so are bitwise operators and shifts whose numbers don't fit in 64 bits. `1 << 64` used to be `1`.
+- A program that is imported by one of its own pawckages is an error. It used to run a second time first.
 
 ### Standard library
 

@@ -97,12 +97,11 @@ fn run_file(path: &PathBuf, args: Vec<String>) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut interp = interpreter(args);
-    interp.set_base_dir(path.parent().map(|p| p.to_string_lossy().into_owned()));
-    match interp.run(&source) {
+    let path = path.to_string_lossy();
+    match interpreter(args).run_as(&path, &source) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}", e.render(&source, Some(&path.display().to_string())));
+            eprintln!("{}", e.render(&source, Some(&path)));
             ExitCode::FAILURE
         }
     }

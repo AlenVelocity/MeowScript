@@ -17,10 +17,10 @@ use std::rc::Rc;
 
 type Names = HashSet<Str, StrHasher>;
 
-/// Equal names and strings in a program share one allocation, so comparing them is comparing
+/// Equal names and strings in a file share one allocation, so comparing them is comparing
 /// pointers.
 #[derive(Default)]
-pub(crate) struct Words(Names);
+struct Words(Names);
 
 impl Words {
     fn get(&mut self, word: &Str) -> Str {
@@ -36,12 +36,11 @@ pub(crate) fn compile(
     program: &ast::Program,
     file: &Rc<SourceFile>,
     module: &Module,
-    words: &mut Words,
 ) -> Rc<FnCode> {
     let mut compiler = Compiler {
         file,
         module,
-        words,
+        words: Words::default(),
         calls: vec![FnScope::new(&program.stmts, None)],
         nearby: None,
     };
@@ -52,7 +51,7 @@ pub(crate) fn compile(
 struct Compiler<'a> {
     file: &'a Rc<SourceFile>,
     module: &'a Module,
-    words: &'a mut Words,
+    words: Words,
     /// The pawctions around the current spot, the outermost (the file itself) first.
     calls: Vec<FnScope>,
     /// `Global::nearby`, until the names in sight change.

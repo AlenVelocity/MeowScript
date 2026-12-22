@@ -568,7 +568,8 @@ impl Parser {
         let kind = match (&minus, tok.kind) {
             (None, TokenKind::Str(s)) => ExprKind::Str(s.into()),
             (None, TokenKind::Number(n)) => ExprKind::Number(n),
-            (Some(_), TokenKind::Number(n)) => ExprKind::Number(-n),
+            // Not `-n`: -0 is the same as 0 here.
+            (Some(_), TokenKind::Number(n)) => ExprKind::Number(0.0 - n),
             (None, TokenKind::Purrfect) => ExprKind::Bool(true),
             (None, TokenKind::Clawful) => ExprKind::Bool(false),
             (None, TokenKind::Mew) => ExprKind::Null,
@@ -892,6 +893,7 @@ mod tests {
         assert_eq!((arms.len(), otherwise.is_some()), (2, true));
         let message = |src: &str| parse(src).unwrap_err().message;
         assert!(message("sniff x { 1 {} 1.0 {} }").contains("already"));
+        assert!(message("sniff x { 0 {} -0 {} }").contains("already"));
         assert!(message("sniff x { y {} }").contains("plain values"));
         assert!(message("sniff x { meowtually {} 1 {} }").contains("last"));
         assert!(parse("sniff x { 1 { a }").unwrap_err().incomplete);

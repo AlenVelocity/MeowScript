@@ -5,7 +5,7 @@
 
 use crate::ast::BinaryOp;
 use crate::code::*;
-use crate::compile::{Words, compile};
+use crate::compile::compile;
 use crate::error::{Error, Result};
 use crate::host::Host;
 use crate::module::{Loaded, Module};
@@ -101,7 +101,6 @@ pub struct Interpreter {
     loaded: HashMap<String, Loaded>,
     /// The files whose import is still going on, with the path that asked for each.
     loading: Vec<(String, String)>,
-    words: Words,
     rng: Rng,
     stack: Vec<Slot>,
     /// The calls that wait for the one that is running.
@@ -109,6 +108,8 @@ pub struct Interpreter {
     /// How many calls are going on, and how many of them a built-in or a `pawckage` made.
     depth: usize,
     nested: usize,
+    /// How deep the calls may go: that many pawctions, on top of the files that are running.
+    deepest: usize,
     stack_budget: usize,
     /// The address that the native stack must not grow past.
     stack_floor: usize,
@@ -126,12 +127,12 @@ impl Interpreter {
             module: Module::new(None),
             loaded: HashMap::new(),
             loading: Vec::new(),
-            words: Words::default(),
             rng: Rng::seeded(seed),
             stack: Vec::new(),
             calls: Vec::new(),
             depth: 0,
             nested: 0,
+            deepest: MAX_CALL_DEPTH,
             stack_budget: DEFAULT_STACK_BUDGET,
             stack_floor: 0,
         }
@@ -166,18 +167,41 @@ impl Interpreter {
     /// Runs in the current global scope, so a REPL can call it repeatedly. Returns the value of
     /// the last expression statement.
     pub fn run(&mut self, source: &str) -> Result<Value> {
+        self.run_program(source, None)
+    }
+
+    /// Runs a program that is a file, so that its `pawckage`s are found next to it, and one that
+    /// leads back to the program itself is an error instead of a second run.
+    pub fn run_as(&mut self, path: &str, source: &str) -> Result<Value> {
+        self.module.set_dir(parent_dir(path));
+        self.run_program(source, Some(path))
+    }
+
+    fn run_program(&mut self, source: &str, path: Option<&str>) -> Result<Value> {
         let file = Rc::new(SourceFile {
-            name: None,
+            name: path.map(str::to_string),
             text: source.to_string(),
         });
+        let key = path.map(|path| self.host.canonical_path(path));
         let module = self.module.clone();
-        self.run_file(&file, &module)
+        self.loading
+            .push((key.unwrap_or_default(), path.unwrap_or_default().into()));
+        let result = self.run_file(&file, &module);
+        self.loading.pop();
+        result
     }
 
     /// Calls a pawction from a built-in. `span` is where the call is, if the program made it.
     pub fn call(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
         let Value::Function(closure) = callee else {
-            return self.call_other(callee, args, span);
+            // `apply(apply, ...)` goes from built-in to built-in without any pawction between.
+            self.nested += 1;
+            let result = match self.nested > 1 && self.stack_is_short() {
+                true => Err(self.too_deep()),
+                false => self.call_other(callee, args, span),
+            };
+            self.nested -= 1;
+            return result;
         };
         let below = self.stack.len();
         self.stack.push(Slot::Empty);
@@ -201,7 +225,7 @@ impl Interpreter {
 
     fn run_file(&mut self, file: &Rc<SourceFile>, module: &Rc<Module>) -> Result<Value> {
         let code = parse(&file.text)
-            .map(|tree| compile(&tree, file, module, &mut self.words))
+            .map(|tree| compile(&tree, file, module))
             .map_err(|mut e| {
                 e.or_in(file);
                 e
@@ -213,9 +237,11 @@ impl Interpreter {
         });
         let below = self.stack.len();
         self.stack.push(Slot::Empty);
+        self.deepest += 1;
         let result = self
             .start(closure, below + 1)
             .and_then(|call| self.execute(call));
+        self.deepest -= 1;
         self.stack.truncate(below);
         result
     }
@@ -232,11 +258,9 @@ impl Interpreter {
 
     #[cold]
     fn too_deep(&self) -> Error {
-        let why = match self.depth {
-            MAX_CALL_DEPTH.. => {
-                format!("pawctions are nested more than {MAX_CALL_DEPTH} calls deep")
-            }
-            depth => format!("this needs more stack than there is, {depth} calls deep"),
+        let why = match self.depth >= self.deepest {
+            true => format!("pawctions are nested more than {MAX_CALL_DEPTH} calls deep"),
+            false => "this needs more stack than there is".to_string(),
         };
         Error::runtime(format!("{why}; is there a recursion with no way out?"))
     }
@@ -249,7 +273,7 @@ impl Interpreter {
         if given != code.params as usize {
             return Err(wrong_count(code, given));
         }
-        if self.depth >= MAX_CALL_DEPTH {
+        if self.depth >= self.deepest {
             return Err(self.too_deep());
         }
         self.stack
@@ -838,7 +862,8 @@ impl Interpreter {
                 circle.join(" -> ")
             )));
         }
-        if self.loading.len() >= MAX_IMPORT_DEPTH || self.stack_is_short() {
+        // The first one is the program.
+        if self.loading.len() > MAX_IMPORT_DEPTH || self.stack_is_short() {
             return Err(Error::import(format!(
                 "pawckages are importing each other more than {MAX_IMPORT_DEPTH} deep"
             )));
@@ -859,6 +884,9 @@ impl Interpreter {
         self.loading.push((key.clone(), path.to_string()));
         let result = self.run_file(&file, &module);
         self.loading.pop();
+        if result.is_err() && module.is_forgotten() {
+            module.clear();
+        }
         result.map_err(|e| {
             Error::import(format!(
                 "inside pawckage `{path}`:\n{}",
@@ -961,13 +989,18 @@ fn set_index(obj: &Value, index: &Value, value: Value) -> Result<()> {
 
 /// A number as the 64 bits that the bitwise operators work on, without its fraction.
 fn bits(n: f64) -> Result<i64> {
-    if n.abs() < i64::MAX as f64 {
-        return Ok(n as i64);
+    const END: f64 = -(i64::MIN as f64);
+    match (-END..END).contains(&n) {
+        true => Ok(n as i64),
+        false => Err(too_many_bits(n)),
     }
-    Err(Error::runtime(format!(
+}
+
+fn too_many_bits(n: f64) -> Error {
+    Error::runtime(format!(
         "bitwise operators need numbers that fit in 64 bits, not {}",
         short_number(n)
-    )))
+    ))
 }
 
 fn shift(op: BinaryOp, a: f64, b: f64) -> Result<Value> {
@@ -981,9 +1014,11 @@ fn shift(op: BinaryOp, a: f64, b: f64) -> Result<Value> {
     if op == BinaryOp::Shr {
         return Ok(Value::Number((a >> by) as f64));
     }
-    let shifted = (i128::from(a) << by) as f64;
-    bits(shifted)?;
-    Ok(Value::Number(shifted))
+    let shifted = i128::from(a) << by;
+    match i64::try_from(shifted) {
+        Ok(shifted) => Ok(Value::Number(shifted as f64)),
+        Err(_) => Err(too_many_bits(shifted as f64)),
+    }
 }
 
 fn binary(op: BinaryOp, l: &Value, r: &Value) -> Result<Value> {
