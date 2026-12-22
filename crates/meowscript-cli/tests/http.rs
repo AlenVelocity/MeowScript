@@ -216,6 +216,7 @@ fn redirects_keep_what_a_browser_would_keep() {
         ("PUT", "302-here", format!("{put} key")),
         ("PUT", "303-here", "GET  none key".into()),
         ("PUT", "308-here", format!("{put} key")),
+        ("GET", "303-here", format!("GET [1] {json} key")),
         ("PUT", "307-away", format!("{put} none")),
         ("POST", "302-away", "GET  none none".into()),
     ] {

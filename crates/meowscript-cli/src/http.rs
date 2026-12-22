@@ -185,7 +185,7 @@ fn redirect(
         })?;
     let becomes_get = match status {
         301 | 302 => parts.method == Method::POST,
-        303 => parts.method != Method::HEAD,
+        303 => !matches!(parts.method, Method::GET | Method::HEAD),
         _ => false,
     };
     if becomes_get {
@@ -254,11 +254,16 @@ fn resolve(base: &Uri, location: &[u8]) -> Option<Uri> {
             .path()
             .rsplit_once('/')
             .map_or("", |(folder, _)| folder);
-        let end = to.find('?').unwrap_or(to.len());
-        let path = without_dots(&format!("{folder}/{}", &to[..end]));
-        format!("{scheme}://{authority}{path}{}", &to[end..])
+        format!("{scheme}://{authority}{folder}/{to}")
     };
-    full.parse().ok()
+    let url = full.parse::<Uri>().ok()?.into_parts();
+    let ends = url.path_and_query?;
+    let mut path = without_dots(ends.path());
+    if let Some(query) = ends.query() {
+        path = format!("{path}?{query}");
+    }
+    let builder = Uri::builder().scheme(url.scheme?).authority(url.authority?);
+    builder.path_and_query(path).build().ok()
 }
 
 /// Works out the `.` and `..` in a path that starts with `/`.
@@ -318,6 +323,10 @@ mod tests {
         let base: Uri = "http://cats.test:81/a/b?c=1".parse().unwrap();
         for (location, url) in [
             ("https://dogs.test/x?y#z", "https://dogs.test/x?y"),
+            ("https://[::1]:8/x/../y?../z", "https://[::1]:8/y?../z"),
+            ("https://dogs.test", "https://dogs.test/"),
+            ("//dogs.test/a/./b", "http://dogs.test/a/b"),
+            ("/a/../b?x=../", "http://cats.test:81/b?x=../"),
             ("//dogs.test/x", "http://dogs.test/x"),
             ("/x?u=http://y", "http://cats.test:81/x?u=http://y"),
             ("x", "http://cats.test:81/a/x"),
