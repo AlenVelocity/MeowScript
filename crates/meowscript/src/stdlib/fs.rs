@@ -35,26 +35,26 @@ pub static PACKAGE: Package = Package {
     constants: &[],
 };
 
-fn read_file(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let path = string("read_file", &args, 0)?;
+fn read_file(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("read_file", args, 0)?;
     interp.host().read_file(&path).map(Value::from)
 }
 
-fn write_file(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let path = string("write_file", &args, 0)?;
+fn write_file(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("write_file", args, 0)?;
     let contents = args[1].to_string();
     interp.host().write_file(&path, &contents, false)?;
     Ok(Value::Null)
 }
 
-fn append_file(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let path = string("append_file", &args, 0)?;
+fn append_file(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("append_file", args, 0)?;
     let contents = args[1].to_string();
     interp.host().write_file(&path, &contents, true)?;
     Ok(Value::Null)
 }
 
-fn exists(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let path = string("exists", &args, 0)?;
+fn exists(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("exists", args, 0)?;
     Ok(Value::Bool(interp.host().file_exists(&path)))
 }

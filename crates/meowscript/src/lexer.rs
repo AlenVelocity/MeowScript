@@ -18,6 +18,11 @@ struct Lexer<'a> {
 impl<'a> Lexer<'a> {
     fn run(mut self) -> Result<Vec<Token>> {
         let mut tokens = Vec::new();
+        self.eat('\u{FEFF}');
+        if self.src[self.pos..].starts_with("#!") {
+            let rest = &self.src[self.pos..];
+            self.pos += rest.find('\n').unwrap_or(rest.len());
+        }
         loop {
             self.skip_trivia()?;
             let start = self.pos;
@@ -304,6 +309,15 @@ fn is_ident_continue(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_byte_order_mark_and_a_shebang_line_are_skipped() {
+        let tokens = tokenize("\u{FEFF}#!/usr/bin/env meowscript\nmew").unwrap();
+        assert_eq!(tokens[0].kind, TokenKind::Mew);
+        assert_eq!(tokens[0].span, Span::new(29, 32));
+        assert_eq!(tokenize("#!meow").unwrap().len(), 1);
+        assert!(tokenize("mew #!").is_err());
+    }
 
     fn kinds(src: &str) -> Vec<TokenKind> {
         tokenize(src).unwrap().into_iter().map(|t| t.kind).collect()

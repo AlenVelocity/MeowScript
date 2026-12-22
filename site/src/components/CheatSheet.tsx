@@ -6,6 +6,7 @@ const rows: { cat: string; human: string; example: string }[] = [
   { cat: "pawction", human: "function", example: 'pawction greet(name) { meow("Hi", name); }' },
   { cat: "tail", human: "return", example: "tail lives * 2;" },
   { cat: "purrhaps / meowtually", human: "if / else", example: 'purrhaps hungry { meow("feed me") } meowtually { nap(10) }' },
+  { cat: "sniff", human: "switch", example: 'sniff snack { "tuna", "milk" { purr("yes") } meowtually { purr("no") } }' },
   { cat: "furrever", human: "loop, with an optional condition", example: "furrever lives > 0 { amew lives = lives - 1; }" },
   { cat: "fur ~", human: "for each", example: "fur toy ~ toys { meow(toy); }" },
   { cat: "hiss / continue", human: "break / continue", example: "purrhaps tired { hiss; }" },

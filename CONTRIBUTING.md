@@ -18,22 +18,29 @@ cargo test --workspace
 | --- | --- |
 | `crates/meowscript/src/lexer.rs` | text to tokens, with byte spans |
 | `crates/meowscript/src/parser.rs` | tokens to AST (`ast.rs`); Pratt parser for operators |
-| `crates/meowscript/src/interpreter.rs` | evaluates the AST; control flow travels as `Interrupt` |
+| `crates/meowscript/src/compile.rs` | AST to instructions (`code.rs`); works out where each variable lives |
+| `crates/meowscript/src/interpreter.rs` | runs the instructions; calls and values live on its own stacks, not Rust's |
 | `crates/meowscript/src/value.rs` | runtime values and how they print |
+| `crates/meowscript/src/text.rs` | whiskers: shared text that finds a character by its position quickly |
+| `crates/meowscript/src/module.rs` | files that have been imported |
 | `crates/meowscript/src/stdlib/` | the prelude and the `nya:` pawckages, one file each |
 | `crates/meowscript/src/host.rs` | the `Host` trait: printing, files, sleeping, randomness |
 | `crates/meowscript-cli` | the `meowscript` binary |
 | `crates/meowscript-wasm` | the browser entry point (`run`, `version`, `keywords`) |
+| `crates/meowscript/tests/hardening.rs` | programs that ask for too much, and random ones: none may crash |
 | `examples/` | programs run by the test suite; a `.out` file is a snapshot |
+| `examples/ts_scanner/` | a port of TypeScript's scanner, with its own checks |
 | `site/` | the Next.js playground and docs |
 
 ## Making changes
 
-**Keywords and syntax.** Add the token in `token.rs` (both `keyword()` and `KEYWORDS`), lex it, parse it, evaluate it, and add a test next to the others in each file. Then add it to the cheat sheet in `site/src/components/CheatSheet.tsx`, the reference in `site/content/docs.md`, and the highlighter's keyword list in `site/src/lib/meowscript-language.ts`.
+**Keywords and syntax.** Add the token in `token.rs` (both `keyword()` and `KEYWORDS`), lex it, parse it, compile it, and add a test next to the others in each file. Then add it to the cheat sheet in `site/src/components/CheatSheet.tsx`, the reference in `site/content/docs.md`, and the highlighter's keyword list in `site/src/lib/meowscript-language.ts`.
 
 **Built-in functions.** Add a row to the right pawckage's table in `crates/meowscript/src/stdlib/`. The `arity` is checked before your function runs, so indexing `args` inside it is safe. The helpers in `stdlib/mod.rs` (`number`, `string`, `array`, `callable`) pull typed arguments with consistent error messages. Functions that take callbacks call `interp.call(f, args, None)`. The docs site generates its library reference from these tables, so the `doc` string is what people read.
 
 **Examples.** Drop a `.meow` file in `examples/`. Run `UPDATE_SNAPSHOTS=1 cargo test -p meowscript --test examples` to write its `.out` file, then read the `.out` to check it is what you meant. Programs that sleep or read input get a `// test: skip` comment instead. To show it in the playground, add its name to `ORDER` in `site/scripts/sync-examples.mjs`.
+
+**Nothing a program does may crash the interpreter.** No panic, no running out of stack, no taking all the memory. Recurse over a program's values with a worklist or a depth limit, and check sizes before allocating (`check_text_size` and `check_item_count` in `value.rs`). In the browser there's far less stack than you'd think: Safari gives a worker room for about a hundred nested Rust evaluator calls.
 
 **Error messages.** They start with a cat exclamation chosen by `ErrorKind`, then say what went wrong and, where possible, what to do instead.
 

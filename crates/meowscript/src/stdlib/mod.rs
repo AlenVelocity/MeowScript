@@ -8,11 +8,10 @@ mod random;
 mod string;
 mod util;
 
-use crate::env::Env;
 use crate::error::{Error, Result};
 use crate::interpreter::Interpreter;
+use crate::text::Str;
 use crate::value::{Arity, Array, Builtin, Object, Value, format_number};
-use std::rc::Rc;
 
 pub struct Package {
     pub name: &'static str,
@@ -22,13 +21,15 @@ pub struct Package {
 }
 
 impl Package {
-    pub fn install(&'static self, env: &Env) {
-        for b in self.builtins {
-            env.define(b.name, Value::Builtin(b));
-        }
-        for (name, value) in self.constants {
-            env.define(*name, Value::Number(*value));
-        }
+    /// Everything in it, in the same order as [`Package::values`].
+    pub fn names(&'static self) -> impl Iterator<Item = &'static str> {
+        let builtins = self.builtins.iter().map(|b| b.name);
+        builtins.chain(self.constants.iter().map(|(name, _)| *name))
+    }
+
+    pub fn values(&'static self) -> impl Iterator<Item = Value> {
+        let builtins = self.builtins.iter().map(Value::Builtin);
+        builtins.chain(self.constants.iter().map(|(_, n)| Value::Number(*n)))
     }
 }
 
@@ -83,31 +84,34 @@ pub static PRELUDE: &[Builtin] = &[
     util::LENGTH,
 ];
 
-pub fn install_prelude(env: &Env) {
-    for b in PRELUDE {
-        env.define(b.name, Value::Builtin(b));
+/// The always available built-in of that name.
+pub fn prelude(name: &str) -> Option<&'static Builtin> {
+    PRELUDE.iter().find(|b| b.name == name)
+}
+
+fn join_display(args: &[Value]) -> Result<String> {
+    let mut line = String::new();
+    for (i, value) in args.iter().enumerate() {
+        if i > 0 {
+            line.push(' ');
+        }
+        value.write_to(&mut line)?;
     }
+    Ok(line)
 }
 
-fn join_display(args: &[Value]) -> String {
-    args.iter()
-        .map(|v| v.to_string())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn meow(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn meow(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let line = if args.is_empty() {
         "Meow!".to_string()
     } else {
-        format!("Meow! {}", join_display(&args))
+        format!("Meow! {}", join_display(args)?)
     };
     interp.print(&line);
     Ok(Value::Null)
 }
 
-fn purr(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    interp.print(&join_display(&args));
+fn purr(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    interp.print(&join_display(args)?);
     Ok(Value::Null)
 }
 
@@ -142,7 +146,7 @@ fn integer(fname: &str, args: &[Value], i: usize) -> Result<i64> {
     Ok(n as i64)
 }
 
-fn string(fname: &str, args: &[Value], i: usize) -> Result<Rc<str>> {
+fn string(fname: &str, args: &[Value], i: usize) -> Result<Str> {
     match args.get(i) {
         Some(Value::Str(s)) => Ok(s.clone()),
         Some(other) => Err(wrong_type(fname, i, "whiskers", other)),

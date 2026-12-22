@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 // The evaluator recurses on the Rust stack, so run it on a thread with room to spare.
 const STACK_SIZE: usize = 256 * 1024 * 1024;
+const STACK_BUDGET: usize = STACK_SIZE - 4 * 1024 * 1024;
 
 #[derive(Parser)]
 #[command(
@@ -19,14 +20,27 @@ struct Cli {
 
     /// A .meow file to run (same as `meowscript run FILE`).
     file: Option<PathBuf>,
+
+    /// Passed on to the program, which reads them with `args()` from `nya:clawtility`.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    args: Vec<String>,
 }
 
 #[derive(Subcommand)]
 enum Command {
     /// Run a .meow file.
-    Run { file: PathBuf },
+    Run {
+        file: PathBuf,
+        /// Passed on to the program, which reads them with `args()` from `nya:clawtility`.
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
     /// Evaluate a snippet of MeowScript and print its value.
-    Eval { code: String },
+    Eval {
+        /// The code, in quotes.
+        #[arg(allow_hyphen_values = true)]
+        code: String,
+    },
     /// Start the interactive prompt (the default with no arguments).
     Repl,
     /// List the built-in `nya:` pawckages and what they contain.
@@ -41,7 +55,10 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let command = match (cli.command, cli.file) {
         (Some(c), _) => c,
-        (None, Some(file)) => Command::Run { file },
+        (None, Some(file)) => Command::Run {
+            file,
+            args: cli.args,
+        },
         (None, None) => Command::Repl,
     };
 
@@ -49,7 +66,7 @@ fn main() -> ExitCode {
         .name("meowscript".into())
         .stack_size(STACK_SIZE)
         .spawn(move || match command {
-            Command::Run { file } => run_file(&file),
+            Command::Run { file, args } => run_file(&file, args),
             Command::Eval { code } => eval(&code),
             Command::Repl => repl::start(),
             Command::Packages { json } => {
@@ -66,7 +83,13 @@ fn main() -> ExitCode {
     worker.join().unwrap_or(ExitCode::FAILURE)
 }
 
-fn run_file(path: &PathBuf) -> ExitCode {
+fn interpreter(args: Vec<String>) -> Interpreter {
+    let mut interp = Interpreter::new(NativeHost { args });
+    interp.set_stack_budget(STACK_BUDGET);
+    interp
+}
+
+fn run_file(path: &PathBuf, args: Vec<String>) -> ExitCode {
     let source = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
@@ -74,19 +97,18 @@ fn run_file(path: &PathBuf) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let mut interp = Interpreter::new(NativeHost);
-    interp.set_base_dir(path.parent().map(|p| p.to_string_lossy().into_owned()));
-    match interp.run(&source) {
+    let path = path.to_string_lossy();
+    match interpreter(args).run_as(&path, &source) {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("{}", e.render(&source, Some(&path.display().to_string())));
+            eprintln!("{}", e.render(&source, Some(&path)));
             ExitCode::FAILURE
         }
     }
 }
 
 fn eval(code: &str) -> ExitCode {
-    let mut interp = Interpreter::new(NativeHost);
+    let mut interp = interpreter(Vec::new());
     match interp.run(code) {
         Ok(Value::Null) => ExitCode::SUCCESS,
         Ok(value) => {
@@ -189,7 +211,7 @@ mod repl {
         );
         let stdin = std::io::stdin();
         let mut stdout = std::io::stdout();
-        let mut interp = Interpreter::new(NativeHost);
+        let mut interp = interpreter(Vec::new());
         let mut pending = String::new();
 
         loop {

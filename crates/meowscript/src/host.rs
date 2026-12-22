@@ -37,6 +37,28 @@ pub trait Host {
         false
     }
 
+    /// One spelling for all the paths to a file, so that a pawckage imported as both `./cat.meow`
+    /// and `../cats/cat.meow` is loaded once.
+    fn canonical_path(&mut self, path: &str) -> String {
+        let mut parts: Vec<&str> = Vec::new();
+        for part in path.split('/') {
+            match part {
+                "" if !parts.is_empty() => {}
+                "." => {}
+                ".." if parts.last().is_some_and(|p| *p != ".." && !p.is_empty()) => {
+                    parts.pop();
+                }
+                part => parts.push(part),
+            }
+        }
+        parts.join("/")
+    }
+
+    /// What was written after the file name on the command line.
+    fn args(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+
     fn random_seed(&mut self) -> u64 {
         0x9E37_79B9_7F4A_7C15
     }
@@ -86,7 +108,10 @@ impl Host for BufferHost {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub struct NativeHost;
+#[derive(Default)]
+pub struct NativeHost {
+    pub args: Vec<String>,
+}
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Host for NativeHost {
@@ -94,8 +119,11 @@ impl Host for NativeHost {
         use std::io::Write;
         let stdout = std::io::stdout();
         let mut lock = stdout.lock();
-        let _ = writeln!(lock, "{line}");
-        let _ = lock.flush();
+        let written = writeln!(lock, "{line}").and_then(|()| lock.flush());
+        // Nobody is listening any more, as in `meowscript cats.meow | head`.
+        if written.is_err_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) {
+            std::process::exit(0);
+        }
     }
 
     fn read_line(&mut self, prompt: &str) -> Result<String> {
@@ -116,7 +144,8 @@ impl Host for NativeHost {
 
     fn sleep(&mut self, millis: f64) {
         if millis > 0.0 {
-            std::thread::sleep(std::time::Duration::from_secs_f64(millis / 1000.0));
+            let nap = std::time::Duration::try_from_secs_f64(millis / 1000.0);
+            std::thread::sleep(nap.unwrap_or(std::time::Duration::MAX));
         }
     }
 
@@ -147,6 +176,17 @@ impl Host for NativeHost {
 
     fn file_exists(&mut self, path: &str) -> bool {
         std::path::Path::new(path).exists()
+    }
+
+    fn canonical_path(&mut self, path: &str) -> String {
+        match std::fs::canonicalize(path) {
+            Ok(full) => full.to_string_lossy().into_owned(),
+            Err(_) => path.to_string(),
+        }
+    }
+
+    fn args(&mut self) -> Vec<String> {
+        self.args.clone()
     }
 
     fn random_seed(&mut self) -> u64 {

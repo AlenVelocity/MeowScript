@@ -1,8 +1,9 @@
 use super::array::{INCLUDES, INDEX_OF, REVERSE, SLICE};
 use super::{Package, integer, string};
 use crate::error::{Error, Result};
-use crate::interpreter::Interpreter;
-use crate::value::{Arity, Builtin, Value};
+use crate::interpreter::{Interpreter, array_index};
+use crate::text::Str;
+use crate::value::{Arity, Builtin, MAX_ITEMS, Value, check_item_count, check_text_size};
 
 pub static PACKAGE: Package = Package {
     name: "nya:whiskers",
@@ -71,6 +72,18 @@ pub static PACKAGE: Package = Package {
             doc: "A furrball of the individual characters.",
         },
         Builtin {
+            name: "code_at",
+            arity: Arity::Exact(2),
+            func: code_at,
+            doc: "The Unicode number of the character at an index, or mew past the end.",
+        },
+        Builtin {
+            name: "from_code",
+            arity: Arity::Exact(1),
+            func: from_code,
+            doc: "The character with that Unicode number, or mew if there isn't one.",
+        },
+        Builtin {
             name: "repeat",
             arity: Arity::Exact(2),
             func: repeat,
@@ -94,11 +107,11 @@ pub static PACKAGE: Package = Package {
     constants: &[],
 };
 
-fn in_whiskers(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn in_whiskers(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(Value::from(args[0].to_string()))
 }
 
-fn pawrse(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn pawrse(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(match &args[0] {
         Value::Number(n) => Value::Number(*n),
         Value::Str(s) => s
@@ -110,73 +123,92 @@ fn pawrse(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     })
 }
 
-fn replace(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("replace", &args, 0)?;
-    let from = string("replace", &args, 1)?;
-    let to = string("replace", &args, 2)?;
+fn furrball(items: impl Iterator<Item = Value>) -> Result<Value> {
+    let items: Vec<Value> = items.take(MAX_ITEMS + 1).collect();
+    check_item_count(items.len())?;
+    Ok(Value::array(items))
+}
+
+fn replace(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("replace", args, 0)?;
+    let from = string("replace", args, 1)?;
+    let to = string("replace", args, 2)?;
     if from.is_empty() {
         return Err(Error::runtime(
             "`replace` can't replace an empty string; there's nothing to find",
         ));
     }
+    if to.len() > from.len() {
+        let grown = s.matches(&*from).count() as f64 * (to.len() - from.len()) as f64;
+        check_text_size(s.len() as f64 + grown)?;
+    }
     Ok(Value::from(s.replace(&*from, &to)))
 }
 
-fn split(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("split", &args, 0)?;
-    let parts: Vec<Value> = match args.get(1) {
-        None => s.split_whitespace().map(Value::from).collect(),
-        Some(_) => {
-            let sep = string("split", &args, 1)?;
-            if sep.is_empty() {
-                s.chars().map(|c| Value::str(c.to_string())).collect()
-            } else {
-                s.split(&*sep).map(Value::from).collect()
-            }
-        }
-    };
-    Ok(Value::array(parts))
+fn split(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("split", args, 0)?;
+    if args.len() == 1 {
+        return furrball(s.split_whitespace().map(Value::from));
+    }
+    let sep = string("split", args, 1)?;
+    if sep.is_empty() {
+        furrball(s.chars().map(|c| Value::Str(Str::from_char(c))))
+    } else {
+        furrball(s.split(&*sep).map(Value::from))
+    }
 }
 
-fn upper(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    Ok(Value::from(string("upper", &args, 0)?.to_uppercase()))
+fn upper(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    Ok(Value::from(string("upper", args, 0)?.to_uppercase()))
 }
 
-fn lower(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    Ok(Value::from(string("lower", &args, 0)?.to_lowercase()))
+fn lower(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    Ok(Value::from(string("lower", args, 0)?.to_lowercase()))
 }
 
-fn trim(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    Ok(Value::from(string("trim", &args, 0)?.trim()))
+fn trim(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    Ok(Value::from(string("trim", args, 0)?.trim()))
 }
 
-fn starts_with(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("starts_with", &args, 0)?;
-    let prefix = string("starts_with", &args, 1)?;
+fn starts_with(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("starts_with", args, 0)?;
+    let prefix = string("starts_with", args, 1)?;
     Ok(Value::Bool(s.starts_with(&*prefix)))
 }
 
-fn ends_with(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("ends_with", &args, 0)?;
-    let suffix = string("ends_with", &args, 1)?;
+fn ends_with(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("ends_with", args, 0)?;
+    let suffix = string("ends_with", args, 1)?;
     Ok(Value::Bool(s.ends_with(&*suffix)))
 }
 
-fn chars(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("chars", &args, 0)?;
-    Ok(Value::array(
-        s.chars().map(|c| Value::str(c.to_string())).collect(),
-    ))
+fn chars(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("chars", args, 0)?;
+    furrball(s.chars().map(|c| Value::Str(Str::from_char(c))))
 }
 
-fn repeat(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let s = string("repeat", &args, 0)?;
-    let n = integer("repeat", &args, 1)?;
+fn code_at(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("code_at", args, 0)?;
+    let at = integer("code_at", args, 1)?;
+    let found = array_index(at as f64, s.char_len()).and_then(|i| s.char_at(i));
+    Ok(found.map_or(Value::Null, |c| Value::from(c as usize)))
+}
+
+fn from_code(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let code = u32::try_from(integer("from_code", args, 0)?).ok();
+    let found = code.and_then(char::from_u32).map(Str::from_char);
+    Ok(found.map_or(Value::Null, Value::Str))
+}
+
+fn repeat(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let s = string("repeat", args, 0)?;
+    let n = integer("repeat", args, 1)?;
     if n < 0 {
         return Err(Error::type_(
             "`repeat` can't repeat something a negative number of times",
         ));
     }
+    check_text_size(s.len() as f64 * n as f64)?;
     Ok(Value::from(s.repeat(n as usize)))
 }
 
@@ -187,11 +219,15 @@ fn pad(fname: &str, args: &[Value], at_start: bool) -> Result<Value> {
         Some(_) => string(fname, args, 2)?,
         None => " ".into(),
     };
-    let len = s.chars().count();
+    let len = s.char_len();
     if fill.is_empty() || len >= width {
         return Ok(Value::Str(s));
     }
-    let padding: String = fill.chars().cycle().take(width - len).collect();
+    let missing = width - len;
+    let (times, rest) = (missing / fill.char_len(), missing % fill.char_len());
+    let rest = fill.slice(0, rest);
+    check_text_size((s.len() + rest.len()) as f64 + times as f64 * fill.len() as f64)?;
+    let padding = fill.repeat(times) + &rest;
     Ok(Value::from(if at_start {
         format!("{padding}{s}")
     } else {
@@ -199,10 +235,10 @@ fn pad(fname: &str, args: &[Value], at_start: bool) -> Result<Value> {
     }))
 }
 
-fn pad_start(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    pad("pad_start", &args, true)
+fn pad_start(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    pad("pad_start", args, true)
 }
 
-fn pad_end(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    pad("pad_end", &args, false)
+fn pad_end(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    pad("pad_end", args, false)
 }

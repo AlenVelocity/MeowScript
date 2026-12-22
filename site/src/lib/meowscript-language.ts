@@ -11,6 +11,7 @@ export const KEYWORDS = [
   "pawction",
   "purrhaps",
   "meowtually",
+  "sniff",
   "tail",
   "pawckage",
   "purrfect",

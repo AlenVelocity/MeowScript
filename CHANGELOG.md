@@ -2,6 +2,41 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
+## Unreleased
+
+Hardening. A program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
+
+### Interpreter
+
+- The interpreter now compiles a program to instructions and runs them on a stack of its own. Recursion can go 10,000 calls deep, up from 1,000, and behaves the same everywhere. The playground used to crash after as few as 44 calls in WebKit (Safari) and 265 in Chromium.
+- Asking for too much is an error: whiskers over 256 MB, a `range` over 10 million, code nested over 200 levels. These used to take all the memory or abort.
+- Furrballs and objects may contain themselves. Comparing and printing them ends, and so does freeing very deep ones.
+- `sort` accepts a comparison that contradicts itself, `clamp` turns down bounds that aren't numbers, and `apply` can't recurse without end. Each of these used to crash.
+- A pawction that refers to itself is freed when nothing else uses it, and so is what a pawckage made before it failed.
+- Files may start with a byte order mark or a `#!` line.
+
+### Language
+
+- New: `sniff` compares a value with several, like `switch`. It's a keyword now, so a variable can't be called `sniff`.
+- A file pawckage runs once, however many files import it. It used to run again for each one.
+- An error inside a pawction lists the calls that led there, and an error in a pawckage points into the right file.
+- Shifting by less than 0 or more than 63 is an error, and so are bitwise operators and shifts whose numbers don't fit in 64 bits. `1 << 64` used to be `1`.
+- A program that is imported by one of its own pawckages is an error. It used to run a second time first.
+- A `pawckage` inside a pawction is looked for next to the file that the pawction is written in, whoever calls it.
+
+### Standard library
+
+- New: `args` in `nya:clawtility`, and `code_at` and `from_code` in `nya:whiskers`.
+
+### Command line
+
+- `meowscript FILE a b` passes `a` and `b` to the program.
+- `meowscript eval` accepts code that starts with a minus sign.
+
+### Examples
+
+- `examples/ts_scanner` is TypeScript's scanner in MeowScript, a port of the one in ts-rattle. It gives the same tokens as TypeScript 7.1.2.
+
 ## 0.1.0 (2026-10-08)
 
 The first release of the rewritten interpreter. The previous code, kept in git history, was a learning project that had stopped compiling; this is a new implementation with the same keywords.

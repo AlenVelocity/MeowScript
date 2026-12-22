@@ -98,6 +98,11 @@ export const stdlib: StdlibDoc = {
           "name": "apply",
           "arity": "exactly 2 arguments",
           "doc": "Call a pawction with a furrball of arguments."
+        },
+        {
+          "name": "args",
+          "arity": "exactly 0 arguments",
+          "doc": "What was written after the file name on the command line, as a furrball of whiskers."
         }
       ],
       "constants": []
@@ -262,6 +267,16 @@ export const stdlib: StdlibDoc = {
           "name": "chars",
           "arity": "exactly 1 argument",
           "doc": "A furrball of the individual characters."
+        },
+        {
+          "name": "code_at",
+          "arity": "exactly 2 arguments",
+          "doc": "The Unicode number of the character at an index, or mew past the end."
+        },
+        {
+          "name": "from_code",
+          "arity": "exactly 1 argument",
+          "doc": "The character with that Unicode number, or mew if there isn't one."
         },
         {
           "name": "repeat",

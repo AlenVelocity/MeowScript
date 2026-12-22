@@ -1,4 +1,5 @@
 use crate::span::Span;
+use crate::text::Str;
 use std::fmt;
 use std::rc::Rc;
 
@@ -15,7 +16,7 @@ pub struct Block {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ident {
-    pub name: Rc<str>,
+    pub name: Str,
     pub span: Span,
 }
 
@@ -64,7 +65,7 @@ pub enum StmtKind {
 /// Shared through `Rc` so closures don't clone the body on every evaluation of a `pawction` expression.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuncDef {
-    pub name: Option<Rc<str>>,
+    pub name: Option<Str>,
     pub params: Vec<Ident>,
     pub body: Block,
 }
@@ -80,8 +81,8 @@ pub enum ExprKind {
     Null,
     Bool(bool),
     Number(f64),
-    Str(Rc<str>),
-    Ident(Rc<str>),
+    Str(Str),
+    Ident(Str),
     Array(Vec<Expr>),
     Object(Vec<(Expr, Expr)>),
     Unary {
@@ -98,6 +99,12 @@ pub enum ExprKind {
         then: Block,
         otherwise: Option<Box<Else>>,
     },
+    /// `sniff`. The labels are literals; the parser checks.
+    Switch {
+        subject: Box<Expr>,
+        arms: Vec<SwitchArm>,
+        otherwise: Option<Block>,
+    },
     Function(Rc<FuncDef>),
     Call {
         callee: Box<Expr>,
@@ -111,6 +118,12 @@ pub enum ExprKind {
         object: Box<Expr>,
         name: Ident,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwitchArm {
+    pub labels: Vec<Expr>,
+    pub body: Block,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,6 +160,42 @@ pub enum BinaryOp {
     And,
     Or,
     In,
+}
+
+/// `a + b + c` is nested on the left as deep as it is long, and dropping it one inside the other
+/// would need as much stack.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        let mut next = self.kind.take_first();
+        while let Some(mut expr) = next {
+            next = expr.kind.take_first();
+        }
+    }
+}
+
+impl ExprKind {
+    /// Takes out the operand that a chain goes on in.
+    fn take_first(&mut self) -> Option<Expr> {
+        let first = match self {
+            ExprKind::Binary { left: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Index { object: first, .. }
+            | ExprKind::Member { object: first, .. } => &mut **first,
+            ExprKind::If {
+                otherwise: Some(otherwise),
+                ..
+            } => match &mut **otherwise {
+                Else::If(next) => next,
+                Else::Block(_) => return None,
+            },
+            _ => return None,
+        };
+        let nothing = Expr {
+            kind: ExprKind::Null,
+            span: first.span,
+        };
+        Some(std::mem::replace(first, nothing))
+    }
 }
 
 impl BinaryOp {
@@ -218,6 +267,9 @@ impl fmt::Display for UnaryOp {
 
 impl Expr {
     pub fn ends_with_block(&self) -> bool {
-        matches!(self.kind, ExprKind::If { .. } | ExprKind::Function(_))
+        matches!(
+            self.kind,
+            ExprKind::If { .. } | ExprKind::Switch { .. } | ExprKind::Function(_)
+        )
     }
 }

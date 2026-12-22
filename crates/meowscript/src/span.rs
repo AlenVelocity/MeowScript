@@ -25,6 +25,14 @@ impl Span {
     }
 }
 
+/// The text a span points into.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceFile {
+    /// `None` for text that isn't from a file, such as a line typed at the prompt.
+    pub name: Option<String>,
+    pub text: String,
+}
+
 /// 1-based line and column.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Position {
@@ -40,7 +48,7 @@ impl fmt::Display for Position {
 
 /// Columns count characters, not bytes, so they match what an editor shows.
 pub fn position(source: &str, offset: usize) -> Position {
-    let offset = offset.min(source.len());
+    let offset = floor_char_boundary(source, offset);
     let before = &source[..offset];
     let line = before.matches('\n').count() + 1;
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
@@ -48,8 +56,16 @@ pub fn position(source: &str, offset: usize) -> Position {
     Position { line, column }
 }
 
+fn floor_char_boundary(source: &str, offset: usize) -> usize {
+    let mut offset = offset.min(source.len());
+    while !source.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    offset
+}
+
 pub fn line_text(source: &str, offset: usize) -> &str {
-    let offset = offset.min(source.len());
+    let offset = floor_char_boundary(source, offset);
     let start = source[..offset].rfind('\n').map_or(0, |i| i + 1);
     let end = source[offset..]
         .find('\n')
@@ -74,6 +90,12 @@ mod tests {
     fn columns_count_chars() {
         let src = "🐱x";
         assert_eq!(position(src, 4).column, 2);
+    }
+
+    #[test]
+    fn an_offset_inside_a_character_does_not_panic() {
+        assert_eq!(position("🐱x", 2).column, 1);
+        assert_eq!(line_text("🐱x", 3), "🐱x");
     }
 
     #[test]

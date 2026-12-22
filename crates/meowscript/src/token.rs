@@ -17,6 +17,8 @@ pub enum TokenKind {
     Purrhaps,
     /// `meowtually`: else
     Meowtually,
+    /// `sniff`: switch
+    Sniff,
     /// `tail`: return
     Tail,
     /// `pawckage`: import
@@ -83,6 +85,7 @@ impl TokenKind {
             "pawction" => TokenKind::Pawction,
             "purrhaps" => TokenKind::Purrhaps,
             "meowtually" => TokenKind::Meowtually,
+            "sniff" => TokenKind::Sniff,
             "tail" => TokenKind::Tail,
             "pawckage" => TokenKind::Pawckage,
             "purrfect" => TokenKind::Purrfect,
@@ -103,6 +106,7 @@ impl TokenKind {
         "pawction",
         "purrhaps",
         "meowtually",
+        "sniff",
         "tail",
         "pawckage",
         "purrfect",
@@ -135,6 +139,7 @@ impl TokenKind {
             TokenKind::Pawction => "pawction",
             TokenKind::Purrhaps => "purrhaps",
             TokenKind::Meowtually => "meowtually",
+            TokenKind::Sniff => "sniff",
             TokenKind::Tail => "tail",
             TokenKind::Pawckage => "pawckage",
             TokenKind::Purrfect => "purrfect",

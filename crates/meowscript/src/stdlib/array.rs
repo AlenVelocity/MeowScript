@@ -4,7 +4,7 @@
 use super::{Package, array, callable, number, slice_bound, wrong_type};
 use crate::error::{Error, Result};
 use crate::interpreter::Interpreter;
-use crate::value::{Arity, Builtin, Value, format_number};
+use crate::value::{Arity, Builtin, Value, check_item_count, check_text_size, format_number};
 use std::cmp::Ordering;
 
 pub const INCLUDES: Builtin = Builtin {
@@ -131,37 +131,37 @@ pub static PACKAGE: Package = Package {
     constants: &[],
 };
 
-fn push(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("push", &args, 0)?;
+fn push(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("push", args, 0)?;
     arr.borrow_mut().extend(args[1..].iter().cloned());
     Ok(args[0].clone())
 }
 
-fn pounce(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("pounce", &args, 0)?;
+fn pounce(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("pounce", args, 0)?;
     let popped = arr.borrow_mut().pop();
     Ok(popped.unwrap_or(Value::Null))
 }
 
-fn top(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("top", &args, 0)?;
+fn top(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("top", args, 0)?;
     let first = arr.borrow().first().cloned();
     Ok(first.unwrap_or(Value::Null))
 }
 
-fn last(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("last", &args, 0)?;
+fn last(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("last", args, 0)?;
     let last = arr.borrow().last().cloned();
     Ok(last.unwrap_or(Value::Null))
 }
 
-fn bottom(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("bottom", &args, 0)?;
+fn bottom(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("bottom", args, 0)?;
     let rest = arr.borrow().iter().skip(1).cloned().collect();
     Ok(Value::array(rest))
 }
 
-fn includes(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn includes(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(match (&args[0], &args[1]) {
         (Value::Array(a), item) => Value::Bool(a.borrow().contains(item)),
         (Value::Str(s), Value::Str(needle)) => Value::Bool(s.contains(&**needle)),
@@ -170,37 +170,35 @@ fn includes(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     })
 }
 
-fn index_of(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn index_of(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let found = match (&args[0], &args[1]) {
         (Value::Array(a), item) => a.borrow().iter().position(|v| v == item),
-        (Value::Str(s), Value::Str(needle)) => {
-            s.find(&**needle).map(|byte| s[..byte].chars().count())
-        }
+        (Value::Str(s), Value::Str(needle)) => s.find(&**needle).map(|byte| s.char_of(byte)),
         (Value::Str(_), other) => return Err(wrong_type("index_of", 1, "whiskers", other)),
         (other, _) => return Err(wrong_type("index_of", 0, "a furrball or whiskers", other)),
     };
     Ok(Value::Number(found.map_or(-1.0, |i| i as f64)))
 }
 
-fn map(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("map", &args, 0)?;
-    let f = callable("map", &args, 1)?;
+fn map(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("map", args, 0)?;
+    let f = callable("map", args, 1)?;
     let items = arr.borrow().clone();
     let mut out = Vec::with_capacity(items.len());
     for item in items {
-        out.push(interp.call(f.clone(), vec![item], None)?);
+        out.push(interp.call(&f, &[item], None)?);
     }
     Ok(Value::array(out))
 }
 
-fn filter(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("filter", &args, 0)?;
-    let f = callable("filter", &args, 1)?;
+fn filter(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("filter", args, 0)?;
+    let f = callable("filter", args, 1)?;
     let items = arr.borrow().clone();
     let mut out = Vec::new();
     for item in items {
         if interp
-            .call(f.clone(), vec![item.clone()], None)?
+            .call(&f, std::slice::from_ref(&item), None)?
             .is_truthy()
         {
             out.push(item);
@@ -209,9 +207,9 @@ fn filter(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Ok(Value::array(out))
 }
 
-fn reduce(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("reduce", &args, 0)?;
-    let f = callable("reduce", &args, 1)?;
+fn reduce(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("reduce", args, 0)?;
+    let f = callable("reduce", args, 1)?;
     let items = arr.borrow().clone();
     let mut iter = items.into_iter();
     let mut total = match args.get(2) {
@@ -221,28 +219,28 @@ fn reduce(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
         })?,
     };
     for item in iter {
-        total = interp.call(f.clone(), vec![total, item], None)?;
+        total = interp.call(&f, &[total, item], None)?;
     }
     Ok(total)
 }
 
-fn each(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("each", &args, 0)?;
-    let f = callable("each", &args, 1)?;
+fn each(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("each", args, 0)?;
+    let f = callable("each", args, 1)?;
     let items = arr.borrow().clone();
     for item in items {
-        interp.call(f.clone(), vec![item], None)?;
+        interp.call(&f, &[item], None)?;
     }
     Ok(Value::Null)
 }
 
-fn find(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("find", &args, 0)?;
-    let f = callable("find", &args, 1)?;
+fn find(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("find", args, 0)?;
+    let f = callable("find", args, 1)?;
     let items = arr.borrow().clone();
     for item in items {
         if interp
-            .call(f.clone(), vec![item.clone()], None)?
+            .call(&f, std::slice::from_ref(&item), None)?
             .is_truthy()
         {
             return Ok(item);
@@ -251,14 +249,14 @@ fn find(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Ok(Value::Null)
 }
 
-fn range(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn range(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let (start, end, step) = match args.len() {
-        1 => (0.0, number("range", &args, 0)?, 1.0),
-        2 => (number("range", &args, 0)?, number("range", &args, 1)?, 1.0),
+        1 => (0.0, number("range", args, 0)?, 1.0),
+        2 => (number("range", args, 0)?, number("range", args, 1)?, 1.0),
         _ => (
-            number("range", &args, 0)?,
-            number("range", &args, 1)?,
-            number("range", &args, 2)?,
+            number("range", args, 0)?,
+            number("range", args, 1)?,
+            number("range", args, 2)?,
         ),
     };
     if step == 0.0 {
@@ -279,7 +277,7 @@ fn range(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Ok(Value::array(items))
 }
 
-fn reverse(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn reverse(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(match &args[0] {
         Value::Array(a) => Value::array(a.borrow().iter().rev().cloned().collect()),
         Value::Str(s) => Value::str(s.chars().rev().collect::<String>()),
@@ -287,35 +285,22 @@ fn reverse(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     })
 }
 
-fn sort(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("sort", &args, 0)?;
+fn sort(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("sort", args, 0)?;
     let mut items = arr.borrow().clone();
     if args.len() > 1 {
-        let cmp = callable("sort", &args, 1)?;
-        let mut failure = None;
-        items.sort_by(|a, b| {
-            if failure.is_some() {
-                return Ordering::Equal;
+        let cmp = callable("sort", args, 1)?;
+        let sorted = merge_sort(items, &mut |a, b| {
+            match interp.call(&cmp, &[a.clone(), b.clone()], None)? {
+                // Not a number at all counts as equal.
+                Value::Number(n) => Ok(n > 0.0),
+                other => Err(Error::type_(format!(
+                    "the `sort` pawction must return a number (negative, zero, or positive), not {}",
+                    other.type_name()
+                ))),
             }
-            match interp.call(cmp.clone(), vec![a.clone(), b.clone()], None) {
-                Ok(Value::Number(n)) => n.partial_cmp(&0.0).unwrap_or(Ordering::Equal),
-                Ok(other) => {
-                    failure = Some(Error::type_(format!(
-                        "the `sort` pawction must return a number (negative, zero, or positive), not {}",
-                        other.type_name()
-                    )));
-                    Ordering::Equal
-                }
-                Err(e) => {
-                    failure = Some(e);
-                    Ordering::Equal
-                }
-            }
-        });
-        if let Some(e) = failure {
-            return Err(e);
-        }
-        return Ok(Value::array(items));
+        })?;
+        return Ok(Value::array(sorted));
     }
     let all_numbers = items.iter().all(|v| matches!(v, Value::Number(_)));
     let all_strings = items.iter().all(|v| matches!(v, Value::Str(_)));
@@ -337,25 +322,57 @@ fn sort(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Ok(Value::array(items))
 }
 
-fn join(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let arr = array("join", &args, 0)?;
+/// The standard library's sort panics when a comparison contradicts itself, and a pawction such as
+/// `random() - 0.5` does. This one gives some order and stops at the first error. `after` says
+/// whether its first argument belongs behind the second.
+fn merge_sort(
+    mut items: Vec<Value>,
+    after: &mut impl FnMut(&Value, &Value) -> Result<bool>,
+) -> Result<Vec<Value>> {
+    let mut width = 1;
+    while width < items.len() {
+        let mut merged = Vec::with_capacity(items.len());
+        for pair in items.chunks(width * 2) {
+            let (mut left, mut right) = pair.split_at(width.min(pair.len()));
+            while let ([l, more_left @ ..], [r, more_right @ ..]) = (left, right) {
+                if after(l, r)? {
+                    merged.push(r.clone());
+                    right = more_right;
+                } else {
+                    merged.push(l.clone());
+                    left = more_left;
+                }
+            }
+            merged.extend_from_slice(left);
+            merged.extend_from_slice(right);
+        }
+        items = merged;
+        width *= 2;
+    }
+    Ok(items)
+}
+
+fn join(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("join", args, 0)?;
     let sep = match args.get(1) {
         Some(v) => v.to_string(),
         None => String::new(),
     };
-    let joined = arr
-        .borrow()
-        .iter()
-        .map(|v| v.to_string())
-        .collect::<Vec<_>>()
-        .join(&sep);
+    let mut joined = String::new();
+    for (i, item) in arr.borrow().iter().enumerate() {
+        if i > 0 {
+            check_text_size((joined.len() + sep.len()) as f64)?;
+            joined.push_str(&sep);
+        }
+        item.write_to(&mut joined)?;
+    }
     Ok(Value::from(joined))
 }
 
-fn slice(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let start = number("slice", &args, 1)?;
+fn slice(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let start = number("slice", args, 1)?;
     let end = if args.len() > 2 {
-        Some(number("slice", &args, 2)?)
+        Some(number("slice", args, 2)?)
     } else {
         None
     };
@@ -367,21 +384,19 @@ fn slice(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
             Value::array(a[lo..hi].to_vec())
         }
         Value::Str(s) => {
-            let chars: Vec<char> = s.chars().collect();
-            let lo = slice_bound(start, chars.len());
-            let hi = end
-                .map_or(chars.len(), |e| slice_bound(e, chars.len()))
-                .max(lo);
-            Value::str(chars[lo..hi].iter().collect::<String>())
+            let len = s.char_len();
+            let hi = end.map_or(len, |e| slice_bound(e, len));
+            Value::Str(s.slice(slice_bound(start, len), hi))
         }
         other => return Err(wrong_type("slice", 0, "a furrball or whiskers", other)),
     })
 }
 
-fn concat(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn concat(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let mut out = Vec::new();
     for i in 0..args.len() {
-        let a = array("concat", &args, i)?;
+        let a = array("concat", args, i)?;
+        check_item_count(out.len() + a.borrow().len())?;
         out.extend(a.borrow().iter().cloned());
     }
     Ok(Value::array(out))

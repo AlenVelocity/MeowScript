@@ -1,0 +1,133 @@
+// Compares the scanner with what TypeScript itself says. See from_typescript.meow.
+//
+//     meowscript examples/ts_scanner/test/test.meow
+pawckage "nya:catculator";
+pawckage "nya:clawtility";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "../jsnum";
+pawckage "../scanner";
+pawckage "../tokens";
+pawckage "./from_typescript";
+
+scratch checked = 0;
+scratch wrong = 0;
+
+pawction check(what, got, want) {
+    amew checked = checked + 1;
+    purrhaps got != want {
+        amew wrong = wrong + 1;
+        purr(what + "\n  want " + want + "\n  got  " + got);
+    }
+}
+
+pawction check_all(what, got, want) {
+    fur i ~ max(length(got), length(want)) {
+        check(
+            what,
+            purrhaps i < length(got) { got[i] } meowtually { "nothing" },
+            purrhaps i < length(want) { want[i] } meowtually { "nothing" },
+        );
+    }
+}
+
+pawction without_repeats(items) {
+    scratch out = [];
+    fur item ~ items { purrhaps !(item ~ out) { push(out, item); } }
+    tail out;
+}
+
+pawction quoted(text) {
+    tail slice("" + [text], 1, -1);
+}
+
+pawction describe(s) {
+    scratch kind = s's token();
+    scratch flags = s's flags();
+    // JSX tokens leave the flags of the token before them, and TypeScript's npm package doesn't
+    // know this one.
+    purrhaps kind != "StringLiteral" { amew flags = flags - (flags & SINGLE_QUOTE); }
+    scratch line = kind + " " + s's full_start() + " " + s's start() + " " + s's end() + " " + flags;
+    purrhaps has_value(kind) { amew line = line + " " + quoted(s's value()); }
+    tail line;
+}
+
+pawction operate(s, op) {
+    scratch kind = s's token();
+    sniff op {
+        "scan" { s's scan(); }
+        "less" { s's re_scan_less_than_token(); }
+        "greater" { s's re_scan_greater_than_token(); }
+        "asterisk" { purrhaps kind == "AsteriskEqualsToken" { s's re_scan_asterisk_equals_token(); } }
+        "question" { purrhaps kind == "QuestionQuestionToken" { s's re_scan_question_token(); } }
+        "hash" { s's re_scan_hash_token(); }
+        "template" { purrhaps can_be_template(kind) { s's re_scan_template_token(clawful); } }
+        "tagged" { purrhaps can_be_template(kind) { s's re_scan_template_token(purrfect); } }
+        "slash" { s's re_scan_slash_token(purrfect); }
+        "jsx" { s's scan_jsx_token(purrfect); }
+        "jsxline" { s's scan_jsx_token(clawful); }
+        "rejsx" { s's re_scan_jsx_token(purrfect); }
+        "rejsxline" { s's re_scan_jsx_token(clawful); }
+        "jsxname" { s's scan_jsx_identifier(); }
+        "jsxattr" { s's scan_jsx_attribute_value(); }
+        "rejsxattr" { s's re_scan_jsx_attribute_value(); }
+        "jsdoc" { s's scan_jsdoc_token(); }
+        "jsdoctext" { s's scan_jsdoc_comment_text_token(clawful); }
+        "jsdoctick" { s's scan_jsdoc_comment_text_token(purrfect); }
+        "stars" { s's set_skip_jsdoc_leading_asterisks(purrfect); }
+        "nostars" { s's set_skip_jsdoc_leading_asterisks(clawful); }
+        meowtually { assert(clawful, "there is no operation called " + op); }
+    }
+}
+
+pawction can_be_template(kind) {
+    tail kind == "CloseBraceToken" || kind == "NoSubstitutionTemplateLiteral" || starts_with(kind, "Template");
+}
+
+scratch source_tokens = [];
+scratch source_scanner = make_scanner(SOURCE, {});
+each_token(source_scanner, pawction(s) { push(source_tokens, describe(s)); });
+fur note ~ source_scanner's directives() {
+    push(source_tokens, note's kind + " " + note's start + " " + note's end);
+}
+check_all("the source", source_tokens, SOURCE_TOKENS);
+
+fur example ~ OPERATIONS {
+    scratch s = make_scanner(example[0], { jsx: example[1], keep_trivia: example[2] });
+    fur pair ~ example[3] {
+        operate(s, pair[0]);
+        check(pair[0] + " in " + quoted(example[0]), describe(s), pair[1]);
+    }
+}
+
+fur pair ~ NUMBERS { check(pair[0], js_number_string(pair[0]), pair[1]); }
+
+fur example ~ ERRORS {
+    scratch problems = [];
+    scratch s = make_scanner(example[0], { on_error: pawction(e) { push(problems, e); } });
+    each_token(s, pawction(s) { mew });
+    // The compiler lists errors by where they start, and reports only the first at each place.
+    scratch in_order = sort(problems, pawction(a, b) { a's start - b's start });
+    scratch lines = map(in_order, pawction(e) { e's start + " TS" + e's code + " " + e's message });
+    check_all("errors in " + quoted(example[0]), without_repeats(lines), example[1]);
+}
+
+// A guess that turns out wrong leaves no trace.
+scratch s = make_scanner("a /* @ts-ignore */ `b", {});
+s's scan();
+scratch before = s's mark();
+s's scan();
+check("the guess", describe(s), "NoSubstitutionTemplateLiteral 1 19 21 4 \"b\"");
+check("its directives", length(s's directives()), 1);
+s's rewind(before);
+check("back again", describe(s), "Identifier 0 0 1 0 \"a\"");
+check("no directives", length(s's directives()), 0);
+s's reset(19);
+check("elsewhere", describe(s), "Unknown 19 19 19 0");
+s's set_skip_trivia(clawful);
+s's reset(1);
+s's scan();
+check("a blank", describe(s), "WhitespaceTrivia 1 1 2 0");
+
+assert(wrong == 0, wrong + " of " + checked + " checks went wrong");
+purr(checked, "checks, the same as TypeScript");
