@@ -97,6 +97,8 @@ struct Call {
 pub struct Interpreter {
     host: Box<dyn Host>,
     module: Rc<Module>,
+    /// Where source that isn't in a file finds its `pawckage`s.
+    base_dir: Option<String>,
     /// The files that have been imported, by their full path.
     loaded: HashMap<String, Loaded>,
     /// The files whose import is still going on, with the path that asked for each.
@@ -124,7 +126,8 @@ impl Interpreter {
         let seed = host.random_seed();
         Self {
             host,
-            module: Module::new(None),
+            module: Module::new(),
+            base_dir: None,
             loaded: HashMap::new(),
             loading: Vec::new(),
             rng: Rng::seeded(seed),
@@ -150,9 +153,10 @@ impl Interpreter {
         self.rng = Rng::seeded(seed);
     }
 
-    /// Where relative `pawckage "./file.meow"` paths resolve from.
+    /// Where relative `pawckage "./file.meow"` paths resolve from in source that isn't in a file.
+    /// In a file, they resolve from the folder that it is in.
     pub fn set_base_dir(&mut self, dir: Option<String>) {
-        self.module.set_dir(dir);
+        self.base_dir = dir;
     }
 
     /// How many bytes of the thread's stack a program may use. Pawctions don't need any to call
@@ -173,7 +177,6 @@ impl Interpreter {
     /// Runs a program that is a file, so that its `pawckage`s are found next to it, and one that
     /// leads back to the program itself is an error instead of a second run.
     pub fn run_as(&mut self, path: &str, source: &str) -> Result<Value> {
-        self.module.set_dir(parent_dir(path));
         self.run_program(source, Some(path))
     }
 
@@ -195,13 +198,7 @@ impl Interpreter {
     pub fn call(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
         let Value::Function(closure) = callee else {
             // `apply(apply, ...)` goes from built-in to built-in without any pawction between.
-            self.nested += 1;
-            let result = match self.nested > 1 && self.stack_is_short() {
-                true => Err(self.too_deep()),
-                false => self.call_other(callee, args, span),
-            };
-            self.nested -= 1;
-            return result;
+            return self.nest(|interp| interp.call_other(callee, args, span));
         };
         let below = self.stack.len();
         self.stack.push(Slot::Empty);
@@ -243,6 +240,21 @@ impl Interpreter {
             .and_then(|call| self.execute(call));
         self.deepest -= 1;
         self.stack.truncate(below);
+        result
+    }
+
+    /// Does work that uses the native stack, unless there is too little of it left. Everything that
+    /// leads from native code back into a program goes through here.
+    fn nest<T>(&mut self, work: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.nested == 0 {
+            self.stack_floor = stack_address().saturating_sub(self.stack_budget);
+        }
+        self.nested += 1;
+        let result = match self.nested > 1 && self.stack_is_short() {
+            true => Err(self.too_deep()),
+            false => work(self),
+        };
+        self.nested -= 1;
         result
     }
 
@@ -294,17 +306,8 @@ impl Interpreter {
 
     /// Runs a call to its end, with all the calls that it makes.
     fn execute(&mut self, mut call: Call) -> Result<Value> {
-        if self.nested == 0 {
-            self.stack_floor = stack_address().saturating_sub(self.stack_budget);
-        }
         let waiting = self.calls.len();
-        self.nested += 1;
-        let result = if self.nested > 1 && self.stack_is_short() {
-            Err(self.too_deep())
-        } else {
-            self.steps(&mut call, waiting)
-        };
-        self.nested -= 1;
+        let result = self.nest(|interp| interp.steps(&mut call, waiting));
         self.depth -= 1;
         let mut error = match result {
             Ok(value) => return Ok(value),
@@ -824,7 +827,7 @@ impl Interpreter {
     }
 
     fn import(&mut self, import: &ImportFile, call: &Call) -> Result<()> {
-        let module = self.load(&import.path, &call.closure.module)?;
+        let module = self.load(&import.path, &call.closure.code.file)?;
         let mut loose = Map::default();
         // A module's own `nya:` imports stay private to it.
         for (name, value) in module.bindings() {
@@ -851,8 +854,12 @@ impl Interpreter {
 
     /// A file runs the first time it is imported, and again only if its text has changed since,
     /// as it may between two lines at the prompt.
-    fn load(&mut self, path: &str, from: &Module) -> Result<Rc<Module>> {
-        let resolved = resolve_path(path, from.dir());
+    fn load(&mut self, path: &str, from: &SourceFile) -> Result<Rc<Module>> {
+        let dir = match &from.name {
+            Some(name) => parent_dir(name),
+            None => self.base_dir.clone(),
+        };
+        let resolved = resolve_path(path, dir);
         let key = self.host.canonical_path(&resolved);
         if let Some(start) = self.loading.iter().position(|(k, _)| *k == key) {
             let mut circle: Vec<&str> = self.loading[start..].iter().map(|(_, p)| &**p).collect();
@@ -880,7 +887,7 @@ impl Interpreter {
             name: Some(resolved.clone()),
             text,
         });
-        let module = Module::new(parent_dir(&resolved));
+        let module = Module::new();
         self.loading.push((key.clone(), path.to_string()));
         let result = self.run_file(&file, &module);
         self.loading.pop();

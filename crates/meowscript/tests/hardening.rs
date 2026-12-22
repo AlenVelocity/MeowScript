@@ -68,6 +68,16 @@ fn error(source: &str) -> Error {
     }
 }
 
+fn built_ins() -> impl Iterator<Item = &'static Builtin> {
+    PRELUDE
+        .iter()
+        .chain(PACKAGES.iter().flat_map(|p| p.builtins))
+}
+
+fn built_in(name: &str) -> Value {
+    Value::Builtin(built_ins().find(|b| b.name == name).unwrap())
+}
+
 fn number(n: f64) -> Value {
     Value::from(n)
 }
@@ -133,10 +143,7 @@ fn odd_value(rng: &mut Rng, pawctions: &[Value], depth: usize) -> Value {
 fn built_ins_take_any_arguments_without_crashing() {
     let mut rng = Rng::seeded(9);
     let mut interp = Interpreter::new(Files::default());
-    let every: Vec<&'static Builtin> = PRELUDE
-        .iter()
-        .chain(PACKAGES.iter().flat_map(|p| p.builtins))
-        .collect();
+    let every: Vec<&'static Builtin> = built_ins().collect();
     // Some that misbehave: they fail, contradict themselves, and change what is being walked.
     let mut pawctions: Vec<Value> = [
         "pawction () { 1 }",
@@ -441,6 +448,26 @@ fn recursion_from_built_in_to_built_in_stops_too() {
 }
 
 #[test]
+fn a_program_that_embeds_meowscript_can_start_with_a_built_in() {
+    let apply = built_in("apply");
+    let endless = Value::array(vec![apply.clone()]);
+    if let Value::Array(items) = &endless {
+        items.borrow_mut().push(endless.clone());
+    }
+    let mut interp = Interpreter::new(BufferHost::new());
+    let e = interp
+        .call(&apply, &[apply.clone(), endless.clone()], None)
+        .unwrap_err();
+    assert!(e.message.contains("more stack"), "{e}");
+    let args = Value::array(vec![Value::array(vec![Value::Null; 3])]);
+    let length = interp.call(&apply, &[built_in("length"), args], None);
+    assert_eq!(length.unwrap(), number(3.0));
+    if let Value::Array(items) = &endless {
+        items.borrow_mut().clear();
+    }
+}
+
+#[test]
 fn calls_go_exactly_as_deep_as_the_docs_say() {
     const DOWN: &str = "pawction down(n) { purrhaps n > 1 { down(n - 1) } meowtually { 42 } }";
     assert_eq!(eval(&format!("{DOWN} down(10000)")), number(42.0));
@@ -561,6 +588,25 @@ fn a_program_that_imports_itself_runs_once() {
     let e = interp.run_as("a.meow", source).unwrap_err();
     assert!(e.message.contains("a.meow -> ./b -> ./a"), "{e}");
     assert_eq!(host.screen.take(), ["ran"]);
+}
+
+#[test]
+fn a_pawckage_is_looked_for_next_to_the_file_that_asks() {
+    let host = Files::with(&[
+        ("lib.meow", "scratch x = 0;"),
+        ("a/lib.meow", "scratch x = 1;"),
+        ("b/lib.meow", "scratch x = 2;"),
+        ("c/lib.meow", "scratch x = 3;"),
+    ]);
+    let get = |name: &str| format!(r#"pawction {name}() {{ pawckage "./lib"; x }}"#);
+    let mut interp = Interpreter::new(host);
+    interp.run_as("a/main.meow", &get("a")).unwrap();
+    interp.run_as("b/main.meow", &get("b")).unwrap();
+    interp.run_as("main.meow", &get("top")).unwrap();
+    interp.set_base_dir(Some("c".into()));
+    interp.run(&get("loose")).unwrap();
+    let found = interp.run_as("b/other.meow", "[a(), b(), top(), loose()]");
+    assert_eq!(found.unwrap().to_string(), "[1, 2, 0, 3]");
 }
 
 #[test]

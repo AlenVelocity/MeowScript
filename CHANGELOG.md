@@ -22,6 +22,7 @@ Hardening. A program that asks for too much gets an error where it used to crash
 - An error inside a pawction lists the calls that led there, and an error in a pawckage points into the right file.
 - Shifting by less than 0 or more than 63 is an error, and so are bitwise operators and shifts whose numbers don't fit in 64 bits. `1 << 64` used to be `1`.
 - A program that is imported by one of its own pawckages is an error. It used to run a second time first.
+- A `pawckage` inside a pawction is looked for next to the file that the pawction is written in, whoever calls it.
 
 ### Standard library
 

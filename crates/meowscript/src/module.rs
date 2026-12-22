@@ -11,24 +11,13 @@ pub struct Module {
     // A name gets its place when code that mentions it is compiled, and a value once it is
     // `scratch`ed. Places never move, so compiled code refers to them by number.
     names: RefCell<IndexMap<Str, Option<Value>, StrHasher>>,
-    /// Where `pawckage "./file.meow"` looks.
-    dir: RefCell<Option<String>>,
 }
 
 impl Module {
-    pub fn new(dir: Option<String>) -> Rc<Module> {
+    pub fn new() -> Rc<Module> {
         Rc::new(Module {
             names: RefCell::default(),
-            dir: RefCell::new(dir),
         })
-    }
-
-    pub fn dir(&self) -> Option<String> {
-        self.dir.borrow().clone()
-    }
-
-    pub fn set_dir(&self, dir: Option<String>) {
-        *self.dir.borrow_mut() = dir;
     }
 
     pub(crate) fn place(&self, name: &Str) -> u32 {
