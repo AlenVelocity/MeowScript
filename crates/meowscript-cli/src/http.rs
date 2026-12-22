@@ -53,13 +53,15 @@ impl Host for CliHost {
             .root_certs(ureq::tls::RootCerts::PlatformVerifier)
             .provider(ureq::tls::TlsProvider::NativeTls);
         #[cfg(not(any(windows, target_os = "macos")))]
+        // ring builds without CMake on both Linux architectures.
+        #[allow(deprecated, reason = "ring lacks post-quantum key exchange")]
         let tls = {
             let roots = rustls_native_certs::load_native_certs()
                 .certs
                 .iter()
                 .map(|cert| ureq::tls::Certificate::from_der(cert).to_owned())
-                .collect::<ureq::tls::RootCerts>();
-            tls.root_certs(roots)
+                .collect::<Vec<_>>();
+            tls.root_certs(roots.into())
                 .unversioned_rustls_crypto_provider(std::sync::Arc::new(
                     rustls::crypto::ring::default_provider(),
                 ))
