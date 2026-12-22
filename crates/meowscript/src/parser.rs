@@ -178,6 +178,7 @@ impl Parser {
             }
             TokenKind::Furrever => self.loop_stmt()?,
             TokenKind::Fur => self.for_stmt()?,
+            TokenKind::Yowl => self.throw_stmt()?,
             TokenKind::Semicolon => {
                 return Err(self.error_here("stray `;`; there is no statement before it"));
             }
@@ -235,10 +236,29 @@ impl Parser {
                 target.span,
             ));
         }
-        self.expect(&TokenKind::Assign, "after the `amew` target")?;
+        let op = match *self.peek_kind() {
+            TokenKind::AssignWith(op) => {
+                self.advance();
+                Some(op)
+            }
+            _ => {
+                self.expect(&TokenKind::Assign, "after the `amew` target")?;
+                None
+            }
+        };
         let value = self.expression(0)?;
         self.end_statement("the `amew` assignment")?;
-        Ok(StmtKind::Assign { target, value })
+        Ok(StmtKind::Assign { target, op, value })
+    }
+
+    fn throw_stmt(&mut self) -> Result<StmtKind> {
+        self.advance();
+        if self.at(&TokenKind::Semicolon) || self.at(&TokenKind::RBrace) || self.at_eof() {
+            return Err(self.error_here("`yowl` needs a value, as in `yowl \"out of kibble\";`"));
+        }
+        let value = self.expression(0)?;
+        self.end_statement("`yowl`")?;
+        Ok(StmtKind::Throw { value })
     }
 
     fn return_stmt(&mut self) -> Result<StmtKind> {
@@ -397,7 +417,7 @@ impl Parser {
                 }
                 TokenKind::Possessive => {
                     self.advance();
-                    let name = self.expect_ident("after `'s`")?;
+                    let name = self.property_name()?;
                     let span = expr.span.to(name.span);
                     Expr {
                         kind: ExprKind::Member {
@@ -410,6 +430,21 @@ impl Parser {
                 _ => return Ok(expr),
             };
         }
+    }
+
+    /// What comes after `'s`. No statement can start there, so `cat's tail` is fine.
+    fn property_name(&mut self) -> Result<Ident> {
+        let tok = self.peek();
+        let word = tok.kind.symbol();
+        if TokenKind::keyword(word).is_none() {
+            return self.expect_ident("after `'s`");
+        }
+        let name = Ident {
+            name: word.into(),
+            span: tok.span,
+        };
+        self.advance();
+        Ok(name)
     }
 
     fn expression0(&mut self) -> Result<Expr> {
@@ -428,9 +463,14 @@ impl Parser {
                 self.advance();
                 ExprKind::Str(s.into())
             }
+            TokenKind::TemplateStart(text) => return self.template(text),
             TokenKind::Ident(name) => {
                 self.advance();
                 ExprKind::Ident(name.into())
+            }
+            TokenKind::Itself => {
+                self.advance();
+                ExprKind::Itself
             }
             TokenKind::Purrfect => {
                 self.advance();
@@ -468,6 +508,10 @@ impl Parser {
             TokenKind::Pawction => return self.function_expr(),
             TokenKind::Purrhaps => return self.if_expr(),
             TokenKind::Sniff => return self.switch_expr(),
+            TokenKind::Curious => return self.try_expr(),
+            TokenKind::Caught => {
+                return Err(self.error_here("`caught` needs a `curious` block before it"));
+            }
             TokenKind::Meowtually => {
                 return Err(self.error_here("`meowtually` needs a `purrhaps` before it"));
             }
@@ -484,6 +528,71 @@ impl Parser {
             }
         };
         Ok(Expr { kind, span })
+    }
+
+    fn template(&mut self, first: String) -> Result<Expr> {
+        let start = self.advance().span;
+        let mut parts = Vec::new();
+        let mut text = (first, start);
+        loop {
+            if !text.0.is_empty() {
+                parts.push(Expr {
+                    kind: ExprKind::Str(text.0.into()),
+                    span: text.1,
+                });
+            }
+            if matches!(
+                self.peek_kind(),
+                TokenKind::TemplateMiddle(_) | TokenKind::TemplateEnd(_)
+            ) {
+                return Err(self.error_here("there is nothing inside this `${}`"));
+            }
+            parts.push(self.expression(0)?);
+            let tok = self.peek().clone();
+            let (next, last) = match tok.kind {
+                TokenKind::TemplateMiddle(next) => (next, false),
+                TokenKind::TemplateEnd(next) => (next, true),
+                other => {
+                    return Err(self.error_here(format!(
+                        "expected `}}` after the value in `${{...}}`, found {other}"
+                    )));
+                }
+            };
+            self.advance();
+            if last {
+                if !next.is_empty() {
+                    parts.push(Expr {
+                        kind: ExprKind::Str(next.into()),
+                        span: tok.span,
+                    });
+                }
+                return Ok(Expr {
+                    kind: ExprKind::Template(parts),
+                    span: start.to(tok.span),
+                });
+            }
+            text = (next, tok.span);
+        }
+    }
+
+    fn try_expr(&mut self) -> Result<Expr> {
+        let start = self.advance().span;
+        let body = self.block("to start the `curious` body")?;
+        self.expect(&TokenKind::Caught, "after the `curious` block")?;
+        let binding = match self.at(&TokenKind::LBrace) {
+            true => None,
+            false => Some(self.expect_ident("or `{` after `caught`")?),
+        };
+        let handler = self.block("to start the `caught` body")?;
+        let span = start.to(handler.span);
+        Ok(Expr {
+            kind: ExprKind::Try {
+                body,
+                binding,
+                handler,
+            },
+            span,
+        })
     }
 
     fn if_expr(&mut self) -> Result<Expr> {
@@ -608,20 +717,39 @@ impl Parser {
         })
     }
 
-    fn params(&mut self) -> Result<Vec<Ident>> {
+    fn params(&mut self) -> Result<Vec<Param>> {
         self.expect(&TokenKind::LParen, "to start the parameter list")?;
         let params = self.comma_list(&TokenKind::RParen, "to close the parameter list", |p| {
-            p.expect_ident("in the parameter list")
+            let name = p.expect_ident("in the parameter list")?;
+            let default = match p.eat(&TokenKind::Assign) {
+                Some(_) => Some(p.expression(0)?),
+                None => None,
+            };
+            Ok(Param { name, default })
         })?;
         let mut seen: Vec<&str> = Vec::new();
-        for p in &params {
-            if seen.contains(&&*p.name) {
+        let mut optional = None;
+        for Param { name, default } in &params {
+            if seen.contains(&&*name.name) {
                 return Err(Error::syntax(
-                    format!("parameter `{}` is listed twice", p.name),
-                    p.span,
+                    format!("parameter `{}` is listed twice", name.name),
+                    name.span,
                 ));
             }
-            seen.push(&p.name);
+            seen.push(&name.name);
+            match (default, optional) {
+                (Some(_), _) => optional = Some(name),
+                (None, Some(optional)) => {
+                    return Err(Error::syntax(
+                        format!(
+                            "`{}` needs a value of its own (`{} = ...`), because `{}` before it has one",
+                            name.name, name.name, optional.name
+                        ),
+                        name.span,
+                    ));
+                }
+                (None, None) => {}
+            }
         }
         Ok(params)
     }
@@ -661,6 +789,15 @@ impl Parser {
                     kind: ExprKind::Str(s.into()),
                     span: key_tok.span,
                 },
+                ref word
+                    if self.at(&TokenKind::Colon)
+                        && TokenKind::keyword(word.symbol()).is_some() =>
+                {
+                    Expr {
+                        kind: ExprKind::Str(word.symbol().into()),
+                        span: key_tok.span,
+                    }
+                }
                 TokenKind::Number(n) => Expr {
                     kind: ExprKind::Str(crate::value::format_number(n).into()),
                     span: key_tok.span,
@@ -871,6 +1008,90 @@ mod tests {
         assert!(parse("fur x ~ xs { meow(x); }").is_ok());
         assert!(parse("fur (x ~ xs) { meow(x); }").is_ok());
         assert!(parse("fur x in xs {}").unwrap_err().message.contains("`~`"));
+    }
+
+    #[test]
+    fn curious_with_and_without_a_name() {
+        let p = parse("curious { risky(); } caught err { meow(err); }").unwrap();
+        let StmtKind::Expr(e) = &p.stmts[0].kind else {
+            panic!("expected curious, got {:?}", p.stmts[0].kind)
+        };
+        let ExprKind::Try {
+            body,
+            binding,
+            handler,
+        } = &e.kind
+        else {
+            panic!("expected curious, got {:?}", e.kind)
+        };
+        assert_eq!(body.stmts.len(), 1);
+        assert_eq!(binding.as_ref().map(|b| &*b.name), Some("err"));
+        assert_eq!(handler.stmts.len(), 1);
+
+        let p = parse("curious { risky(); } caught { meow(1); }; meow(2);").unwrap();
+        let StmtKind::Expr(e) = &p.stmts[0].kind else {
+            panic!("expected curious, got {:?}", p.stmts[0].kind)
+        };
+        assert!(matches!(e.kind, ExprKind::Try { binding: None, .. }));
+        assert_eq!(p.stmts.len(), 2);
+    }
+
+    #[test]
+    fn curious_needs_caught() {
+        let err = parse("curious { risky(); } meow(1);").unwrap_err();
+        assert!(err.message.contains("`caught`"), "{}", err.message);
+        assert!(parse("curious { risky(); }").unwrap_err().incomplete);
+        let err = parse("caught { meow(1); }").unwrap_err();
+        assert!(err.message.contains("`curious`"), "{}", err.message);
+        let err = parse("curious {} caught 5 {}").unwrap_err();
+        assert!(err.message.contains("a name or `{`"), "{}", err.message);
+    }
+
+    #[test]
+    fn yowl_takes_any_expression() {
+        let p = parse(r#"yowl "out of kibble"; yowl { code: 1 }"#).unwrap();
+        assert!(matches!(p.stmts[0].kind, StmtKind::Throw { .. }));
+        let StmtKind::Throw { value } = &p.stmts[1].kind else {
+            panic!()
+        };
+        assert!(matches!(value.kind, ExprKind::Object(_)));
+        let err = parse("yowl;").unwrap_err();
+        assert!(err.message.contains("needs a value"), "{}", err.message);
+    }
+
+    #[test]
+    fn parameters_with_defaults_come_last() {
+        assert!(parse("pawction f(a, b = 1, c = a + b,) {}").is_ok());
+        let err = parse("pawction f(a = 1, b) {}").unwrap_err();
+        assert!(err.message.contains("needs a value"), "{}", err.message);
+        assert_eq!(err.span, Some(Span::new(18, 19)));
+        assert!(parse("pawction f(a = ) {}").is_err());
+    }
+
+    #[test]
+    fn a_template_that_goes_wrong_says_so() {
+        for unfinished in ["`abc", "`${", "`${1", "`${1}", "`${`", "`a ${ { b: 1 "] {
+            assert!(parse(unfinished).unwrap_err().incomplete, "{unfinished}");
+        }
+        for wrong in ["`${}`", "`${1 2}`", "`${1;}`", "`${ ) }`", "}", "`\\q`"] {
+            let err = parse(wrong).unwrap_err();
+            assert!(!err.incomplete && err.span.is_some(), "{wrong}: {err}");
+        }
+    }
+
+    #[test]
+    fn self_cant_be_declared_or_assigned() {
+        for src in [
+            "scratch self = 1;",
+            "amew self = 1;",
+            "amew self += 1;",
+            "pawction self() {}",
+            "pawction f(self) {}",
+            "fur self ~ [] {}",
+        ] {
+            assert!(parse(src).is_err(), "{src}");
+        }
+        assert!(parse("amew self's x = 1; amew self[0] += 1;").is_ok());
     }
 
     #[test]

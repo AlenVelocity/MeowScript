@@ -32,9 +32,11 @@ pub enum StmtKind {
         name: Ident,
         value: Expr,
     },
-    /// `target` is an `Ident`, `Index`, or `Member` expression; the parser checks.
+    /// `target` is an `Ident`, `Index`, or `Member` expression; the parser checks. `op` is the
+    /// `+` of `+=`.
     Assign {
         target: Expr,
+        op: Option<BinaryOp>,
         value: Expr,
     },
     Return {
@@ -59,6 +61,9 @@ pub enum StmtKind {
         iter: Expr,
         body: Block,
     },
+    Throw {
+        value: Expr,
+    },
     Expr(Expr),
 }
 
@@ -66,8 +71,14 @@ pub enum StmtKind {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuncDef {
     pub name: Option<Str>,
-    pub params: Vec<Ident>,
+    pub params: Vec<Param>,
     pub body: Block,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Param {
+    pub name: Ident,
+    pub default: Option<Expr>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,7 +93,11 @@ pub enum ExprKind {
     Bool(bool),
     Number(f64),
     Str(Str),
+    /// The pieces of a `text with ${values}` in order, the text as `Str`.
+    Template(Vec<Expr>),
     Ident(Str),
+    /// `self`: what a pawction was called through.
+    Itself,
     Array(Vec<Expr>),
     Object(Vec<(Expr, Expr)>),
     Unary {
@@ -104,6 +119,12 @@ pub enum ExprKind {
         subject: Box<Expr>,
         arms: Vec<SwitchArm>,
         otherwise: Option<Block>,
+    },
+    /// `curious` and `caught`.
+    Try {
+        body: Block,
+        binding: Option<Ident>,
+        handler: Block,
     },
     Function(Rc<FuncDef>),
     Call {
@@ -217,6 +238,24 @@ impl BinaryOp {
         (base, base + 1)
     }
 
+    /// How `amew` writes changing something by this, if it can.
+    pub fn assign_symbol(self) -> Option<&'static str> {
+        use BinaryOp::*;
+        Some(match self {
+            Add => "+=",
+            Sub => "-=",
+            Mul => "*=",
+            Div => "/=",
+            Rem => "%=",
+            BitAnd => "&=",
+            BitOr => "|=",
+            BitXor => "^=",
+            Shl => "<<=",
+            Shr => ">>=",
+            Eq | NotEq | Lt | Gt | LtEq | GtEq | And | Or | In => return None,
+        })
+    }
+
     pub fn symbol(self) -> &'static str {
         use BinaryOp::*;
         match self {
@@ -269,7 +308,10 @@ impl Expr {
     pub fn ends_with_block(&self) -> bool {
         matches!(
             self.kind,
-            ExprKind::If { .. } | ExprKind::Switch { .. } | ExprKind::Function(_)
+            ExprKind::If { .. }
+                | ExprKind::Switch { .. }
+                | ExprKind::Try { .. }
+                | ExprKind::Function(_)
         )
     }
 }

@@ -11,11 +11,11 @@ use crate::host::Host;
 use crate::module::{Loaded, Module};
 use crate::parser::parse;
 use crate::rng::Rng;
-use crate::span::{SourceFile, Span};
+use crate::span::{SourceFile, Span, line_number};
 use crate::stdlib;
 use crate::text::Str;
 use crate::value::{
-    Captured, Closure, Map, Shared, Value, check_item_count, check_text_size, format_number,
+    Arity, Captured, Closure, Map, Shared, Value, check_item_count, check_text_size, format_number,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -196,6 +196,14 @@ impl Interpreter {
 
     /// Calls a pawction from a built-in. `span` is where the call is, if the program made it.
     pub fn call(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
+        let result = self.call_any(callee, args, span);
+        match self.nested {
+            0 => result.map_err(Error::spelled_out),
+            _ => result,
+        }
+    }
+
+    fn call_any(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
         let Value::Function(closure) = callee else {
             // `apply(apply, ...)` goes from built-in to built-in without any pawction between.
             return self.nest(|interp| interp.call_other(callee, args, span));
@@ -203,7 +211,7 @@ impl Interpreter {
         let below = self.stack.len();
         self.stack.push(Slot::Empty);
         self.stack.extend(args.iter().cloned().map(Slot::Value));
-        let result = match self.start(closure.clone(), below + 1) {
+        let result = match self.start(closure.clone(), below + 1, None) {
             Ok(call) => self.execute(call).map_err(|mut e| {
                 if let Some(span) = span {
                     e.passed(closure.code.name.clone(), span);
@@ -236,11 +244,11 @@ impl Interpreter {
         self.stack.push(Slot::Empty);
         self.deepest += 1;
         let result = self
-            .start(closure, below + 1)
+            .start(closure, below + 1, None)
             .and_then(|call| self.execute(call));
         self.deepest -= 1;
         self.stack.truncate(below);
-        result
+        result.map_err(Error::spelled_out)
     }
 
     /// Does work that uses the native stack, unless there is too little of it left. Everything that
@@ -279,10 +287,10 @@ impl Interpreter {
 
     /// Makes a call out of a pawction and the arguments on the stack from `base` on.
     #[inline(always)]
-    fn start(&mut self, closure: Rc<Closure>, base: usize) -> Result<Call> {
+    fn start(&mut self, closure: Rc<Closure>, base: usize, through: Option<Value>) -> Result<Call> {
         let code = &*closure.code;
         let given = self.stack.len() - base;
-        if given != code.params as usize {
+        if given > code.params as usize || given < code.required as usize {
             return Err(wrong_count(code, given));
         }
         if self.depth >= self.deepest {
@@ -290,11 +298,16 @@ impl Interpreter {
         }
         self.stack
             .resize_with(base + code.frame as usize, || Slot::Empty);
+        if let (Some(slot), Some(object)) = (code.self_slot, through) {
+            self.stack[base + slot as usize] = Slot::Value(object);
+        }
         for &param in &code.shared_params {
             let slot = &mut self.stack[base + param as usize];
-            if let Slot::Value(value) = std::mem::replace(slot, Slot::Empty) {
-                *slot = Slot::Shared(Shared::new(Some(value)));
-            }
+            let value = match std::mem::replace(slot, Slot::Empty) {
+                Slot::Value(value) => Some(value),
+                _ => None,
+            };
+            *slot = Slot::Shared(Shared::new(value));
         }
         self.depth += 1;
         Ok(Call {
@@ -307,27 +320,43 @@ impl Interpreter {
     /// Runs a call to its end, with all the calls that it makes.
     fn execute(&mut self, mut call: Call) -> Result<Value> {
         let waiting = self.calls.len();
-        let result = self.nest(|interp| interp.steps(&mut call, waiting));
-        self.depth -= 1;
-        let mut error = match result {
-            Ok(value) => return Ok(value),
-            Err(error) => error,
-        };
-        // On the way out, the error learns where it happened and which calls led there.
         loop {
-            let code = &call.closure.code;
-            if call.at > 0 {
-                error = error.or_at(code.spans[call.at - 1]);
+            match self.nest(|interp| interp.steps(&mut call, waiting)) {
+                Ok(value) => {
+                    self.depth -= 1;
+                    return Ok(value);
+                }
+                Err(error) => self.catch(&mut call, waiting, error)?,
+            }
+        }
+    }
+
+    /// Takes an error out to the nearest `caught`, and makes `call` go on there. On the way it
+    /// learns where it happened and which calls led there.
+    #[cold]
+    fn catch(&mut self, call: &mut Call, waiting: usize, mut error: Error) -> Result<()> {
+        loop {
+            let code = &*call.closure.code;
+            if let Some(step) = call.at.checked_sub(1) {
+                error = error.or_at(code.spans[step]);
+                error.or_in(&code.file);
+                if let Some(handler) = code.handler(step) {
+                    let height = call.base + (code.frame + handler.depth) as usize;
+                    self.stack.truncate(height);
+                    self.push(caught(error));
+                    call.at = handler.target as usize;
+                    return Ok(());
+                }
             }
             error.or_in(&code.file);
+            self.depth -= 1;
             if self.calls.len() == waiting {
                 return Err(error);
             }
             let caller = self.calls.pop().expect("there is one more than `waiting`");
-            self.depth -= 1;
             let span = caller.closure.code.spans[caller.at - 1];
             error.passed(code.name.clone(), span);
-            call = caller;
+            *call = caller;
         }
     }
 
@@ -389,6 +418,13 @@ impl Interpreter {
                     }
                     Op::Pop => {
                         self.stack.pop();
+                    }
+                    Op::Join(count) => {
+                        let start = self.stack.len() - count as usize;
+                        let mut text = String::new();
+                        self.write_from(start, &mut text)?;
+                        self.stack.truncate(start);
+                        self.push(Value::from(text));
                     }
                     Op::Array(count) => {
                         let items = self.pop_many(count).collect();
@@ -460,36 +496,68 @@ impl Interpreter {
                         };
                         self.push(value.unwrap_or(Value::Null));
                     }
-                    Op::Call(count) => {
-                        let base = self.stack.len() - count as usize;
-                        if let Slot::Value(Value::Function(_)) = &self.stack[base - 1] {
-                            let callee = std::mem::replace(&mut self.stack[base - 1], Slot::Empty);
-                            let Slot::Value(Value::Function(closure)) = callee else {
-                                unreachable!("it was one just now")
-                            };
-                            let next = self.start(closure, base)?;
+                    Op::PeekIndex => {
+                        let top = self.stack.len();
+                        let (Slot::Value(object), Slot::Value(index)) =
+                            (&self.stack[top - 2], &self.stack[top - 1])
+                        else {
+                            unreachable!("the steps before this one left values")
+                        };
+                        let value = get_index(object, index)?;
+                        self.push(value);
+                    }
+                    Op::PeekMember(name) => {
+                        let value = self.member(&tables.texts[name as usize])?;
+                        self.push(value);
+                    }
+                    Op::MethodIndex => {
+                        let index = self.pop();
+                        let object = self.pop();
+                        let method = get_index(&object, &index)?;
+                        self.stack.push(through(object));
+                        self.push(method);
+                    }
+                    Op::Method(name) => {
+                        let method = self.member(&tables.texts[name as usize])?;
+                        let object = self.pop();
+                        self.stack.push(through(object));
+                        self.push(method);
+                    }
+                    Op::CallMethod(count) => {
+                        let callee = self.stack.len() - count as usize - 1;
+                        let object = match self.stack.remove(callee - 1) {
+                            Slot::Value(object) => Some(object),
+                            _ => None,
+                        };
+                        if let Slot::Value(Value::Function(_)) = &self.stack[callee - 1] {
+                            let closure = self.take_function(callee - 1);
+                            let next = self.start(closure, callee, object)?;
                             self.calls.push(std::mem::replace(call, next));
                             break;
                         }
-                        let span = Some(code.spans[call.at - 1]);
-                        let value = match count {
-                            1 => {
-                                let args = [self.pop()];
-                                let callee = self.pop();
-                                self.call_other(&callee, &args, span)?
-                            }
-                            2 => {
-                                let second = self.pop();
-                                let args = [self.pop(), second];
-                                let callee = self.pop();
-                                self.call_other(&callee, &args, span)?
-                            }
-                            more => {
-                                let args: Vec<Value> = self.pop_many(more).collect();
-                                let callee = self.pop();
-                                self.call_other(&callee, &args, span)?
-                            }
+                        let value = self.call_top(count, code.spans[call.at - 1])?;
+                        self.push(value);
+                    }
+                    Op::Throw => return Err(Error::thrown(self.pop())),
+                    Op::IfGiven { slot, to } => {
+                        let given = match &self.stack[base + slot as usize] {
+                            Slot::Value(_) => true,
+                            Slot::Shared(variable) => variable.is_set(),
+                            _ => false,
                         };
+                        if given {
+                            call.at = to as usize;
+                        }
+                    }
+                    Op::Call(count) => {
+                        let base = self.stack.len() - count as usize;
+                        if let Slot::Value(Value::Function(_)) = &self.stack[base - 1] {
+                            let closure = self.take_function(base - 1);
+                            let next = self.start(closure, base, None)?;
+                            self.calls.push(std::mem::replace(call, next));
+                            break;
+                        }
+                        let value = self.call_top(count, code.spans[call.at - 1])?;
                         self.push(value);
                     }
                     Op::Return => {
@@ -530,6 +598,20 @@ impl Interpreter {
                         let value = self.pop();
                         let name = tables.texts[name as usize].clone();
                         set_index(&object, &Value::Str(name), value)?;
+                    }
+                    Op::UpdateIndex(op) => {
+                        let by = self.pop();
+                        let now = self.pop();
+                        let index = self.pop();
+                        let object = self.pop();
+                        update(&object, &index, now, op, &by)?;
+                    }
+                    Op::UpdateMember(name, op) => {
+                        let by = self.pop();
+                        let now = self.pop();
+                        let object = self.pop();
+                        let name = Value::Str(tables.texts[name as usize].clone());
+                        update(&object, &name, now, op, &by)?;
                     }
                     Op::UnlessWhiskers { place, to } => {
                         let place = &tables.places[place as usize];
@@ -626,15 +708,65 @@ impl Interpreter {
         }))
     }
 
-    /// Adds the last `count` values to the whiskers in a variable.
-    fn append(&mut self, place: &Place, count: u32, call: &Call) -> Result<()> {
-        let mut text = String::new();
-        for part in &self.stack[self.stack.len() - count as usize..] {
-            if let Slot::Value(part) = part {
-                part.write_to(&mut text)?;
+    /// The value of a key of what is on top of the stack.
+    fn member(&self, name: &Str) -> Result<Value> {
+        match self.stack.last() {
+            Some(Slot::Value(Value::Object(map))) => {
+                Ok(map.borrow().get(name).cloned().unwrap_or(Value::Null))
+            }
+            Some(Slot::Value(other)) => get_index(other, &Value::Str(name.clone())),
+            _ => unreachable!("a step before this one left a value"),
+        }
+    }
+
+    /// The pawction in a slot, which is empty afterwards.
+    fn take_function(&mut self, slot: usize) -> Rc<Closure> {
+        match std::mem::replace(&mut self.stack[slot], Slot::Empty) {
+            Slot::Value(Value::Function(closure)) => closure,
+            _ => unreachable!("the caller saw a pawction there"),
+        }
+    }
+
+    /// Calls what is below the top `count` values with those. It isn't a pawction of the
+    /// program's own.
+    fn call_top(&mut self, count: u32, span: Span) -> Result<Value> {
+        let span = Some(span);
+        match count {
+            1 => {
+                let args = [self.pop()];
+                let callee = self.pop();
+                self.call_other(&callee, &args, span)
+            }
+            2 => {
+                let second = self.pop();
+                let args = [self.pop(), second];
+                let callee = self.pop();
+                self.call_other(&callee, &args, span)
+            }
+            more => {
+                let args: Vec<Value> = self.pop_many(more).collect();
+                let callee = self.pop();
+                self.call_other(&callee, &args, span)
             }
         }
-        self.stack.truncate(self.stack.len() - count as usize);
+    }
+
+    /// Writes out the values on the stack from `start` on.
+    fn write_from(&self, start: usize, text: &mut String) -> Result<()> {
+        for part in &self.stack[start..] {
+            if let Slot::Value(part) = part {
+                part.write_to(text)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Adds the last `count` values to the whiskers in a variable.
+    fn append(&mut self, place: &Place, count: u32, call: &Call) -> Result<()> {
+        let start = self.stack.len() - count as usize;
+        let mut text = String::new();
+        self.write_from(start, &mut text)?;
+        self.stack.truncate(start);
         let added = self.with_str(place, call, |s| {
             check_text_size((s.len() + text.len()) as f64)?;
             s.append(|out| out.push_str(&text));
@@ -688,6 +820,7 @@ impl Interpreter {
                 Captured::Pawction(closure) => Some(Value::Function(closure.clone())),
             },
             Place::Itself => Some(Value::Function(call.closure.clone())),
+            Place::NoSelf => None,
             Place::Global(global) => match call.closure.module.get(global.place) {
                 Some(value) => Some(value),
                 None => global.prelude.map(Value::Builtin),
@@ -718,7 +851,7 @@ impl Interpreter {
                 }
             }
             Place::Global(global) => call.closure.module.set(global.place, value),
-            Place::Itself | Place::Maybe(_) | Place::Loose(_) => {
+            Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => {
                 unreachable!("nothing is `scratch`ed there")
             }
         }
@@ -738,7 +871,7 @@ impl Interpreter {
             Place::Global(global) => {
                 global.prelude.is_some() || call.closure.module.is_set(global.place)
             }
-            Place::Itself => false,
+            Place::Itself | Place::NoSelf => false,
             Place::Maybe(maybe) => {
                 return match self.get(&maybe.0, call) {
                     Some(_) => self.put(&maybe.0, value, call),
@@ -779,13 +912,17 @@ impl Interpreter {
                 Captured::Pawction(_) => None,
             },
             Place::Global(global) => call.closure.module.with_str(global.place, change),
-            Place::Itself | Place::Maybe(_) | Place::Loose(_) => None,
+            Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => None,
         }
     }
 
     #[cold]
     fn unknown_name(&self, place: &Place, call: &Call) -> Error {
-        let global = unset(place);
+        let Some(global) = unset(place) else {
+            return Error::name(
+                "there is no `self` here; a pawction has one when it's called through an object, as in `cat's speak()`",
+            );
+        };
         Error::name(format!(
             "`{}` hasn't been `scratch`ed yet{}",
             global.name,
@@ -795,10 +932,11 @@ impl Interpreter {
 
     #[cold]
     fn never_scratched(&self, place: &Place, call: &Call) -> Error {
-        let name = &unset(place).name;
+        let global = unset(place).expect("the parser doesn't let `self` be assigned to");
+        let name = &global.name;
         Error::name(format!(
             "can't `amew {name}` because `{name}` was never `scratch`ed{}",
-            self.suggestion(unset(place), call)
+            self.suggestion(global, call)
         ))
     }
 
@@ -932,17 +1070,63 @@ fn wrong_count(code: &FnCode, given: usize) -> Error {
         Some(name) => format!("`{name}`"),
         None => "this pawction".to_string(),
     };
-    Error::arity(format!(
-        "{name} takes {} argument{}, but got {given}",
-        code.params,
-        if code.params == 1 { "" } else { "s" },
-    ))
+    let (least, most) = (code.required as usize, code.params as usize);
+    let takes = match least == most {
+        true => format!("{most} argument{}", if most == 1 { "" } else { "s" }),
+        false => Arity::Between(least, most).describe(),
+    };
+    Error::arity(format!("{name} takes {takes}, but got {given}"))
+}
+
+/// What `caught` gets to see of an error.
+fn caught(error: Error) -> Value {
+    if let Some(value) = error.thrown {
+        return value;
+    }
+    let mut map = Map::default();
+    let line = match (&error.file, error.span) {
+        (Some(file), Some(span)) => Value::from(line_number(&file.text, span.start) as f64),
+        _ => Value::Null,
+    };
+    let file = error.file.and_then(|file| file.name.clone());
+    map.insert("kind".into(), Value::str(error.kind.word()));
+    map.insert("message".into(), Value::from(error.message));
+    map.insert("line".into(), line);
+    map.insert("file".into(), file.map_or(Value::Null, Value::from));
+    Value::object(map)
+}
+
+/// What a method gets as its `self`: the object it was called through.
+fn through(object: Value) -> Slot {
+    match object {
+        Value::Object(_) => Slot::Value(object),
+        _ => Slot::Empty,
+    }
+}
+
+/// `amew object[index] += by;`, where `now` is what was there before `by` was worked out.
+fn update(object: &Value, index: &Value, now: Value, op: BinaryOp, by: &Value) -> Result<()> {
+    if let (BinaryOp::Add, Value::Str(before)) = (op, &now) {
+        let mut text = String::new();
+        by.write_to(&mut text)?;
+        check_text_size((before.len() + text.len()) as f64)?;
+        let before = before.clone();
+        drop(now);
+        // Taken out of its place, the text may be held by nobody else, and can grow where it is.
+        set_index(object, index, Value::Null)?;
+        let mut whole = before;
+        whole.append(|out| out.push_str(&text));
+        return set_index(object, index, Value::Str(whole));
+    }
+    let value = binary(op, &now, by)?;
+    set_index(object, index, value)
 }
 
 /// The global that a name with no value came down to.
-fn unset(place: &Place) -> &Global {
+fn unset(place: &Place) -> Option<&Global> {
     match place {
-        Place::Global(global) => global,
+        Place::Global(global) => Some(global),
+        Place::NoSelf => None,
         Place::Maybe(maybe) => unset(&maybe.1),
         Place::Loose(loose) => unset(&loose.2),
         _ => unreachable!("these always have a value"),
@@ -1219,6 +1403,7 @@ fn edit_distance(a: &str, b: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorKind;
     use crate::host::BufferHost;
 
     fn run(src: &str) -> (Result<Value>, Vec<String>) {
@@ -1240,6 +1425,10 @@ mod tests {
 
     fn error(src: &str) -> Error {
         run(src).0.unwrap_err()
+    }
+
+    fn field(object: &Value, key: &str) -> Value {
+        get_index(object, &Value::from(key)).unwrap()
     }
 
     #[test]
@@ -1439,6 +1628,325 @@ mod tests {
         let e = error("pawckage \"nya:dogs\";");
         assert!(e.message.contains("nya:furrball"), "{}", e.message);
         assert!(error("floor(1)").message.contains("hasn't been"));
+    }
+
+    #[test]
+    fn curious_catches_interpreter_errors_as_objects() {
+        let src = "scratch got = mew;\ncurious {\n    scratch n = \"nine\" - 1;\n} caught err {\n    amew got = err;\n}\ngot";
+        let got = eval(src);
+        assert_eq!(field(&got, "kind"), Value::from("type"));
+        assert_eq!(
+            field(&got, "message"),
+            Value::from("`-` doesn't work between whiskers and a number")
+        );
+        assert_eq!(field(&got, "line"), Value::from(3.0));
+        assert_eq!(
+            output(
+                "pawckage \"nya:clawtility\"; curious { assert(clawful, \"no\"); } caught e { purr(e's kind, e's message); }"
+            ),
+            vec!["runtime assertion failed: no"]
+        );
+        assert_eq!(
+            output("curious { nope(); } caught { purr(\"caught\"); } purr(\"after\");"),
+            vec!["caught", "after"]
+        );
+    }
+
+    #[test]
+    fn curious_catches_a_yowled_value_as_it_was() {
+        let src = "scratch thing = { code: 7 }; scratch got = mew;\
+                   curious { yowl thing; } caught e { amew got = e; }\
+                   amew got's seen = purrfect;\
+                   [got's code, thing's seen]";
+        assert_eq!(eval(src), Value::array(vec![7.0.into(), true.into()]));
+        assert_eq!(
+            output(
+                "pawction deep(n) { purrhaps n == 0 { yowl \"bottom\"; } deep(n - 1); } curious { deep(5); } caught e { purr(e); }"
+            ),
+            vec!["bottom"]
+        );
+    }
+
+    #[test]
+    fn yowl_survives_a_trip_through_a_builtin() {
+        let src = "pawckage \"nya:furrball\";\
+                   curious { map([1, 2], pawction(x) { yowl { n: x }; }); } caught e { purr(e's n); }";
+        assert_eq!(output(src), vec!["1"]);
+        let e = error(
+            "pawckage \"nya:furrball\"; each([1], pawction(x) { yowl \"from a callback\"; });",
+        );
+        assert_eq!(e.kind, ErrorKind::Thrown);
+        assert_eq!(e.message, "from a callback");
+    }
+
+    #[test]
+    fn control_flow_passes_through_curious() {
+        assert_eq!(
+            eval("pawction f() { curious { tail 1; } caught { tail 2; } tail 3; } f()"),
+            Value::from(1.0)
+        );
+        assert_eq!(
+            output(
+                "fur i ~ 5 { curious { purrhaps i == 1 { continue; } purrhaps i == 3 { hiss; } purr(i); } caught { purr(\"no\"); } }"
+            ),
+            vec!["0", "2"]
+        );
+    }
+
+    #[test]
+    fn errors_in_caught_propagate_and_nesting_works() {
+        let e = error("curious { yowl 1; } caught e { nope(); }");
+        assert_eq!(e.kind, ErrorKind::Name);
+        assert_eq!(
+            output(
+                "curious { curious { yowl 1; } caught e { yowl e + 1; } } caught e { purr(e); }"
+            ),
+            vec!["2"]
+        );
+    }
+
+    #[test]
+    fn uncaught_yowl_renders_like_any_other_error() {
+        let src = "meow(\"start\");\nyowl \"out of kibble\";";
+        let e = error(src);
+        assert_eq!(e.kind, ErrorKind::Thrown);
+        let text = e.render(src, Some("bowl.meow"));
+        assert!(
+            text.starts_with("Yowl! uncaught yowl: out of kibble"),
+            "{text}"
+        );
+        assert!(text.contains("bowl.meow:2:1"), "{text}");
+        assert_eq!(error("yowl { code: 1 };").message, "{code: 1}");
+        let e = error("curious { 1 / 0 } caught e {\n yowl e; }");
+        assert_eq!(e.message, "can't divide by zero (runtime error on line 1)");
+    }
+
+    #[test]
+    fn curious_is_an_expression() {
+        assert_eq!(eval("curious { 1 } caught { 2 }"), Value::from(1.0));
+        assert_eq!(
+            eval("[1, curious { [2, 3, clawful - 1] } caught { 9 }, 4]").to_string(),
+            "[1, 9, 4]"
+        );
+        assert_eq!(
+            eval("pawction f(x) { curious { yowl x; } caught e { e + 1 } } f(1)"),
+            Value::from(2.0)
+        );
+        assert_eq!(
+            eval("scratch x = curious { nope } caught e { e's kind }; x"),
+            Value::from("name")
+        );
+        assert_eq!(eval("curious { yowl 1; } caught {}"), Value::Null);
+    }
+
+    #[test]
+    fn caught_leaves_nothing_half_done() {
+        let src = "pawckage \"nya:furrball\"; scratch out = [];\
+                   fur i ~ 3 { fur x ~ [10, 20] { push(out, [i, curious { [x, i / (x - 20)] } caught { 7 }]); } } out";
+        assert_eq!(
+            eval(src).to_string(),
+            "[[0, [10, 0]], [0, 7], [1, [10, -0.1]], [1, 7], [2, [10, -0.2]], [2, 7]]"
+        );
+        let src = "scratch n = 0; pawction f() { curious { yowl 1; } caught { amew n = n + 1; } }\
+                   fur i ~ 1000 { f(); } n";
+        assert_eq!(eval(src), Value::from(1000.0));
+    }
+
+    #[test]
+    fn each_caught_error_is_its_own_variable() {
+        let src = "pawckage \"nya:furrball\"; scratch gets = [];\
+                   fur i ~ 3 { curious { yowl i; } caught e { push(gets, pawction() { e }); } }\
+                   map(gets, pawction(get) { get() })";
+        assert_eq!(eval(src).to_string(), "[0, 1, 2]");
+        assert_eq!(
+            eval("scratch e = 5; curious { yowl 1; } caught e { amew e = 2; } e"),
+            Value::from(5.0)
+        );
+        assert_eq!(
+            error("curious { scratch x = 1; yowl x; } caught { x }").kind,
+            ErrorKind::Name
+        );
+    }
+
+    #[test]
+    fn templates() {
+        let src = "scratch cat = { name: \"Tom\", lives: 9 };";
+        let text = |template: &str| eval(&format!("{src} {template}")).to_string();
+        assert_eq!(
+            text("`${cat's name} has ${cat's lives - 1} left`"),
+            "Tom has 8 left"
+        );
+        assert_eq!(
+            text("`{plain} $5 \"quoted\" it's`"),
+            r#"{plain} $5 "quoted" it's"#
+        );
+        assert_eq!(text(r"`\${x} \` \n|`"), "${x} ` \n|");
+        assert_eq!(text("``"), "");
+        assert_eq!(text("furreal `${1}`"), "whiskers");
+        assert_eq!(text("`${1}${mew}${[\"a\"]}`"), r#"1mew["a"]"#);
+        assert_eq!(text("`a${`b${ { c: `}` }'s c }`}d`"), "ab}d");
+        assert_eq!(text("`a\nb ${1}\n`"), "a\nb 1\n");
+        assert_eq!(text("`x`[0] + `${2}` * 2"), "x22");
+        assert_eq!(error("`a ${ nope }`").span, Some(Span::new(6, 10)));
+    }
+
+    #[test]
+    fn amew_with_an_operator() {
+        let src = "scratch n = 5; amew n += 2; amew n *= 3; amew n -= 1; amew n /= 4; amew n %= 3;";
+        assert_eq!(eval(&format!("{src} n")), Value::from(2.0));
+        let src =
+            "scratch n = 6; amew n <<= 2; amew n |= 1; amew n &= 25; amew n ^= 3; amew n >>= 1;";
+        assert_eq!(eval(&format!("{src} n")), Value::from(13.0));
+        let src = "scratch s = \"a\"; amew s += 1 + 2; amew s += [1]; amew s *= 2; s";
+        assert_eq!(eval(src), Value::from("a3[1]a3[1]"));
+        let src = "scratch o = { list: [1, 2], text: \"\" }; amew o's list[-1] += 40;\
+                   amew o's text += \"hi\"; amew o[\"text\"] += o's text; o";
+        assert_eq!(eval(src).to_string(), r#"{list: [1, 42], text: "hihi"}"#);
+        assert_eq!(
+            eval("scratch xs = [1]; scratch ys = xs; amew xs += [2]; [xs, ys]").to_string(),
+            "[[1, 2], [1]]"
+        );
+        assert_eq!(
+            eval("scratch s = \"a\"; scratch o = { s }; scratch t = o's s; amew o's s += \"b\"; t"),
+            Value::from("a")
+        );
+    }
+
+    #[test]
+    fn amew_with_an_operator_works_out_each_part_once_and_in_order() {
+        let src = "scratch xs = [1, 2]; pawction say(what, value) { purr(what); value }\
+                   amew say(\"object\", xs)[say(\"index\", 1)] += say(\"value\", 5); purr(xs);";
+        assert_eq!(output(src), ["object", "index", "value", "[1, 7]"]);
+        // Like `x = x + f()`, the old value is read before the other side is worked out.
+        let src = "scratch x = 1; pawction f() { amew x = 10; 5 } amew x += f(); x";
+        assert_eq!(eval(src), Value::from(6.0));
+        let src =
+            "scratch o = { x: 1 }; pawction f() { amew o's x = 10; 5 } amew o's x += f(); o's x";
+        assert_eq!(eval(src), Value::from(6.0));
+    }
+
+    #[test]
+    fn amew_with_an_operator_needs_something_there() {
+        let e = error("amew lives += 1;");
+        assert_eq!(e.kind, ErrorKind::Name);
+        assert!(e.message.contains("hasn't been `scratch`ed"), "{e}");
+        assert_eq!(
+            error("scratch o = {}; amew o's n += 1;").kind,
+            ErrorKind::Type
+        );
+        assert_eq!(
+            error("scratch xs = []; amew xs[0] += 1;").kind,
+            ErrorKind::Runtime
+        );
+        assert_eq!(
+            error("scratch s = \"cat\"; amew s[0] += \"h\";").kind,
+            ErrorKind::Type
+        );
+        assert_eq!(
+            eval("scratch o = {}; amew o's s += \"a\"; o's s"),
+            Value::from("mewa")
+        );
+        let src =
+            "scratch o = { s: \"a\" }; curious { amew o's s += clawful - 1; } caught {} o's s";
+        assert_eq!(eval(src), Value::from("a"));
+    }
+
+    #[test]
+    fn parameters_can_have_defaults() {
+        let src =
+            "pawction greet(who, how = \"Hi\", twice = how + how) { `${how} ${who} ${twice}` }";
+        assert_eq!(eval(&format!("{src} greet(1)")), Value::from("Hi 1 HiHi"));
+        assert_eq!(eval(&format!("{src} greet(1, 2)")), Value::from("2 1 4"));
+        assert_eq!(
+            eval(&format!("{src} greet(1, mew, 3)")),
+            Value::from("mew 1 3")
+        );
+        for (args, given) in [("", 0), ("1, 2, 3, 4", 4)] {
+            let e = error(&format!("{src} greet({args})"));
+            assert_eq!(e.kind, ErrorKind::Arity);
+            let wanted = format!("`greet` takes between 1 and 3 arguments, but got {given}");
+            assert_eq!(e.message, wanted);
+        }
+    }
+
+    #[test]
+    fn a_default_is_worked_out_in_each_call() {
+        let src = "pawckage \"nya:furrball\"; pawction add(x, xs = []) { push(xs, x); xs } add(1); add(2)";
+        assert_eq!(eval(src).to_string(), "[2]");
+        let src = "scratch n = 1; pawction f(x = n) { x } amew n = 2; [f(), f(5)]";
+        assert_eq!(eval(src).to_string(), "[2, 5]");
+        let src = "pawction f(a, get = pawction() { a }) { amew a = a + 1; get() } f(1)";
+        assert_eq!(eval(src), Value::from(2.0));
+        let src = "pawction down(n, sum = 0) { purrhaps n == 0 { sum } meowtually { down(n - 1, sum + n) } } down(4)";
+        assert_eq!(eval(src), Value::from(10.0));
+        // One parameter's default doesn't see the ones after it.
+        let e = error("pawction f(a = b, b = 1) { a } f()");
+        assert_eq!(e.kind, ErrorKind::Name);
+        assert_eq!(
+            eval("scratch b = 7; pawction f(a = b, b = 1) { a } f()"),
+            Value::from(7.0)
+        );
+        let src = "pawckage \"nya:furrball\"; map([1, 2], pawction(x, by = 10) { x * by })";
+        assert_eq!(eval(src).to_string(), "[10, 20]");
+    }
+
+    #[test]
+    fn a_method_has_a_self() {
+        let src = "pawckage \"nya:furrball\"; scratch cat = {\
+                       name: \"Tom\", toys: [\"yarn\", \"box\"],\
+                       speak: pawction(end = \"\") { self's name + end },\
+                       list: pawction() { map(self's toys, pawction(toy) { `${self's name}'s ${toy}` }) },\
+                       rename: pawction(name) { amew self's name = name; self },\
+                   };";
+        let got = |code: &str| eval(&format!("{src} {code}")).to_string();
+        assert_eq!(got("cat's speak() + cat[\"speak\"](\"!\")"), "TomTom!");
+        assert_eq!(got("cat's list()"), r#"["Tom's yarn", "Tom's box"]"#);
+        assert_eq!(
+            got("cat's rename(\"Salem\")'s rename(\"Luna\")'s speak()"),
+            "Luna"
+        );
+        assert_eq!(
+            got("scratch dog = { name: \"Rex\", speak: cat's speak }; dog's speak()"),
+            "Rex"
+        );
+        assert_eq!(got("scratch o = { cat }; o's cat's speak()"), "Tom");
+        // Built-ins and pawctions that don't mention `self` are called as ever.
+        assert_eq!(got("{ len: length }'s len([1, 2])"), "2");
+        assert_eq!(got("[pawction(x) { x }][0](5)"), "5");
+    }
+
+    #[test]
+    fn a_pawction_without_an_object_has_no_self() {
+        for src in [
+            "self",
+            "pawction f() { self } f()",
+            "scratch o = { f: pawction() { self } }; scratch f = o's f; f()",
+            "scratch fs = [pawction() { self }]; fs[0]()",
+        ] {
+            let e = error(src);
+            assert_eq!(e.kind, ErrorKind::Name);
+            assert!(e.message.starts_with("there is no `self` here"), "{e}");
+        }
+        // Parentheses change nothing.
+        let src = "scratch o = { n: 1, f: pawction() { self's n } }; (o's f)()";
+        assert_eq!(eval(src), Value::from(1.0));
+        // A pawction inside a method has the method's, unless it is called through an object too.
+        let src = "scratch o = { n: 1, f: pawction() { scratch g = pawction() { self's n }; [g(), { n: 2, g }'s g()] } }; o's f()";
+        assert_eq!(eval(src).to_string(), "[1, 2]");
+        let src =
+            "scratch o = { n: 1, f: pawction(get = pawction() { self's n }) { get() } }; o's f()";
+        assert_eq!(eval(src), Value::from(1.0));
+    }
+
+    #[test]
+    fn keywords_can_be_keys() {
+        assert_eq!(
+            eval("{ self: 1, mew: 2, continue: 3, \"tail\": 4 }'s tail"),
+            Value::from(4.0)
+        );
+        let src = "scratch cat = { tail: \"fluffy\" }; amew cat's tail += \"!\"; amew cat's fur = 1; [cat's tail, cat's fur]";
+        assert_eq!(eval(src).to_string(), r#"["fluffy!", 1]"#);
+        assert!(run("{ self }").0.is_err());
     }
 
     #[test]

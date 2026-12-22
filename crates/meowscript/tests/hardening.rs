@@ -241,6 +241,14 @@ fn any_text_parses_or_says_why_not() {
         "\"",
         "\"a\"",
         "`",
+        "${",
+        "$",
+        "curious",
+        "caught",
+        "yowl",
+        "self",
+        "+=",
+        "<<=",
         "\\",
         "(",
         ")",
@@ -323,8 +331,14 @@ fn broken_examples_parse_or_say_why_not() {
                 let at = rng.index(broken.len());
                 match rng.index(3) {
                     0 => drop(broken.remove(at)),
-                    1 => broken.insert(at, *pick(&mut rng, &['"', '{', '\'', '(', '🐱', '/', '*'])),
-                    _ => broken.truncate(at.max(1)),
+                    1 => broken.insert(
+                        at,
+                        *pick(
+                            &mut rng,
+                            &['"', '{', '\'', '(', '🐱', '/', '*', '`', '$', '='],
+                        ),
+                    ),
+                    _ => broken.truncate(at.max(3)),
                 }
             }
             let text: String = broken.into_iter().collect();
@@ -809,4 +823,104 @@ fn a_program_can_read_its_arguments() {
         .run(r#"pawckage "nya:clawtility"; args()"#)
         .unwrap();
     assert_eq!(value.to_string(), r#"["tuna", "--fresh"]"#);
+}
+
+// ---- errors that are caught --------------------------------------------------------------------
+
+#[test]
+fn a_caught_error_says_which_file_it_is_from() {
+    let host = Files::with(&[(
+        "lib.meow",
+        "scratch x = 1;\npawction boom() {\n    x / 0\n}\npawction ask(f) { f() }\n",
+    )]);
+    let mut interp = Interpreter::new(host);
+    let source = r#"pawckage "./lib";
+        [curious { boom() } caught e { [e's file, e's line] },
+         curious { ask(pawction() { nope }) } caught e { [e's file, e's line] }]"#;
+    let found = interp.run_as("main.meow", source).unwrap();
+    assert_eq!(found.to_string(), r#"[["lib.meow", 3], ["main.meow", 3]]"#);
+    let e = interp
+        .run_as("main.meow", "curious { boom() } caught e { yowl e; }")
+        .unwrap_err();
+    assert_eq!(
+        e.message,
+        "can't divide by zero (runtime error at lib.meow:3)"
+    );
+    let found = interp.run("curious { nope } caught e { e's file }");
+    assert_eq!(found.unwrap(), Value::Null);
+}
+
+#[test]
+fn a_program_that_embeds_meowscript_gets_what_was_yowled() {
+    let mut interp = Interpreter::new(Files::default());
+    let f = interp.run("pawction(x) { yowl { x }; }").unwrap();
+    let e = interp.call(&f, &[number(5.0)], None).unwrap_err();
+    assert_eq!(e.message, "{x: 5}");
+    assert_eq!(e.thrown.unwrap().to_string(), "{x: 5}");
+}
+
+#[test]
+fn a_pawckage_that_failed_can_be_tried_again() {
+    let host = Files::with(&[("lib.meow", "yowl [1, 2];")]);
+    let mut interp = Interpreter::new(host.clone());
+    let source = r#"curious { pawckage "./lib"; x } caught e { [e's kind, e's message] }"#;
+    let failed = interp.run(source).unwrap().to_string();
+    assert!(
+        failed.starts_with(r#"["import", "inside pawckage"#),
+        "{failed}"
+    );
+    assert!(failed.contains("uncaught yowl: [1, 2]"), "{failed}");
+    let missing = interp.run(r#"curious { pawckage "./no"; } caught e { e's kind }"#);
+    assert_eq!(missing.unwrap(), Value::from("import"));
+    host.write("lib.meow", "scratch x = 5;");
+    assert_eq!(interp.run(source).unwrap(), number(5.0));
+}
+
+#[test]
+fn running_out_can_be_caught_and_the_program_goes_on() {
+    let source = r#"
+        scratch caught_ones = [];
+        pawction forever(n) { 1 + forever(n + 1) }
+        pawction through_map(n) { map([n], pawction(n) { through_map(n + 1) }) }
+        scratch endless = [apply, mew]; amew endless[1] = endless;
+        fur try ~ [
+            pawction() { forever(0) },
+            pawction() { through_map(0) },
+            pawction() { apply(apply, endless) },
+            pawction() { "a" * 1000000000 },
+            pawction() { range(1000000000) },
+            pawction() { 1 << 64 },
+        ] {
+            fur i ~ 3 { push(caught_ones, curious { try() } caught e { e's kind }); }
+        }
+        caught_ones"#;
+    let found = packed(source).to_string();
+    assert_eq!(found, format!("[{}]", [r#""runtime""#; 18].join(", ")));
+}
+
+#[test]
+fn a_recursion_can_catch_at_every_level() {
+    let source = "scratch n = 0;
+        pawction down(d) { curious { down(d + 1) } caught { amew n += 1; yowl d; } }
+        curious { down(0); } caught d { [n, d] }";
+    assert_eq!(eval(source).to_string(), "[10000, 0]");
+}
+
+#[test]
+fn an_error_can_carry_something_that_holds_itself() {
+    let source = "scratch a = [1]; amew a[0] = a; curious { yowl a; } caught e { e[0][0] == a }";
+    assert_eq!(eval(source), Value::from(true));
+    let e = error("scratch a = [1]; amew a[0] = a; yowl a;");
+    assert_eq!(e.kind, ErrorKind::Thrown);
+    assert_eq!(e.message, "[[...]]");
+}
+
+#[test]
+fn adding_to_whiskers_in_an_object_doesnt_copy_them() {
+    let source = r#"scratch o = { text: "" }; scratch xs = [""];
+        fur i ~ 300000 { amew o's text += "ab"; amew xs[0] += "ab"; }
+        [length(o's text), length(xs[0])]"#;
+    assert_eq!(eval(source).to_string(), "[600000, 600000]");
+    let e = error(r#"scratch o = { t: "a" * 200000000 }; amew o's t += "b" * 200000000;"#);
+    assert!(e.message.contains("400000000 bytes"), "{e}");
 }

@@ -26,6 +26,8 @@ pub(crate) enum Op {
     Function(u32),
     Pop,
 
+    /// Takes that many values and joins their texts.
+    Join(u32),
     /// Takes that many items.
     Array(u32),
     /// Turns the value on top into an object key.
@@ -38,9 +40,25 @@ pub(crate) enum Op {
     Binary(BinaryOp),
     Index,
     Member(u32),
+    /// [`Op::Index`] and [`Op::Member`] for `amew x[i] += 1`: what they look into stays there, for
+    /// the [`Op::Update`] that follows.
+    PeekIndex,
+    PeekMember(u32),
+    /// The same for a call such as `cat's speak()`. The object stays there under the pawction.
+    MethodIndex,
+    Method(u32),
     /// Takes a pawction and that many arguments above it.
     Call(u32),
+    /// The same with an object under the pawction, which is its `self`.
+    CallMethod(u32),
     Return,
+    /// Skips the default of a parameter that was given.
+    IfGiven {
+        slot: u32,
+        to: u32,
+    },
+    /// Takes a value, and leaves for the `caught` around it.
+    Throw,
 
     Define(u32),
     /// [`Op::Define`] for a loop's variable, which is a new one each time.
@@ -49,6 +67,9 @@ pub(crate) enum Op {
     /// Takes a value, what to change, and the index.
     AssignIndex,
     AssignMember(u32),
+    /// Takes what to change, the index, what is there now and the other operand.
+    UpdateIndex(BinaryOp),
+    UpdateMember(u32, BinaryOp),
     /// `amew x = x + a + b;` can add to the whiskers in `x` without copying them. If `x` holds
     /// something else, this jumps to the ordinary way of doing it.
     UnlessWhiskers {
@@ -97,6 +118,7 @@ impl Op {
             | Op::UnlessKeep(to)
             | Op::IfKeep(to)
             | Op::Step(to)
+            | Op::IfGiven { to, .. }
             | Op::UnlessWhiskers { to, .. } => Some(to),
             _ => None,
         }
@@ -126,6 +148,8 @@ pub(crate) enum Place {
     Captured(u32),
     /// The pawction that is running.
     Itself,
+    /// `self` where there is none.
+    NoSelf,
     Global(Box<Global>),
     /// A name that is `scratch`ed further down in its scope. Until that has run, the name means
     /// whatever it means outside.
@@ -203,11 +227,25 @@ pub(crate) enum Capture {
     Itself,
 }
 
+/// A `curious` block: an error in one of its steps goes on at `target`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Handler {
+    pub from: u32,
+    pub to: u32,
+    pub target: u32,
+    /// How many values are on the stack there.
+    pub depth: u32,
+}
+
 /// A pawction, or the top level of a file.
 pub(crate) struct FnCode {
     pub name: Option<Str>,
+    /// How many arguments it takes, and how many of them have no default.
     pub params: u32,
-    /// Parameters that an inner pawction uses.
+    pub required: u32,
+    /// Where `self` goes, if anything in it says `self`.
+    pub self_slot: Option<u32>,
+    /// Parameters, and `self`, that an inner pawction uses.
     pub shared_params: Box<[u32]>,
     /// How many slots a call needs.
     pub frame: u32,
@@ -216,5 +254,16 @@ pub(crate) struct FnCode {
     /// Where in the file each step comes from.
     pub spans: Box<[Span]>,
     pub tables: Tables,
+    /// The innermost of two that are inside each other comes first.
+    pub handlers: Box<[Handler]>,
     pub file: Rc<SourceFile>,
+}
+
+impl FnCode {
+    /// What catches an error in the step with that number.
+    pub fn handler(&self, step: usize) -> Option<Handler> {
+        let step = step as u32;
+        let mut handlers = self.handlers.iter().copied();
+        handlers.find(|h| (h.from..h.to).contains(&step))
+    }
 }

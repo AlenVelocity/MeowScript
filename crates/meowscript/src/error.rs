@@ -1,5 +1,6 @@
 use crate::span::{SourceFile, Span, line_text, position};
 use crate::text::Str;
+use crate::value::Value;
 use std::fmt;
 use std::rc::Rc;
 
@@ -12,6 +13,8 @@ pub enum ErrorKind {
     Import,
     Io,
     Runtime,
+    /// A `yowl` that nothing caught.
+    Thrown,
 }
 
 impl ErrorKind {
@@ -24,6 +27,21 @@ impl ErrorKind {
             ErrorKind::Import => "import error",
             ErrorKind::Io => "io error",
             ErrorKind::Runtime => "runtime error",
+            ErrorKind::Thrown => "uncaught yowl",
+        }
+    }
+
+    /// What `caught` sees as the error's `kind`.
+    pub fn word(self) -> &'static str {
+        match self {
+            ErrorKind::Syntax => "syntax",
+            ErrorKind::Name => "name",
+            ErrorKind::Type => "type",
+            ErrorKind::Arity => "arity",
+            ErrorKind::Import => "import",
+            ErrorKind::Io => "io",
+            ErrorKind::Runtime => "runtime",
+            ErrorKind::Thrown => "yowl",
         }
     }
 
@@ -36,6 +54,7 @@ impl ErrorKind {
             ErrorKind::Import => "Lost kitten!",
             ErrorKind::Io => "Scratched!",
             ErrorKind::Runtime => "Hiss!",
+            ErrorKind::Thrown => "Yowl!",
         }
     }
 }
@@ -51,6 +70,8 @@ pub struct Error {
     pub file: Option<Rc<SourceFile>>,
     /// The calls that led here, the innermost first.
     pub trace: Trace,
+    /// What was `yowl`ed.
+    pub thrown: Option<Value>,
 }
 
 /// How many calls an error remembers. A runaway recursion has a thousand that all look alike.
@@ -70,6 +91,24 @@ pub struct TracedCall {
     pub file: Option<Rc<SourceFile>>,
 }
 
+/// The text for an error that was caught and then `yowl`ed as it was.
+fn yowled_again(value: &Value) -> Option<String> {
+    let Value::Object(map) = value else {
+        return None;
+    };
+    let part = |key: &str| map.borrow().get(&Str::from(key)).cloned();
+    let (Some(Value::Str(kind)), Some(Value::Str(message))) = (part("kind"), part("message"))
+    else {
+        return None;
+    };
+    let place = match (part("file"), part("line")) {
+        (Some(Value::Str(file)), Some(Value::Number(line))) => format!(" at {file}:{line}"),
+        (_, Some(Value::Number(line))) => format!(" on line {line}"),
+        _ => String::new(),
+    };
+    Some(format!("{message} ({kind} error{place})"))
+}
+
 impl Error {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> Self {
         Self {
@@ -79,7 +118,23 @@ impl Error {
             incomplete: false,
             file: None,
             trace: Trace::default(),
+            thrown: None,
         }
+    }
+
+    pub(crate) fn thrown(value: Value) -> Self {
+        Self {
+            thrown: Some(value),
+            ..Self::new(ErrorKind::Thrown, "")
+        }
+    }
+
+    /// Writes the value of a `yowl` into the message, once it's certain that nothing catches it.
+    pub(crate) fn spelled_out(mut self) -> Self {
+        if let (Some(value), true) = (&self.thrown, self.message.is_empty()) {
+            self.message = yowled_again(value).unwrap_or_else(|| value.to_string());
+        }
+        self
     }
 
     pub fn syntax(message: impl Into<String>, span: Span) -> Self {

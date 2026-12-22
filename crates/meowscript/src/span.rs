@@ -50,10 +50,15 @@ impl fmt::Display for Position {
 pub fn position(source: &str, offset: usize) -> Position {
     let offset = floor_char_boundary(source, offset);
     let before = &source[..offset];
-    let line = before.matches('\n').count() + 1;
+    let line = line_number(source, offset);
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
     let column = before[line_start..].chars().count() + 1;
     Position { line, column }
+}
+
+pub fn line_number(source: &str, offset: usize) -> usize {
+    let before = &source.as_bytes()[..offset.min(source.len())];
+    before.iter().filter(|&&b| b == b'\n').count() + 1
 }
 
 fn floor_char_boundary(source: &str, offset: usize) -> usize {

@@ -4,7 +4,7 @@ Each release has a section here. The release workflow uses the matching section 
 
 ## Unreleased
 
-Hardening. A program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
+Error handling, text templates, `self`, default arguments and `+=`. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
 
 ### Interpreter
 
@@ -17,7 +17,13 @@ Hardening. A program that asks for too much gets an error where it used to crash
 
 ### Language
 
-- New: `sniff` compares a value with several, like `switch`. It's a keyword now, so a variable can't be called `sniff`.
+- New: `curious { ... } caught err { ... }` catches errors, and `yowl value;` raises one of your own. An error from the interpreter arrives as an object with `kind`, `message`, `line` and `file`. A yowled value arrives unchanged.
+- New: `` `${cat's name} is ${age + 1}` `` makes whiskers with values in them.
+- New: `self` is the object that a pawction is called through, as in `cat's speak()`.
+- New: parameters can have defaults, as in `pawction feed(name, grams = 40)`.
+- New: `amew x += 1`, and the same with `- * / % & | ^ << >>`, for variables, keys and indexes.
+- New: `sniff` compares a value with several, like `switch`.
+- `curious`, `caught`, `yowl`, `self` and `sniff` are keywords now, so a variable can't have one of those names. A key can: every keyword works in `{ tail: 1 }` and `cat's tail`.
 - A file pawckage runs once, however many files import it. It used to run again for each one.
 - An error inside a pawction lists the calls that led there, and an error in a pawckage points into the right file.
 - Shifting by less than 0 or more than 63 is an error, and so are bitwise operators and shifts whose numbers don't fit in 64 bits. `1 << 64` used to be `1`.
