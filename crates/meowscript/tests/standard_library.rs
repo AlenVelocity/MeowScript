@@ -77,6 +77,19 @@ fn patterns_have_limits() {
 }
 
 #[test]
+fn what_one_call_makes_is_limited() {
+    // A furrball of whiskers takes about 100 bytes for each, and a browser has 4 GB in all.
+    let import = r#"pawckage "nya:whiskers"; "#;
+    rejects(&format!(r#"{import}split("x" * 10000000, "x")"#), "pieces");
+    rejects(r#"regex_split("x" * 10000000, "x")"#, "pieces");
+    let groups = "()".repeat(32);
+    rejects(
+        &format!(r#"regex_all("x" * 303030, "{groups}")"#),
+        "more than 303030 matches",
+    );
+}
+
+#[test]
 fn long_texts_are_searched_whole() {
     let import = r#"pawckage "nya:clawtility"; "#;
     let all = |script: &str| check(&format!("{import}{script}"));
@@ -118,7 +131,7 @@ fn json_reaches_its_full_depth_where_the_stack_ends() {
     check(&format!(
         r#"pawckage "nya:furrball"; scratch deep = "{deep}"; scratch levels = 0;
            pawction down(n) {{ map([n], pawction(n) {{ to_json(from_json(deep)); amew levels += 1; down(n) }}) }}
-           curious {{ down(0); }} caught e {{ levels > 20 && e's kind == "runtime" }}"#
+           curious {{ down(0); }} caught e {{ levels > 20 && "no way out" ~ e's message }}"#
     ));
 }
 
@@ -158,8 +171,13 @@ fn calendar() {
 struct TestHost;
 impl Host for TestHost {
     fn print(&mut self, _: &str) {}
-    fn local_offset(&mut self, _: i64) -> Option<i32> {
-        Some(19800)
+    fn local_offset(&mut self, ms: i64) -> Option<i32> {
+        // Kolkata, before it had a time zone and since.
+        Some(if ms < -2_019_705_670_000 {
+            19270
+        } else {
+            19800
+        })
     }
     fn fetch(&mut self, r: HttpRequest) -> Result<HttpResponse> {
         assert_eq!(r.method, "POST");
@@ -176,6 +194,31 @@ impl Host for TestHost {
                 .map(|(name, value)| (name.into(), value.into()))
                 .into(),
         })
+    }
+}
+
+#[test]
+fn an_offset_may_have_seconds() {
+    let mut interp = Interpreter::new(TestHost);
+    let script = r#"
+        scratch t = parse_date("1900-01-01");
+        scratch s = format_date(t, purrfect);
+        s == "1900-01-01T05:21:10.000+05:21:10" && parse_date(s) == t
+            && make_date(date_parts(t, purrfect), purrfect) == t
+    "#;
+    assert_eq!(
+        interp.run(&format!("{IMPORTS}{script}")).unwrap(),
+        Value::Bool(true)
+    );
+    check(r#"parse_date("1840-01-01T00:00:00-00:01:15") == parse_date("1840-01-01T00:01:15Z")"#);
+    check(r#"parse_date("1840-01-01T00:00:00−00:01:15") == parse_date("1840-01-01T00:01:15Z")"#);
+    for text in [
+        "1900-01-01T00:00:00Z:10",
+        "1900-01-01T00:00:00+05:21:60",
+        "1900-01-01T00:00:00+05:21:+1",
+        "é:10",
+    ] {
+        rejects(&format!("parse_date({text:?})"), "ISO date");
     }
 }
 

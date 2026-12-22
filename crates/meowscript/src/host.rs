@@ -23,7 +23,8 @@ pub struct HttpResponse {
 }
 
 pub trait Host {
-    /// Fails only if there is no response: a 404 is one.
+    /// A 404 is a response like any other. It is an error if there is none, or if its body isn't
+    /// UTF-8 or is too long.
     fn fetch(&mut self, _request: HttpRequest) -> Result<HttpResponse> {
         Err(Error::io("there's no internet here, try the command line"))
     }

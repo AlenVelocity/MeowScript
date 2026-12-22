@@ -4,7 +4,9 @@ use crate::{
     text::Str,
     value::{Arity, Builtin, Map},
 };
-use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, SecondsFormat, Timelike};
+use chrono::{
+    DateTime, Datelike, FixedOffset, NaiveDate, NaiveDateTime, SecondsFormat, TimeDelta, Timelike,
+};
 use std::fmt::Write;
 
 pub static PACKAGE: Package = Package {
@@ -158,10 +160,28 @@ fn make_date(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     millis(first.ok_or_else(|| Error::runtime("the local clock skipped that time, try UTC"))?)
 }
 
+/// Reads a timestamp with an offset, in UTC. RFC 3339 has no seconds in offsets, but clocks had them
+/// before there were time zones: in 1900, Kolkata's were at +05:21:10.
+fn timestamp(text: &str) -> Option<NaiveDateTime> {
+    if let Ok(dt) = DateTime::parse_from_rfc3339(text) {
+        return Some(dt.naive_utc());
+    }
+    let (start, seconds) = text.rsplit_once(':')?;
+    let dt = DateTime::parse_from_rfc3339(start).ok()?;
+    let is_offset = start.ends_with(|c: char| c.is_ascii_digit());
+    if !is_offset || seconds.len() != 2 || !seconds.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let seconds = TimeDelta::seconds(seconds.parse().ok().filter(|s| *s < 60)?);
+    let is_west = start[..start.len() - "00:00".len()].ends_with(['-', '\u{2212}']);
+    let dt = dt.naive_utc();
+    Some(if is_west { dt + seconds } else { dt - seconds })
+}
+
 fn parse_date(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let text = string("parse_date", args, 0)?;
-    if let Ok(dt) = DateTime::parse_from_rfc3339(&text) {
-        return millis(dt.naive_utc());
+    if let Some(dt) = timestamp(&text) {
+        return millis(dt);
     }
     if let Ok(date) = NaiveDate::parse_from_str(&text, "%Y-%m-%d") {
         return millis(date.into());
@@ -179,6 +199,10 @@ fn format_date(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     };
     let dt = instant(interp, "format_date", args, local(zone)?)?;
     let Some(fmt) = fmt else {
+        if dt.offset().local_minus_utc() % 60 != 0 {
+            let exact = dt.format("%Y-%m-%dT%H:%M:%S%.3f%::z");
+            return Ok(Value::from(exact.to_string()));
+        }
         return Ok(Value::from(dt.to_rfc3339_opts(SecondsFormat::Millis, true)));
     };
     if fmt.len() > 4096 {

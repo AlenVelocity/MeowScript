@@ -3,7 +3,7 @@ use crate::{
     Error, Interpreter, Result, Value,
     parser::MAX_NESTING,
     text::MAX_BYTES,
-    value::{Arity, Builtin, Map, format_number},
+    value::{Arity, Builtin, MAX_NEW, Map, format_number},
 };
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use std::cell::Cell;
@@ -34,8 +34,6 @@ pub static PACKAGE: Package = Package {
 
 /// Reading and writing recurse once per level, just as the parser does for a program.
 const DEPTH: usize = MAX_NESTING;
-/// The most values that one text may hold, the same as for `range`.
-const MOST_VALUES: usize = 10_000_000;
 
 fn too_deep() -> String {
     format!("it is nested more than {DEPTH} levels deep")
@@ -50,10 +48,11 @@ struct Reader<'a> {
 impl<'de> DeserializeSeed<'de> for Reader<'_> {
     type Value = Value;
     fn deserialize<D: Deserializer<'de>>(self, d: D) -> std::result::Result<Value, D::Error> {
-        let remaining =
-            self.remaining.get().checked_sub(1).ok_or_else(|| {
-                de::Error::custom(format!("it holds more than {MOST_VALUES} values"))
-            })?;
+        let remaining = self
+            .remaining
+            .get()
+            .checked_sub(1)
+            .ok_or_else(|| de::Error::custom(format!("it holds more than {MAX_NEW} values")))?;
         self.remaining.set(remaining);
         d.deserialize_any(self)
     }
@@ -119,7 +118,7 @@ fn from_json(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     input.disable_recursion_limit();
     let reader = Reader {
         depth: 0,
-        remaining: &Cell::new(MOST_VALUES),
+        remaining: &Cell::new(MAX_NEW),
     };
     reader
         .deserialize(&mut input)
