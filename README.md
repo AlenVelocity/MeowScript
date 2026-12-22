@@ -33,15 +33,20 @@ Meow! This is Salem (a witch's familiar)
 | --- | --- |
 | `scratch x = 1;` | declare |
 | `amew x = 2;` | assign (also `amew cat's age = 4;` and `amew arr[0] = 1;`) |
-| `pawction f(a, b) { tail a + b; }` | function and return |
+| `amew x += 2;` | change by, with any arithmetic or bitwise operator |
+| `pawction f(a, b = 1) { tail a + b; }` | function and return, with a default for `b` |
 | `purrhaps … { } meowtually { }` | if / else (an expression) |
 | `sniff x { 1, 2 { } meowtually { } }` | switch (also an expression, and no falling through) |
 | `furrever { }`, `furrever cond { }` | loop forever, loop while |
 | `fur item ~ things { }` | for each (furrballs, whiskers, object keys, or `0..n`) |
 | `hiss;` / `continue;` | break / continue |
+| `curious { } caught err { }` | try / catch (an expression too; the name after `caught` is optional) |
+| `yowl value;` | throw any value |
 | `purrfect`, `clawful`, `mew` | true, false, null |
 | `furreal x` | typeof: `"number"`, `"whiskers"`, `"furrball"`, … |
 | `cat's name`, `cat["name"]` | property access |
+| `self` | this: the object that a pawction was called through, as in `cat's speak()` |
+| `` `${name} is ${age + 1}` `` | text with values in it |
 | `x ~ things` | membership |
 | `pawckage "nya:furrball";` | import a built-in library, or `"./file.meow"` |
 

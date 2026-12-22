@@ -2,7 +2,7 @@ import { CodeBlock } from "./CodeBlock";
 
 const rows: { cat: string; human: string; example: string }[] = [
   { cat: "scratch", human: "declare a variable", example: "scratch lives = 9;" },
-  { cat: "amew", human: "change it", example: "amew lives = lives - 1;" },
+  { cat: "amew", human: "change it", example: "amew lives = 8;  amew lives -= 1;" },
   { cat: "pawction", human: "function", example: 'pawction greet(name) { meow("Hi", name); }' },
   { cat: "tail", human: "return", example: "tail lives * 2;" },
   { cat: "purrhaps / meowtually", human: "if / else", example: 'purrhaps hungry { meow("feed me") } meowtually { nap(10) }' },
@@ -10,13 +10,16 @@ const rows: { cat: string; human: string; example: string }[] = [
   { cat: "furrever", human: "loop, with an optional condition", example: "furrever lives > 0 { amew lives = lives - 1; }" },
   { cat: "fur ~", human: "for each", example: "fur toy ~ toys { meow(toy); }" },
   { cat: "hiss / continue", human: "break / continue", example: "purrhaps tired { hiss; }" },
+  { cat: "curious / caught", human: "try / catch", example: "curious { feed(cat); } caught err { meow(err's message); }" },
+  { cat: "yowl", human: "throw any value", example: 'yowl "out of kibble";' },
   { cat: "purrfect / clawful", human: "true / false", example: "scratch asleep = purrfect;" },
   { cat: "mew", human: "null", example: "scratch owner = mew;" },
   { cat: "furreal", human: "typeof", example: 'furreal "whiskers"  // "whiskers"' },
   { cat: "pawckage", human: "import", example: 'pawckage "nya:furrball";' },
   { cat: "'s", human: "property access", example: "cat's name" },
+  { cat: "self", human: "this", example: "scratch cat = { name, greet: pawction() { purr(self's name) } };" },
   { cat: "~", human: "is in", example: '"Tom" ~ cats' },
-  { cat: "whiskers", human: "a string", example: '"meow"' },
+  { cat: "whiskers", human: "a string, plain or with values in it", example: '"meow"  `${name} has ${lives} lives`' },
   { cat: "furrball", human: "an array", example: '["yarn", "box", "sunbeam"]' },
 ];
 

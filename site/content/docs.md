@@ -60,6 +60,13 @@ purr("meow"[0]);           // m
 purr("meow"[-1]);          // w
 ```
 
+Backticks make whiskers with values in them. Anything can go inside `${ }`, and is written the way `meow` would print it. For the characters themselves, write `` \` `` and `\$`.
+
+```meow
+scratch cat = { name: "Tom", lives: 9 };
+purr(`${cat's name} has ${cat's lives - 1} lives left`);    // Tom has 8 lives left
+```
+
 ### Furrballs
 
 Furrballs are arrays. Indexes start at 0 and negative indexes count from the end. Reading past either end is an error, not `mew`.
@@ -86,6 +93,8 @@ amew cat's age = 4;
 purr("age" ~ cat);          // purrfect
 ```
 
+A keyword can be a key too, as in `{ tail: "fluffy" }` and `cat's tail`.
+
 ## Variables
 
 `scratch` declares a variable in the current scope. `amew` changes one that already exists, searching outward through enclosing scopes. Using `amew` on a name that was never scratched is an error, and so is reading one, with a *did you mean* hint when there's a close match.
@@ -100,6 +109,15 @@ purr(lives);                   // 8
 ```
 
 Blocks, loops, and pawction calls each open a new scope.
+
+To change a variable by some amount, put the operator in front of the `=`. This works with `+ - * / % & | ^ << >>`, and with keys and indexes as well.
+
+```meow
+scratch cat = { naps: 2, toys: ["yarn"] };
+amew cat's naps += 1;
+amew cat's toys[0] += " ball";
+purr(cat);                     // {naps: 3, toys: ["yarn ball"]}
+```
 
 ## Operators
 
@@ -225,7 +243,37 @@ next(); next();
 purr(next());    // 3
 ```
 
+A parameter can have a default, which is used when a call leaves that argument out. It is worked out again for each call, and may use the parameters before it. Parameters with a default come after the ones without.
+
+```meow
+pawction feed(name, grams = 40, who = `for ${name}`) {
+    purr(grams, "grams", who);
+}
+
+feed("Tom");          // 40 grams for Tom
+feed("Luna", 25);     // 25 grams for Luna
+```
+
 Calling with the wrong number of arguments is an error. So is nesting calls more than ten thousand deep, which usually means a recursion with no way out.
+
+### Pawctions in objects
+
+A pawction that is called through an object finds that object in `self`.
+
+```meow
+scratch cat = {
+    name: "Tom",
+    lives: 9,
+    fall: pawction() {
+        amew self's lives -= 1;
+        tail `${self's name} has ${self's lives} lives left`;
+    },
+};
+
+purr(cat's fall());    // Tom has 8 lives left
+```
+
+`self` depends on the call, not on where the pawction was written. After `scratch luna = { name: "Luna", lives: 3, fall: cat's fall };`, calling `luna's fall()` is about Luna. A pawction written inside another one shares its `self`, so you can use it in what you pass to `map` or `each`. Anywhere else, `self` is an error.
 
 ## Pawckages
 
@@ -270,7 +318,60 @@ Hiss! runtime error: can't divide by zero
    = in `share`, called at dinner.meow:3:6
 ```
 
-The exclamation tells you the kind: *Meowch!* for syntax, *Meow-sterious!* for an unknown name, *Furbidden!* for a type mismatch, *Paws off!* for the wrong number of arguments, *Lost kitten!* for a pawckage that can't be found, *Scratched!* for file trouble, and *Hiss!* for everything else at run time.
+The exclamation tells you the kind: *Meowch!* for syntax, *Meow-sterious!* for an unknown name, *Furbidden!* for a type mismatch, *Paws off!* for the wrong number of arguments, *Lost kitten!* for a pawckage that can't be found, *Scratched!* for file trouble, *Hiss!* for everything else at run time, and *Yowl!* for a `yowl` that nothing caught.
+
+## Catching errors
+
+`curious` runs a block. If something in it goes wrong, the rest of the block is skipped and the `caught` block runs instead, with the error in the name you give after `caught`.
+
+```meow
+curious {
+    scratch n = "nine" - 1;
+    meow("never printed");
+} caught err {
+    meow(err's kind, "error on line", err's line + ":", err's message);
+}
+```
+
+An error from the interpreter arrives as an object with four keys:
+
+| Key | What it holds |
+| --- | --- |
+| `kind` | `"name"`, `"type"`, `"arity"`, `"import"`, `"io"` or `"runtime"` |
+| `message` | what went wrong, in the words the error would print |
+| `line` | the line where it happened |
+| `file` | the file that line is in, or `mew` in the playground and at the prompt |
+
+The whole file is read before any of it runs, so a syntax error in it stops the program before `curious` gets a chance.
+
+`yowl` raises trouble of your own. It takes any value, and `caught` receives that value unchanged.
+
+```meow
+pawction feed(grams) {
+    purrhaps grams > 80 {
+        yowl { reason: "too much kibble", grams };
+    }
+    meow("Serving", grams, "grams");
+}
+
+curious {
+    feed(40);
+    feed(200);
+} caught problem {
+    meow("Refused", problem's grams, "grams:", problem's reason);
+}
+```
+
+Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
+
+```meow
+pawction share(food, cats) { food / cats }
+
+scratch each_gets = curious { share(100, 0) } caught { 0 };
+purr(each_gets);    // 0
+```
+
+A `yowl` that nothing catches stops the program with *Yowl!* and the value, like any other error. `tail`, `hiss`, and `continue` pass through a `curious` block untouched. An error inside `caught` goes to the next `curious` out, if there is one. To pass on an error that you don't want to handle, `yowl` it again.
 
 ## The command line
 

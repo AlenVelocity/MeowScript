@@ -17,6 +17,9 @@ use std::rc::Rc;
 
 type Names = HashSet<Str, StrHasher>;
 
+/// Stands for `self` among the names of a pawction. It's a keyword, so nothing else is called that.
+const SELF: &str = "self";
+
 /// Equal names and strings in a file share one allocation, so comparing them is comparing
 /// pointers.
 #[derive(Default)]
@@ -69,6 +72,10 @@ struct FnScope {
     assigned: Names,
     /// The name by which this pawction can call itself.
     itself: Option<Str>,
+    /// Whether anything in it says `self`, and the slot where that is.
+    says_self: bool,
+    self_slot: Option<(u32, bool)>,
+    handlers: Vec<Handler>,
     loops: Vec<LoopScope>,
     ops: Vec<Op>,
     spans: Vec<Span>,
@@ -114,6 +121,9 @@ impl FnScope {
             inner: Names::default(),
             assigned: Names::default(),
             itself,
+            says_self: false,
+            self_slot: None,
+            handlers: Vec::new(),
             loops: Vec::new(),
             ops: Vec::new(),
             spans: Vec::new(),
@@ -136,18 +146,26 @@ impl FnScope {
         let (takes, leaves) = match op {
             Op::Null | Op::Bool(_) | Op::Number(_) | Op::Text(_) => (0, 1),
             Op::Local(_) | Op::Get(_) | Op::Function(_) | Op::Step(_) => (0, 1),
-            Op::Array(n) => (n, 1),
+            Op::Array(n) | Op::Join(n) => (n, 1),
             Op::Object(n) => (n * 2, 1),
             Op::Call(n) => (n + 1, 1),
+            Op::CallMethod(n) => (n + 2, 1),
+            Op::Method(_) => (1, 2),
+            Op::MethodIndex => (2, 2),
+            Op::PeekIndex | Op::PeekMember(_) => (0, 1),
+            Op::UpdateIndex(_) => (4, 0),
+            Op::UpdateMember(..) => (3, 0),
             Op::Binary(_) | Op::Index => (2, 1),
             Op::Pop | Op::Return | Op::Unless(_) | Op::UnlessKeep(_) | Op::IfKeep(_) => (1, 0),
             Op::Define(_) | Op::DefineEach(_) | Op::Assign(_) | Op::Switch(_) => (1, 0),
+            Op::Throw => (1, 0),
             Op::AssignIndex => (3, 0),
             Op::AssignMember(_) => (2, 0),
             Op::Append { count, .. } => (count, 0),
             Op::Key | Op::Not | Op::Neg | Op::Typeof | Op::Member(_) => (1, 1),
             Op::Walk | Op::AsText => (1, 1),
             Op::UnlessWhiskers { .. } | Op::Fresh(_) | Op::Empty(_) | Op::Jump(_) => (0, 0),
+            Op::IfGiven { .. } => (0, 0),
             Op::Unwind(depth) => (self.depth - depth, 0),
             Op::ImportPackage(_) | Op::ImportFile(_) | Op::Fail(_) | Op::Nothing => (0, 0),
         };
@@ -175,16 +193,20 @@ impl FnScope {
         }) as u32
     }
 
-    fn declare(&mut self, name: &Str, param: bool) {
-        let shared = self.inner.contains(name);
+    fn declare(&mut self, name: &Str) {
         let known = self.scopes.last_mut().and_then(|s| s.names.get_mut(name));
         if let Some(variable) = known {
             variable.declarations += 1;
             return;
         }
+        let slot = self.slot();
+        self.add_variable(name, slot, false);
+    }
+
+    fn add_variable(&mut self, name: &Str, slot: u32, param: bool) {
         let variable = Variable {
-            slot: self.slot(),
-            shared,
+            slot,
+            shared: self.inner.contains(name),
             param,
             declared: param,
             peeked: false,
@@ -198,11 +220,20 @@ impl FnScope {
         self.note_stmts(&block.stmts, inner);
     }
 
+    /// Notes what a pawction inside this one mentions.
+    fn note_function(&mut self, def: &FuncDef) {
+        for default in def.params.iter().filter_map(|p| p.default.as_ref()) {
+            self.note(default, true);
+        }
+        self.note_block(&def.body, true);
+    }
+
     fn note_stmts(&mut self, stmts: &[Stmt], inner: bool) {
         for stmt in stmts {
             match &stmt.kind {
                 StmtKind::Let { value, .. } => self.note(value, inner),
-                StmtKind::Assign { target, value } => {
+                StmtKind::Throw { value } => self.note(value, inner),
+                StmtKind::Assign { target, value, .. } => {
                     if let ExprKind::Ident(name) = &target.kind {
                         self.assigned.insert(name.clone());
                     }
@@ -210,7 +241,7 @@ impl FnScope {
                     self.note(value, inner);
                 }
                 StmtKind::Return { value: Some(value) } => self.note(value, inner),
-                StmtKind::FnDecl { func, .. } => self.note_block(&func.body, true),
+                StmtKind::FnDecl { func, .. } => self.note_function(func),
                 StmtKind::Loop { cond, body } => {
                     if let Some(cond) = cond {
                         self.note(cond, inner);
@@ -243,7 +274,14 @@ impl FnScope {
                 ExprKind::Null | ExprKind::Bool(_) | ExprKind::Number(_) | ExprKind::Str(_) => {
                     return;
                 }
-                ExprKind::Array(items) => {
+                ExprKind::Itself => {
+                    self.says_self = true;
+                    if inner {
+                        self.inner.insert(SELF.into());
+                    }
+                    return;
+                }
+                ExprKind::Array(items) | ExprKind::Template(items) => {
                     items.iter().for_each(|item| self.note(item, inner));
                     return;
                 }
@@ -282,7 +320,11 @@ impl FnScope {
                     }
                     subject
                 }
-                ExprKind::Function(def) => return self.note_block(&def.body, true),
+                ExprKind::Try { body, handler, .. } => {
+                    self.note_block(body, inner);
+                    return self.note_block(handler, inner);
+                }
+                ExprKind::Function(def) => return self.note_function(def),
                 ExprKind::Call { callee, args } => {
                     args.iter().for_each(|arg| self.note(arg, inner));
                     callee
@@ -379,13 +421,13 @@ impl Compiler<'_> {
             match &stmt.kind {
                 StmtKind::Let { name, .. } | StmtKind::FnDecl { name, .. } => {
                     let name = self.words.get(&name.name);
-                    self.call().declare(&name, false);
+                    self.call().declare(&name);
                 }
                 StmtKind::Import { path, .. } => match path.strip_prefix("nya:") {
                     Some(name) => {
                         for name in stdlib::package(name).into_iter().flat_map(Package::names) {
                             let name = self.words.get(&name.into());
-                            self.call().declare(&name, false);
+                            self.call().declare(&name);
                         }
                     }
                     None => {
@@ -471,6 +513,18 @@ impl Compiler<'_> {
             })
     }
 
+    /// What the pawction was called through, or else what the one it was written in was.
+    fn resolve_self(&mut self) -> Place {
+        let slots: Vec<_> = self.calls.iter().map(|call| call.self_slot).collect();
+        let mut place = Place::NoSelf;
+        for (level, slot) in slots.into_iter().enumerate() {
+            if let Some((slot, shared)) = slot {
+                place = Place::Maybe(Box::new((self.reach(level, slot, shared), place)));
+            }
+        }
+        place
+    }
+
     /// How the current pawction gets at a slot of the one at `level`.
     fn reach(&mut self, level: usize, slot: u32, shared: bool) -> Place {
         if level + 1 == self.calls.len() {
@@ -501,22 +555,48 @@ impl Compiler<'_> {
 
     fn function(&mut self, def: &FuncDef, itself: Option<Str>) -> Rc<FnCode> {
         let mut call = FnScope::new(&def.body.stmts, itself);
-        call.scopes.push(Scope::default());
-        for param in &def.params {
-            let name = self.words.get(&param.name);
-            call.declare(&name, true);
+        for default in def.params.iter().filter_map(|p| p.default.as_ref()) {
+            call.note(default, false);
         }
-        let params = call.next;
-        let scope = &call.scopes[0];
-        let shared = scope.names.values().filter(|v| v.shared);
-        let shared_params = shared.map(|v| v.slot).collect();
+        call.scopes.push(Scope::default());
+        let params = def.params.iter().map(|_| call.slot()).count() as u32;
+        if call.says_self {
+            call.self_slot = Some((call.slot(), call.inner.contains(&SELF.into())));
+        }
+        let own_slots = call.next;
         self.calls.push(call);
+        // A default sees the parameters before it, and is worked out in each call that needs it.
+        for (slot, param) in (0..).zip(&def.params) {
+            let name = self.words.get(&param.name.name);
+            if let Some(default) = &param.default {
+                let given = self.emit(Op::IfGiven { slot, to: 0 }, default.span);
+                self.expr(default);
+                let place = match self.call().inner.contains(&name) {
+                    true => Place::Shared(slot),
+                    false => Place::Local(slot),
+                };
+                let place = self.place(place);
+                self.emit(Op::Define(place), default.span);
+                self.call().land(given);
+            }
+            self.call().add_variable(&name, slot, true);
+            self.nearby = None;
+        }
+        let call = self.call();
+        let shared = call.scopes[0].names.values().filter(|v| v.shared);
+        let shared_self = call.self_slot.filter(|(_, shared)| *shared);
+        let shared_params = (shared.map(|v| v.slot))
+            .chain(shared_self.map(|(slot, _)| slot))
+            .collect();
+        let self_slot = call.self_slot.map(|(slot, _)| slot);
         self.nearby = None;
-        self.scope_body(&def.body.stmts, params, true);
+        self.scope_body(&def.body.stmts, own_slots, true);
         let name = def.name.as_ref().map(|name| self.words.get(name));
         let code = self.finish(name);
         Rc::new(FnCode {
             params,
+            required: def.params.iter().filter(|p| p.default.is_none()).count() as u32,
+            self_slot,
             shared_params,
             ..code
         })
@@ -546,15 +626,24 @@ impl Compiler<'_> {
                 *target = moved[*target as usize];
             }
         }
+        let handlers = call.handlers.into_iter().map(|handler| Handler {
+            from: moved[handler.from as usize],
+            to: moved[handler.to as usize],
+            target: moved[handler.target as usize],
+            ..handler
+        });
         FnCode {
             name,
             params: 0,
+            required: 0,
+            self_slot: None,
             shared_params: Box::default(),
             frame: call.frame,
             captures: call.captures.into(),
             ops: ops.into(),
             spans: spans.into(),
             tables: call.tables,
+            handlers: handlers.collect(),
             file: self.file.clone(),
         }
     }
@@ -582,7 +671,14 @@ impl Compiler<'_> {
                 let place = self.place(place);
                 self.emit(Op::Define(place), stmt.span);
             }
-            StmtKind::Assign { target, value } => self.amew(target, value, stmt.span),
+            StmtKind::Assign { target, op, value } => match op {
+                Some(op) => self.amew_with(target, *op, value, stmt.span),
+                None => self.amew(target, value, stmt.span),
+            },
+            StmtKind::Throw { value } => {
+                self.expr(value);
+                self.emit(Op::Throw, stmt.span);
+            }
             StmtKind::Return { value } => {
                 match value {
                     Some(value) => self.expr(value),
@@ -612,21 +708,9 @@ impl Compiler<'_> {
                 self.emit(Op::Walk, iter.span);
                 let head = self.call().here();
                 let step = self.emit(Op::Step(0), stmt.span);
-                let before = self.call().next;
-                self.call().scopes.push(Scope::default());
-                let name = self.words.get(&var.name);
-                self.call().declare(&name, false);
-                match self.define(&name) {
-                    Place::Shared(slot) => self.emit(Op::DefineEach(slot), stmt.span),
-                    place => {
-                        let place = self.place(place);
-                        self.emit(Op::Define(place), stmt.span)
-                    }
-                };
-                self.rounds(body, stmt.span, head, depth, vec![step]);
-                self.call().scopes.pop();
-                self.call().next = before;
-                self.nearby = None;
+                self.with_variable(var, stmt.span, |this| {
+                    this.rounds(body, stmt.span, head, depth, vec![step]);
+                });
             }
         }
         if wanted {
@@ -701,37 +785,49 @@ impl Compiler<'_> {
         self.emit(Op::Define(place), span);
     }
 
+    /// Compiles changing a variable to itself plus the values `added`. When it holds whiskers they
+    /// go at the end of those, and when it holds something else `otherwise` happens.
+    fn add_to(
+        &mut self,
+        place: Place,
+        added: Option<Vec<&Expr>>,
+        span: Span,
+        otherwise: impl FnOnce(&mut Self, u32),
+    ) {
+        let added = added.filter(|added| {
+            let calls = match place {
+                Place::Local(_) => true,
+                // A call could change these before the addition gets there.
+                Place::Shared(_) | Place::Captured(_) | Place::Global(_) => false,
+                _ => return false,
+            };
+            added.iter().all(|part| is_plain(part, calls))
+        });
+        let place = self.place(place);
+        let Some(added) = added else {
+            return otherwise(self, place);
+        };
+        let other = self.emit(Op::UnlessWhiskers { place, to: 0 }, span);
+        let count = added.len() as u32;
+        for part in added {
+            self.expr(part);
+            self.emit(Op::AsText, part.span);
+        }
+        self.emit(Op::Append { place, count }, span);
+        let done = self.emit(Op::Jump(0), span);
+        self.call().land(other);
+        otherwise(self, place);
+        self.call().land(done);
+    }
+
     fn amew(&mut self, target: &Expr, value: &Expr, span: Span) {
         match &target.kind {
             ExprKind::Ident(name) => {
                 let place = self.resolve(name);
-                let added = added_to(name, value).filter(|added| {
-                    let calls = match place {
-                        Place::Local(_) => true,
-                        // A call could change these before the addition gets there.
-                        Place::Shared(_) | Place::Captured(_) | Place::Global(_) => false,
-                        _ => return false,
-                    };
-                    added.iter().all(|part| is_plain(part, calls))
+                self.add_to(place, added_to(name, value), span, |this, place| {
+                    this.expr(value);
+                    this.emit(Op::Assign(place), target.span);
                 });
-                let place = self.place(place);
-                let mut done = None;
-                if let Some(added) = added {
-                    let otherwise = self.emit(Op::UnlessWhiskers { place, to: 0 }, span);
-                    let count = added.len() as u32;
-                    for part in added {
-                        self.expr(part);
-                        self.emit(Op::AsText, part.span);
-                    }
-                    self.emit(Op::Append { place, count }, value.span);
-                    done = Some(self.emit(Op::Jump(0), span));
-                    self.call().land(otherwise);
-                }
-                self.expr(value);
-                self.emit(Op::Assign(place), target.span);
-                if let Some(done) = done {
-                    self.call().land(done);
-                }
             }
             ExprKind::Index { object, index } => {
                 self.expr(value);
@@ -744,6 +840,44 @@ impl Compiler<'_> {
                 self.expr(object);
                 let name = self.text(&name.name);
                 self.emit(Op::AssignMember(name), target.span);
+            }
+            _ => self.fail(
+                Error::syntax("this can't be assigned to", target.span),
+                span,
+            ),
+        }
+    }
+
+    /// `amew x += 1;`. What `x` looks into is worked out once, and before the value is.
+    fn amew_with(&mut self, target: &Expr, op: BinaryOp, value: &Expr, span: Span) {
+        match &target.kind {
+            ExprKind::Ident(name) => {
+                let place = self.resolve(name);
+                let added = (op == BinaryOp::Add).then(|| vec![value]);
+                let now = match place {
+                    Place::Local(slot) => Some(Op::Local(slot)),
+                    _ => None,
+                };
+                self.add_to(place, added, span, |this, place| {
+                    this.emit(now.unwrap_or(Op::Get(place)), target.span);
+                    this.expr(value);
+                    this.emit(Op::Binary(op), span);
+                    this.emit(Op::Assign(place), target.span);
+                });
+            }
+            ExprKind::Index { object, index } => {
+                self.expr(object);
+                self.expr(index);
+                self.emit(Op::PeekIndex, target.span);
+                self.expr(value);
+                self.emit(Op::UpdateIndex(op), span);
+            }
+            ExprKind::Member { object, name } => {
+                self.expr(object);
+                let name = self.text(&name.name);
+                self.emit(Op::PeekMember(name), target.span);
+                self.expr(value);
+                self.emit(Op::UpdateMember(name, op), span);
             }
             _ => self.fail(
                 Error::syntax("this can't be assigned to", target.span),
@@ -797,6 +931,7 @@ impl Compiler<'_> {
         match &expr.kind {
             ExprKind::If { .. } => self.purrhaps(expr, wanted),
             ExprKind::Switch { .. } => self.sniff(expr, wanted),
+            ExprKind::Try { .. } => self.curious(expr, wanted),
             _ => {
                 self.expr(expr);
                 if !wanted {
@@ -820,7 +955,10 @@ impl Compiler<'_> {
             first = next;
         }
         self.operand(first);
-        for link in links.into_iter().rev() {
+        let mut links = links.into_iter().rev().peekable();
+        let mut method = false;
+        while let Some(link) = links.next() {
+            let called = matches!(links.peek().map(|l| &l.kind), Some(ExprKind::Call { .. }));
             match &link.kind {
                 ExprKind::Binary { op, right, .. } => {
                     let skip = match op {
@@ -838,18 +976,29 @@ impl Compiler<'_> {
                 }
                 ExprKind::Call { args, .. } => {
                     args.iter().for_each(|arg| self.expr(arg));
-                    self.emit(Op::Call(args.len() as u32), link.span);
+                    let count = args.len() as u32;
+                    let call = match method {
+                        true => Op::CallMethod(count),
+                        false => Op::Call(count),
+                    };
+                    self.emit(call, link.span);
                 }
                 ExprKind::Index { index, .. } => {
                     self.expr(index);
-                    self.emit(Op::Index, link.span);
+                    let op = if called { Op::MethodIndex } else { Op::Index };
+                    self.emit(op, link.span);
                 }
                 ExprKind::Member { name, .. } => {
                     let name = self.text(&name.name);
-                    self.emit(Op::Member(name), link.span);
+                    let op = match called {
+                        true => Op::Method(name),
+                        false => Op::Member(name),
+                    };
+                    self.emit(op, link.span);
                 }
                 _ => unreachable!("only these are links"),
             }
+            method = matches!(link.kind, ExprKind::Index { .. } | ExprKind::Member { .. });
         }
     }
 
@@ -863,6 +1012,21 @@ impl Compiler<'_> {
                 Place::Local(slot) => Op::Local(slot),
                 place => Op::Get(self.place(place)),
             },
+            ExprKind::Itself => {
+                let place = self.resolve_self();
+                Op::Get(self.place(place))
+            }
+            ExprKind::Template(parts) => {
+                // What a part looks like is settled before a later one can change it.
+                let last_change = parts.iter().rposition(|part| !is_plain(part, false));
+                for (i, part) in parts.iter().enumerate() {
+                    self.expr(part);
+                    if last_change.is_some_and(|last| i < last) {
+                        self.emit(Op::AsText, part.span);
+                    }
+                }
+                Op::Join(parts.len() as u32)
+            }
             ExprKind::Array(items) => {
                 items.iter().for_each(|item| self.expr(item));
                 Op::Array(items.len() as u32)
@@ -885,6 +1049,7 @@ impl Compiler<'_> {
             }
             ExprKind::If { .. } => return self.purrhaps(expr, true),
             ExprKind::Switch { .. } => return self.sniff(expr, true),
+            ExprKind::Try { .. } => return self.curious(expr, true),
             ExprKind::Function(def) => {
                 let function = self.function(def, None);
                 Op::Function(add(&mut self.call().tables.functions, function))
@@ -895,6 +1060,57 @@ impl Compiler<'_> {
             | ExprKind::Member { .. } => unreachable!("`expr` takes these apart"),
         };
         self.emit(op, expr.span);
+    }
+
+    fn curious(&mut self, expr: &Expr, wanted: bool) {
+        let ExprKind::Try {
+            body,
+            binding,
+            handler,
+        } = &expr.kind
+        else {
+            unreachable!("the callers check")
+        };
+        let depth = self.call().depth;
+        let from = self.call().here();
+        self.block(body, wanted);
+        let end = self.emit(Op::Jump(0), expr.span);
+        let target = self.call().here();
+        self.call().handlers.push(Handler {
+            from,
+            to: end as u32,
+            target,
+            depth,
+        });
+        // An error puts what `caught` sees on the stack.
+        self.call().depth = depth + 1;
+        match binding {
+            Some(name) => self.with_variable(name, name.span, |this| this.block(handler, wanted)),
+            None => {
+                self.emit(Op::Pop, expr.span);
+                self.block(handler, wanted);
+            }
+        }
+        self.call().land(end);
+    }
+
+    /// Opens a scope with one variable, which takes the value on the stack.
+    fn with_variable(&mut self, name: &Ident, span: Span, body: impl FnOnce(&mut Self)) {
+        let before = self.call().next;
+        self.call().scopes.push(Scope::default());
+        let name = self.words.get(&name.name);
+        self.call().declare(&name);
+        match self.define(&name) {
+            Place::Shared(slot) => self.emit(Op::DefineEach(slot), span),
+            place => {
+                let place = self.place(place);
+                self.emit(Op::Define(place), span)
+            }
+        };
+        body(self);
+        self.call().scopes.pop();
+        self.call().next = before;
+        self.nearby = None;
     }
 
     fn sniff(&mut self, expr: &Expr, wanted: bool) {
@@ -1015,7 +1231,9 @@ fn is_plain(mut expr: &Expr, calls: bool) -> bool {
             | ExprKind::Bool(_)
             | ExprKind::Number(_)
             | ExprKind::Str(_)
+            | ExprKind::Itself
             | ExprKind::Ident(_) => return true,
+            ExprKind::Template(parts) => return parts.iter().all(|part| is_plain(part, calls)),
             ExprKind::Unary { operand, .. } => operand,
             ExprKind::Binary { left, right, .. } if is_plain(right, calls) => left,
             ExprKind::Index { object, index } if is_plain(index, calls) => object,
