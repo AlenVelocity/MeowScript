@@ -4,7 +4,8 @@ use crate::{
     text::MAX_BYTES,
     value::{Arity, Builtin, Map},
 };
-use serde_json::Value as Json;
+use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
+use std::cell::Cell;
 use std::{
     io::{self, Write},
     rc::Rc,
@@ -32,63 +33,86 @@ pub static PACKAGE: Package = Package {
 
 const DEPTH: usize = 48;
 
-// Bound the tree before serde_json allocates it. Only count punctuation
-// outside strings, leaving all syntax checks to the JSON parser.
-fn check_shape(text: &str) -> Result<()> {
-    let mut quoted = false;
-    let mut escaped = false;
-    let mut depth = 0usize;
-    let mut count = 0;
-    for (i, b) in text.bytes().enumerate() {
-        if escaped {
-            escaped = false;
-            continue;
-        }
-        match b {
-            b'\\' if quoted => escaped = true,
-            b'"' => quoted = !quoted,
-            _ if quoted => (),
-            b'[' | b'{' => {
-                depth += 1;
-                count += 1;
-            }
-            b']' | b'}' => depth = depth.saturating_sub(1),
-            b',' => count += 1,
-            _ => (),
-        }
-        if depth > DEPTH || count > 500_000 {
-            let prefix = &text[..i];
-            let line = prefix.lines().count() + usize::from(prefix.ends_with('\n'));
-            let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
-            return Err(Error::runtime(format!(
-                "JSON is too large at line {line} column {column}, try fewer than 500000 containers and commas and at most {DEPTH} levels"
-            )));
-        }
-    }
-    Ok(())
+#[derive(Clone, Copy)]
+struct Reader<'a> {
+    depth: usize,
+    remaining: &'a Cell<usize>,
 }
 
-fn convert(json: Json) -> Value {
-    match json {
-        Json::Null => Value::Null,
-        Json::Bool(b) => Value::Bool(b),
-        Json::Number(n) => Value::Number(n.as_f64().unwrap()),
-        Json::String(s) => Value::from(s),
-        Json::Array(items) => Value::array(items.into_iter().map(convert).collect()),
-        Json::Object(items) => Value::object(
-            items
-                .into_iter()
-                .map(|(k, v)| (k.into(), convert(v)))
-                .collect::<Map>(),
-        ),
+impl<'de> DeserializeSeed<'de> for Reader<'_> {
+    type Value = Value;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> std::result::Result<Value, D::Error> {
+        let remaining = self.remaining.get().checked_sub(1).ok_or_else(|| {
+            de::Error::custom("try a smaller JSON document (at most 500000 values)")
+        })?;
+        self.remaining.set(remaining);
+        d.deserialize_any(self)
+    }
+}
+
+impl Reader<'_> {
+    fn child<E: de::Error>(self) -> std::result::Result<Self, E> {
+        if self.depth >= DEPTH {
+            return Err(E::custom("try nesting JSON at most 48 levels deep"));
+        }
+        Ok(Self {
+            depth: self.depth + 1,
+            ..self
+        })
+    }
+}
+
+impl<'de> Visitor<'de> for Reader<'_> {
+    type Value = Value;
+    fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("a JSON value")
+    }
+    fn visit_unit<E>(self) -> std::result::Result<Value, E> {
+        Ok(Value::Null)
+    }
+    fn visit_bool<E>(self, v: bool) -> std::result::Result<Value, E> {
+        Ok(Value::Bool(v))
+    }
+    fn visit_f64<E>(self, v: f64) -> std::result::Result<Value, E> {
+        Ok(Value::Number(v))
+    }
+    fn visit_i64<E>(self, v: i64) -> std::result::Result<Value, E> {
+        Ok(Value::Number(v as f64))
+    }
+    fn visit_u64<E>(self, v: u64) -> std::result::Result<Value, E> {
+        Ok(Value::Number(v as f64))
+    }
+    fn visit_str<E>(self, v: &str) -> std::result::Result<Value, E> {
+        Ok(Value::from(v))
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Value, A::Error> {
+        let child = self.child()?;
+        let mut items = Vec::new();
+        while let Some(v) = seq.next_element_seed(child)? {
+            items.push(v)
+        }
+        Ok(Value::array(items))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<Value, A::Error> {
+        let child = self.child()?;
+        let mut items = Map::default();
+        while let Some(key) = map.next_key::<String>()? {
+            items.insert(key.into(), map.next_value_seed(child)?);
+        }
+        Ok(Value::object(items))
     }
 }
 
 fn from_json(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let text = string("from_json", args, 0)?;
-    check_shape(&text)?;
-    serde_json::from_str(&text)
-        .map(convert)
+    let mut input = serde_json::Deserializer::from_str(&text);
+    let reader = Reader {
+        depth: 0,
+        remaining: &Cell::new(500_000),
+    };
+    reader
+        .deserialize(&mut input)
+        .and_then(|v| input.end().map(|()| v))
         .map_err(|e| Error::runtime(format!("invalid JSON: {e}")))
 }
 
