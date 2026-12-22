@@ -1,76 +1,101 @@
 # Design notes for the MeowScript site
 
-The site at `site/` is a playground first and a landing page second. These notes record the choices so later changes stay consistent. Tokens live in `site/src/app/globals.css`.
+The site at `site/` is one enormous ginger tabby. These notes say what it is made of and which rules keep it from falling apart when you change it.
 
-## Brief
+## The idea
 
-**Subject.** A toy programming language whose keywords are cat puns, with a real tree-walking interpreter written in Rust and compiled to WebAssembly. Its world is terminals, warm fur, yarn, and late-night tinkering. Playful, and still a working tool: the interpreter runs and the errors are specific.
+**The cat is the interpreter.** You type a program into its mouth, boop its nose to run it, and read the output off its tongue. It chews. An error changes its face, and each kind of error has its own face. A program that never ends makes the cat delirious until you use the spray bottle.
 
-**Audience.** Developers arriving from GitHub or a tweet with about thirty seconds of curiosity. Mostly on a desktop, sometimes on a phone. They want to see a program run and understand the puns.
+Every page is the same cat, met a different way:
 
-**Job.** Run a MeowScript program and watch the cat answer. Then learn what the keywords mean.
+| Page | The cat | What you came for |
+| --- | --- | --- |
+| Home | From ears to tail, wider than the window | Run a program, learn the words |
+| Docs | On an X-ray table | Read. The spine is the table of contents |
+| Download | Sitting in a cardboard box | The box it sits in is the build that fits your machine |
+| 404 | Lying on the page you wanted | A way home |
 
-**Surface.** A working tool with a thin marketing wrapper. The playground sits at the top of the page, not below a hero and feature cards.
+A new page should answer "where is the cat?" before anything else. If it has no answer, it is a section of an existing page.
 
-## Plan
+## Rules that hold it together
 
-**Color.** Dark only, because it is a code playground and the content is syntax-highlighted code. The neutrals are warm, tinted toward amber like a tabby, rather than blue-grey.
+1. **Joke and job are the same object.** The nose is the Run button, the tongue is the output panel, the vertebrae are links. Nothing is a decoration with a normal control next to it.
+2. **It has to work as a tool.** A program runs within a second or two of arriving, the docs are plain text at a readable width, and the right download is one click. A joke that gets in the way of that goes.
+3. **Real results only.** The face follows what the interpreter did. Moods are never random and never faked for show.
+4. **Everything has a name.** Whatever a picture does, a real button, link or heading does too, with a label a screen reader can say.
+5. **Each joke is told once.** The belly is a trap on the home page and nowhere else.
+6. **All of it is drawn here.** The fur is a shader, the rest is hand-written SVG and CSS, the sounds are synthesised. No memes, no stock, no borrowed cats.
+
+## Look
+
+Two materials, and the contrast between them is the style:
+
+- **Fur** is soft, directional and has no outline. Its edges are hairs.
+- **Everything else** (eyes, nose, tongue, pads, claws, boxes, buttons) is flat colour inside a thick ink line.
+
+Tokens are in `site/src/app/globals.css`. The painted coats use `PALETTE` in `site/src/cat/paint.ts`, which has a few extra shades of the same cat.
 
 | Token | Value | Role |
 | --- | --- | --- |
-| `bg` | `#171310` | page |
-| `surface` | `#201a15` | editor, output, code listings |
-| `surface-2` | `#2a231c` | inline code, hover rows |
-| `line` | `#3b3128` | borders and table rules |
-| `text` | `#f1e8d8` | body (15:1 on `bg`) |
-| `text-soft` | `#cdbfab` | secondary prose, operators in code |
-| `muted` | `#a09078` | labels, hints, comments (5.3:1 on `bg`) |
-| `accent` | `#f0a048` | tabby orange: the Run button, the paw marks, keywords, link hover |
-| `paw` | `#e9a9bd` | strings in code only |
-| `catnip` | `#a7d79c` | numbers and `purrfect`/`clawful`/`mew` in code only |
-| `danger` | `#f0846f` | errors in output, the Stop button, the squiggle |
+| `ginger`, `ginger-light`, `rust`, `cream` | `#f28a26` `#ffb25a` `#8f3509` `#ffeccf` | the coat, and slips of paper |
+| `ink` | `#2b130c` | outlines, and text on fur, paper and tongue |
+| `tongue`, `tongue-deep` | `#f58ea2` `#d95f78` | output, nose, toe pads |
+| `iris` | `#d5e64a` | eyes, and focus inside the mouth |
+| `room`, `room-deep` | `#8fd3cb` `#1d5c5f` | the room behind the cat |
+| `gullet*`, `bone*` | `#2a0a12` `#fff0e2` | inside the mouth: any code on a dark surface |
+| `film*`, `ray*` | `#06131d` `#e2f3f8` | the X-ray: docs only |
 
-The accent appears in four places: the primary button, the paw marks, keywords in code, and link hover. Headings and borders stay neutral so it keeps meaning something.
+**Type.** Bagel Fat One for headings: it is shaped like a loaf, and it is heavy enough to stay legible when it is grown out of fur. Baloo 2 (500 and 700) for text and controls. Fira Code for code and output.
 
-**Type.** Baloo 2 (700, 800) for headings: rounded and a little chunky, which reads as soft and cat-like without becoming a children's book. Fira Code (400) for body and code, self-hosted. Setting prose in the code font says "everything here is code" and carries the old site's identity forward; ligatures are turned off outside code so prose doesn't get `=>` arrows. Scale: 13 / 14 / 15 / 18 / 24 / 40 (52 on wide screens).
+**Words in the fur.** Headings on the cat are dyed into the coat, with the hair cut short so the letters hold. Wrap them in `FurText`. The real text stays in the page, turns transparent once the fur is drawn, and is simply visible if it never is. Keep these at 40px or larger and in few words. Body copy on fur is ordinary text on shorter hair.
 
-**Layout.** One left-aligned column, 1120px wide at most, 72 characters for docs prose. Narrow layout first: the editor stacks above the output, and on large screens they sit side by side at 3:2.
+**Voice.** Plain, dry, short. Say what happened and stop. The interpreter shouts ("Meow!", "Hiss!"); the site doesn't.
 
-```
-[paw meowscript                      Docs  GitHub]
+## How the parts work
 
-The purrfect programming language.        . .
-One paragraph.                          .  . .
-                                           .  .
-Example [yarn.meow v]           Clear  [paw Run]
-+------------------------------+  +-----------------+
-| editor                       |  | output          |
-|                              |  |                 |
-+------------------------------+  | Ready   v1.0.0  |
-                                  +-----------------+
-Cat to human (table)
-Batteries, in a bag of nya (package list)
-Run it on your own machine
-footer
-```
+**Fur** (`src/cat/pelt.ts`). A patch is a coat (a flat picture painted on a 2D canvas) plus a lie (a coarse grid of directions, where a longer vector means longer hair). The shader works out which hair covers each pixel and colours it from that hair's root. To add a patch, write a `Coat` and render `<Fur coat={…} />`. Patches that meet need the same colour, direction and hair length along the seam.
 
-**Signature.** The output panel's voice. Every line a program prints with `meow` starts with `Meow!`, and the site sets that word in the accent with a small paw in front of it, so the program's output is visibly the cat talking. The status bar speaks the same way: "Playing…" while a program runs, "Purring" when it finishes, "Hissed" when it fails, and an error's cat exclamation ("Hiss!", "Meowch!") is set in the display face.
+**Brain** (`src/cat/brain.ts`). Moods are fixed poses and springs move between them. Any element with the `data-eye`, `data-ear` and `data-head` parts can have one, which is how the small cats on the other pages look at you.
 
-**Small jokes, placed once each.** A trail of faint paw prints walks from the headline toward the Run button on wide screens. "purrfect" in the headline carries a spellchecker squiggle, because it is misspelled on purpose. The paw on the logo and on the Run button tilts on hover. The 404 page is headed "Meow-sterious." None of these repeat elsewhere.
+| What happened | Mood |
+| --- | --- |
+| Running | `chewing`, then `stuck`, then `delirious` (or `asleep`, if the program naps) |
+| Finished | `content` |
+| Hiss! | `hiss` |
+| Meowch! | `ouch` |
+| Meow-sterious! | `puzzled` |
+| Furbidden! | `forbidding` |
+| Paws off! | `pawsOff`, and a paw comes in |
+| Lost kitten! | `lost` |
+| Scratched! | `scratched` |
+| Stopped with the bottle | `wet`, then `grudge` |
 
-## Checked against the defaults
+A new error kind in the interpreter needs a row in `FACES` (`src/cat/Face.tsx`) and, ideally, a program in `src/lib/bad-food.ts`. Without a row the cat hisses.
 
-No gradients, no centered hero with three cards, no emoji as icons (the paw is one inline SVG, reused by reference), no uppercase letter-spaced labels, no numbered markers, no scroll animations. The one near-default is "dark background with one warm accent"; it stays because the accent is tied to the subject (an orange tabby) and the surfaces are tinted toward it rather than neutral.
+**The playground.** `Face.tsx` owns it. The interpreter runs in a Web Worker (`src/lib/meow.worker.ts`), and stopping a program means ending that worker and starting another. The head straightens when you go near the code, because nobody wants to edit on a slope and CodeMirror mismeasures tilted lines. There is room for a Share button in the mouth bar, before Clear; a comment marks the spot.
 
-## States
+**Stripes** (`src/components/CheatSheet.tsx`). Each stripe on the flank is a small program. Pressing one feeds it to the cat.
 
-- Interpreter loading: Run reads "Loading…" and is disabled; the output panel says so.
-- Empty output: a faint paw and "Press Run, or Ctrl+Enter in the editor, to hear from the cat."
-- Running: Run becomes Stop (outlined, `danger`). Stop terminates the worker and starts a fresh one.
-- Error: the interpreter's rendered error, with its caret line, in `danger` and preserved whitespace.
-- Worker failed to start: an explanation and a link to the issue tracker.
-- Output over 3000 lines: the oldest are trimmed with a note.
+**X-ray** (`src/xray/`). The fur and the skeleton share one set of coordinates in `skeleton.ts`, so the plate always shows the right bone. `Swallowed.tsx` has a drawing for each section of the docs, and one for sections it doesn't know.
+
+**Boxes** (`src/boxes/`). `machine.ts` guesses the build in the browser. If it can't tell, the cat picks a box anyway and no box says it fits.
 
 ## Motion
 
-The paw trail fades in once on load, staggered, 240ms per print. Hover tilts on the two paws, 150ms. Button presses nudge one pixel. `scroll-behavior: smooth` for in-page links. All of it is off under `prefers-reduced-motion`.
+- Things move because of what you did or what the program did. The exceptions are blinking, and one sweep of the X-ray plate on arrival.
+- Movement uses `transform` and `opacity`. A fur patch is drawn once. Stroking it redraws the part under the pointer.
+- Every loop stops when nothing is moving or the cat is off screen. A settled page draws no frames between blinks.
+- With `prefers-reduced-motion`, poses change without travel: no chewing, shaking, blinking, sweep or tail. The faces and the output stay, because they carry information.
+
+## Sound
+
+Off until someone turns it on with the button in the header, and the choice is remembered. Everything is generated in `src/cat/voice.ts`.
+
+## Floor
+
+- Text is at least 4.5:1 against what is behind it. On fur that means ink on ginger or cream, never on rust.
+- Focus is two rings, ink and cream, so it shows on ginger, pink and black. In the mouth it is `iris`.
+- Controls are 44px on touch screens, and the editor is 16px there so Safari doesn't zoom.
+- Escape stops a running program from anywhere on the home page. Ctrl or Cmd with Enter runs one.
+- Without WebGL 2 the cat is flat and everything still works.
+- The keyword list lives in `src/lib/meowscript-language.ts`. Don't write how many keywords, functions or packages there are; the generated files know.

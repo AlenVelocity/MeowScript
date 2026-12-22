@@ -1,9 +1,13 @@
 import { stdlib } from "@/generated/stdlib";
+import { Swallowed } from "@/xray/Swallowed";
 
 export function StdlibReference() {
   return (
     <>
-      <h2 id="standard-library">Standard library</h2>
+      <h2 id="standard-library">
+        <Swallowed section="standard-library" />
+        Standard library
+      </h2>
       <p>
         These tables come from the interpreter itself (<code>meowscript packages --json</code>), so they can&apos;t
         drift from the code. Arities are checked before a function runs: the wrong number of arguments is a{" "}
@@ -18,7 +22,9 @@ export function StdlibReference() {
           <h3 id={pkg.name.replace(":", "-")}>
             <code>pawckage &quot;{pkg.name}&quot;;</code>
           </h3>
-          <p>{pkg.doc}</p>
+          <p>
+            <Doc text={pkg.doc} />
+          </p>
           <FunctionTable functions={pkg.functions} />
           {pkg.constants.length > 0 && (
             <table>
@@ -48,7 +54,7 @@ export function StdlibReference() {
 
 function FunctionTable({ functions }: { functions: { name: string; arity: string; doc: string }[] }) {
   return (
-    <table>
+    <table className="pawction-table">
       <thead>
         <tr>
           <th>Pawction</th>
@@ -63,10 +69,17 @@ function FunctionTable({ functions }: { functions: { name: string; arity: string
               <code>{f.name}</code>
             </td>
             <td>{f.arity}</td>
-            <td>{f.doc}</td>
+            <td>
+              <Doc text={f.doc} />
+            </td>
           </tr>
         ))}
       </tbody>
     </table>
   );
+}
+
+/** The interpreter writes code in its descriptions between backticks. */
+function Doc({ text }: { text: string }) {
+  return text.split("`").map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 }

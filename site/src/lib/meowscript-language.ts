@@ -194,60 +194,66 @@ const meowStream = StreamLanguage.define<TokenizerState>({
 });
 
 export const meowHighlight = HighlightStyle.define([
-  { tag: t.keyword, color: "var(--color-accent)" },
-  { tag: t.atom, color: "var(--color-catnip)" },
-  { tag: t.number, color: "var(--color-catnip)" },
-  { tag: t.string, color: "var(--color-paw)" },
-  { tag: t.comment, color: "var(--color-muted)", fontStyle: "italic" },
-  { tag: t.operator, color: "var(--color-text-soft)" },
-  { tag: t.punctuation, color: "var(--color-text-soft)" },
-  { tag: t.function(t.variableName), color: "var(--color-text)" },
-  { tag: t.propertyName, color: "var(--color-text)" },
-  { tag: t.variableName, color: "var(--color-text)" },
-  { tag: t.invalid, color: "var(--color-danger)", textDecoration: "underline wavy" },
+  { tag: t.keyword, color: "var(--color-code-keyword)" },
+  { tag: t.atom, color: "var(--color-code-value)" },
+  { tag: t.number, color: "var(--color-code-value)" },
+  { tag: t.string, color: "var(--color-code-string)" },
+  { tag: t.comment, color: "var(--color-code-comment)", fontStyle: "italic" },
+  { tag: t.operator, color: "var(--color-code-punct)" },
+  { tag: t.punctuation, color: "var(--color-code-punct)" },
+  { tag: t.function(t.variableName), color: "var(--color-bone)" },
+  { tag: t.propertyName, color: "var(--color-bone)" },
+  { tag: t.variableName, color: "var(--color-bone)" },
+  { tag: t.invalid, textDecoration: "underline wavy" },
 ]);
 
+// Transparent, because the editor sits inside the cat's mouth.
 export const meowTheme = EditorView.theme(
   {
     "&": {
-      backgroundColor: "var(--color-surface)",
-      color: "var(--color-text)",
-      fontSize: "14px",
+      backgroundColor: "transparent",
+      color: "var(--color-bone)",
+      fontSize: "var(--editor-size, 14px)",
       height: "100%",
     },
     ".cm-scroller": {
       fontFamily: "var(--font-mono)",
       lineHeight: "1.6",
+      scrollbarColor: "var(--color-gullet-line) transparent",
     },
     ".cm-content": {
-      padding: "12px 0",
-      caretColor: "var(--color-accent)",
+      padding: "4px 0 40px",
+      caretColor: "var(--color-iris)",
     },
     ".cm-line": {
       padding: "0 16px 0 8px",
     },
     ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--color-accent)",
-      borderLeftWidth: "2px",
+      borderLeftColor: "var(--color-iris)",
+      borderLeftWidth: "2.5px",
     },
     "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "color-mix(in oklab, var(--color-accent) 28%, transparent)",
+      backgroundColor: "color-mix(in oklab, var(--color-tongue) 38%, transparent)",
     },
     ".cm-activeLine": {
-      backgroundColor: "color-mix(in oklab, var(--color-text) 4%, transparent)",
+      backgroundColor: "color-mix(in oklab, var(--color-bone) 7%, transparent)",
     },
     ".cm-gutters": {
-      backgroundColor: "var(--color-surface)",
-      color: "var(--color-muted)",
+      backgroundColor: "transparent",
+      color: "var(--color-code-comment)",
       border: "none",
-      paddingLeft: "8px",
+    },
+    // Lines never wrap, so a number is always as tall as its line. CodeMirror's own figure is off
+    // when it measures while the head is tilted. The first element is an empty spacer.
+    ".cm-lineNumbers .cm-gutterElement + .cm-gutterElement": {
+      height: "1.6em !important",
     },
     ".cm-activeLineGutter": {
       backgroundColor: "transparent",
-      color: "var(--color-text-soft)",
+      color: "var(--color-bone)",
     },
     ".cm-matchingBracket": {
-      backgroundColor: "color-mix(in oklab, var(--color-accent) 22%, transparent)",
+      backgroundColor: "color-mix(in oklab, var(--color-iris) 30%, transparent)",
       outline: "none",
     },
     "&.cm-focused": {

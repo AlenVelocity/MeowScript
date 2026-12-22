@@ -1,0 +1,336 @@
+/* The download page: a stockroom, and a cat that has to be in one of the boxes. */
+.stockroom {
+  overflow: clip;
+  background: linear-gradient(to bottom, var(--color-room) 0 430px, #7cc3bb 430px);
+}
+.stock-intro {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 12px 20px 0;
+}
+.stock-intro h1 {
+  font-size: clamp(48px, 7vw, 92px);
+}
+.stock-intro p {
+  max-width: 40em;
+  margin-top: 8px;
+  font-weight: 700;
+  text-wrap: pretty;
+}
+.stockroom main a:not(.carton-front) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+.boxes {
+  --headroom: 158px;
+  --cat: 220px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0 clamp(36px, 5vw, 76px);
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 14px clamp(28px, 4vw, 48px) 0;
+}
+.carton {
+  position: relative;
+  padding-top: var(--headroom);
+  display: grid;
+}
+.carton-back,
+.carton-flaps {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 84px;
+  overflow: visible;
+}
+.carton-back {
+  top: calc(var(--headroom) - 82px);
+  z-index: 1;
+}
+.carton-flaps {
+  top: -82px;
+}
+.carton-front {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 186px;
+  padding: 34px 16px 20px;
+  border: 5px solid var(--color-ink);
+  border-radius: 5px;
+  background:
+    repeating-linear-gradient(90deg, rgb(120 70 24 / 0.07) 0 2px, transparent 2px 9px),
+    linear-gradient(#dda262, #cb8d4c);
+}
+.carton-front:focus-visible {
+  outline-width: 5px;
+  outline-offset: 4px;
+}
+/* The tape that no longer holds it shut. */
+.tape {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 62px;
+  height: 30px;
+  margin-left: -31px;
+  background: rgb(255 240 214 / 0.62);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 90% 100%, 78% 86%, 64% 100%, 50% 88%, 36% 100%, 22% 86%, 10% 100%, 0 88%);
+}
+.shipping-label {
+  display: grid;
+  gap: 2px;
+  width: min(100%, 290px);
+  padding: 10px 14px 12px;
+  border-radius: 4px;
+  background: #fff8ea;
+  transform: rotate(-1.2deg);
+}
+.carton:nth-child(even) .shipping-label {
+  transform: rotate(1deg);
+}
+.shipping-label strong {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1;
+}
+.shipping-label > span {
+  font-weight: 700;
+  line-height: 1.25;
+}
+.shipping-label code {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.fits {
+  position: absolute;
+  right: -10px;
+  bottom: -14px;
+  padding: 7px 14px;
+  border-radius: 18px;
+  background: var(--color-iris);
+  border: 4px solid var(--color-ink);
+  font-weight: 700;
+  line-height: 1.1;
+  transform: rotate(-4deg);
+}
+/* Its shadow on the floor. */
+.carton::after {
+  content: "";
+  position: absolute;
+  left: 1%;
+  right: -3%;
+  bottom: -14px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(18 60 62 / 0.3);
+}
+.carton-small::after {
+  left: 14%;
+  right: 10%;
+}
+@media (hover: hover) {
+  .carton-front:hover .shipping-label strong {
+    text-decoration: underline;
+    text-decoration-thickness: 4px;
+    text-underline-offset: 5px;
+  }
+}
+.carton-small {
+  align-self: end;
+}
+.carton-small .carton-front {
+  width: 74%;
+  min-height: 128px;
+  margin: 0 auto;
+  padding: 42px 12px 14px;
+}
+.carton-small .carton-back {
+  left: 13%;
+  width: 74%;
+}
+.carton-small .shipping-label strong {
+  font-size: 27px;
+}
+
+/* One cat, moved from box to box while it is out of sight. Its spot is the top edge of a box. */
+.sitter {
+  position: absolute;
+  width: var(--cat);
+  height: 0;
+  margin-left: calc(var(--cat) / -2);
+  pointer-events: none;
+}
+.sitter-window {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  height: calc(var(--cat) * 1.0833);
+}
+.sitter-cat {
+  position: absolute;
+  inset: 0;
+  transform: translateY(20%);
+  transition:
+    transform 300ms cubic-bezier(0.25, 1.5, 0.45, 1),
+    visibility 0s;
+}
+.sitter[data-up="false"] .sitter-cat {
+  transform: translateY(100%);
+  visibility: hidden;
+  transition:
+    transform 150ms ease-in,
+    visibility 0s 150ms;
+}
+.sitter-paws {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: -22px;
+  height: 62px;
+  transition:
+    transform 220ms cubic-bezier(0.25, 1.5, 0.45, 1) 60ms,
+    opacity 60ms linear 60ms;
+}
+.sitter[data-up="false"] .sitter-paws {
+  transform: translateY(-10px);
+  opacity: 0;
+  transition:
+    transform 80ms ease-in,
+    opacity 60ms linear;
+}
+
+.sent {
+  max-width: 1240px;
+  min-height: 60px;
+  margin: 40px auto 0;
+  padding: 0 clamp(28px, 4vw, 48px);
+  font-weight: 700;
+  font-size: 19px;
+}
+
+/* What came with it. */
+.slips {
+  display: grid;
+  gap: 40px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 4vw, 48px) 60px;
+}
+@media (min-width: 960px) {
+  .slips {
+    grid-template-columns: 3fr 2fr;
+    align-items: start;
+  }
+}
+.slip {
+  position: relative;
+  min-width: 0;
+  padding: 34px clamp(20px, 3vw, 40px) 52px;
+  background: #fff8ea;
+}
+/* Torn off a roll. */
+.slip::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 12px;
+  background: conic-gradient(from -45deg at 50% 100%, #fff8ea 90deg, transparent 0) 0 0 / 24px 12px;
+}
+.slip h2 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+.slip h3 {
+  margin-top: 36px;
+  font-size: 25px;
+}
+.slip p {
+  margin-top: 12px;
+  max-width: 42em;
+}
+.slip .command p {
+  margin: 0;
+}
+.slip dl {
+  margin-top: 12px;
+}
+.slip dt {
+  margin-top: 16px;
+  font-weight: 700;
+}
+.slip dd {
+  max-width: 42em;
+}
+
+@media (max-width: 760px) {
+  .stockroom {
+    background: linear-gradient(to bottom, var(--color-room) 0 520px, #7cc3bb 520px);
+  }
+  .boxes {
+    --headroom: 116px;
+    --cat: 158px;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 30px;
+    padding: 14px 24px 0;
+  }
+  .carton-back,
+  .carton-flaps {
+    height: 62px;
+  }
+  .carton-back {
+    top: calc(var(--headroom) - 60px);
+  }
+  .carton-flaps {
+    top: -60px;
+  }
+  .carton-front {
+    min-height: 168px;
+    padding: 26px 8px 30px;
+    border-width: 4px;
+  }
+  .shipping-label {
+    padding: 8px 9px 9px;
+  }
+  .shipping-label strong {
+    font-size: 25px;
+  }
+  .shipping-label code {
+    font-size: 11.5px;
+  }
+  .fits {
+    right: -8px;
+    bottom: -22px;
+    font-size: 15px;
+  }
+  .carton-small {
+    /* First on a phone, where it is the one that matters. */
+    order: -1;
+  }
+  .carton-small .carton-front {
+    width: 100%;
+  }
+  .carton-small .carton-back {
+    left: 0;
+    width: 100%;
+  }
+  .carton-small::after {
+    left: 1%;
+    right: -3%;
+  }
+  .sitter-paws {
+    top: -16px;
+    height: 46px;
+  }
+}

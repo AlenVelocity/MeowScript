@@ -1,4 +1,9 @@
-import { CodeBlock } from "./CodeBlock";
+"use client";
+
+import { flankCoat } from "@/cat/coats";
+import { Fur } from "@/cat/Fur";
+import { FurText } from "@/cat/FurText";
+import { feed } from "@/lib/feed";
 
 const rows: { cat: string; human: string; example: string }[] = [
   { cat: "scratch", human: "declare a variable", example: "scratch lives = 9;" },
@@ -19,67 +24,64 @@ const rows: { cat: string; human: string; example: string }[] = [
   { cat: "furrball", human: "an array", example: '["yarn", "box", "sunbeam"]' },
 ];
 
+// A whole program for each row, since most of the examples above are fragments. A row without one
+// is still listed; it just can't be fed to the cat.
+const programs: Record<string, string> = {
+  scratch: 'scratch lives = 9;\n\nmeow("I have", lives, "lives");\n',
+  amew: 'scratch lives = 9;\namew lives = lives - 1;\n\nmeow("Fell off the fridge.", lives, "left");\n',
+  pawction: 'pawction greet(name) {\n    meow("Hi", name);\n}\n\ngreet("Luna");\ngreet("whoever has the treats");\n',
+  tail: "pawction double(lives) {\n    tail lives * 2;\n}\n\nmeow(double(9), \"lives, on paper\");\n",
+  "purrhaps / meowtually":
+    'scratch hungry = purrfect;\n\npurrhaps hungry {\n    meow("feed me");\n} meowtually {\n    meow("feed me anyway");\n}\n',
+  furrever:
+    'scratch lives = 9;\n\nfurrever lives > 0 {\n    meow("Knocked something over.", lives, "lives left");\n    amew lives = lives - 1;\n}\n',
+  "fur ~": 'scratch toys = ["yarn", "box", "sunbeam"];\n\nfur toy ~ toys {\n    meow("mine:", toy);\n}\n',
+  "hiss / continue":
+    'fur minute ~ 60 {\n    purrhaps minute % 2 == 1 { continue; }\n    purrhaps minute > 6 { hiss; }\n    meow("minute", minute, "of being petted");\n}\nmeow("Enough.");\n',
+  "purrfect / clawful": 'scratch asleep = purrfect;\nscratch sorry = clawful;\n\nmeow("asleep:", asleep, "sorry:", sorry);\n',
+  mew: 'scratch owner = mew;\n\npurrhaps !owner {\n    meow("Nobody owns a cat.");\n}\n',
+  furreal: 'purr(furreal "meow");\npurr(furreal 9);\npurr(furreal ["yarn", "box"]);\npurr(furreal mew);\n',
+  pawckage: 'pawckage "nya:furrball";\n\nscratch naps = map(range(1, 6), pawction(n) { n * n });\nmeow("Naps this week:", join(naps, ", "));\n',
+  "'s": 'scratch cat = { name: "Whiskers", lives: 9 };\n\nmeow(cat\'s name, "has", cat\'s lives, "lives");\n',
+  "~": 'scratch cats = ["Tom", "Luna", "Salem"];\n\nmeow("Tom is here:", "Tom" ~ cats);\nmeow("Rex is here:", "Rex" ~ cats);\n',
+  whiskers: 'scratch whiskers = "meow";\n\nmeow(whiskers * 3, "-", length(whiskers), "whiskers long");\n',
+  furrball: 'scratch box = ["yarn", "a smaller box", "sunbeam"];\n\nmeow("At the bottom of the box:", box[-1]);\n',
+};
+
+/** Every keyword, one to a stripe. */
 export function CheatSheet() {
   return (
-    <section id="cheat-sheet" aria-labelledby="cheat-sheet-title" className="scroll-mt-20">
-      <h2 id="cheat-sheet-title" className="font-display text-[24px] font-bold sm:text-[28px]">
-        Cat to human
-      </h2>
-      <p className="mt-2 max-w-[62ch] text-muted">
-        Every keyword is a pun, and every pun means exactly one ordinary thing. This is the whole vocabulary.
-      </p>
-      <div className="mt-6 overflow-x-auto">
-        <table className="w-full min-w-[560px] border-collapse text-[14px]">
-          <thead>
-            <tr className="text-left text-[13px] text-muted">
-              <th scope="col" className="border-b border-line pb-2 pr-4 font-normal">
-                Cat
-              </th>
-              <th scope="col" className="border-b border-line pb-2 pr-4 font-normal">
-                Human
-              </th>
-              <th scope="col" className="border-b border-line pb-2 font-normal">
-                Looks like
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.cat} className="align-top">
-                <th scope="row" className="border-b border-line py-2.5 pr-4 text-left font-display text-[17px] font-bold text-accent whitespace-nowrap">
-                  {row.cat}
-                </th>
-                <td className="border-b border-line py-2.5 pr-4 text-text-soft">{row.human}</td>
-                <td className="border-b border-line py-2.5">
-                  <code className="text-text">{row.example}</code>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section id="cheat-sheet" aria-labelledby="cheat-sheet-title" className="flank">
+      <Fur coat={flankCoat} pettable />
+      <div className="flank-intro">
+        <h2 id="cheat-sheet-title" className="fur-heading">
+          <FurText>Cat to human</FurText>
+        </h2>
+        <p>Every stripe is a word this cat understands, and every word means one ordinary thing. Pick a stripe to feed it to the cat.</p>
       </div>
-      <div className="mt-8 max-w-[720px]">
-        <p className="text-muted">Put together, it reads like this:</p>
-        <CodeBlock
-          tryIt
-          code={`pawckage "nya:furrball";
-
-scratch cats = ["Tom", "Luna", "Salem"];
-
-pawction introduce(cat) {
-    purrhaps cat == "Salem" {
-        tail cat + " (a witch's familiar)";
-    }
-    tail cat;
-}
-
-fur cat ~ cats {
-    meow("This is", introduce(cat));
-}
-
-meow("That's", length(cats), "cats, and", "Luna" ~ cats, "that Luna is one of them.");`}
-        />
-      </div>
+      <ul className="stripes">
+        {rows.map((row) => {
+          const program = programs[row.cat];
+          const inside = (
+            <>
+              <span className="stripe-cat">{row.cat}</span>
+              <span className="stripe-human">{row.human}</span>
+              <code className="stripe-code">{row.example}</code>
+            </>
+          );
+          return (
+            <li key={row.cat} data-stripe>
+              {program ? (
+                <button type="button" className="stripe" onClick={() => feed(program)}>
+                  {inside}
+                </button>
+              ) : (
+                <div className="stripe">{inside}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

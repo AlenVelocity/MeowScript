@@ -1,0 +1,512 @@
+/* The home page's first screen: one face, laid out in fractions of --h so that the eyes, the code
+   and the tongue are all on screen at once on any window. */
+.face {
+  --h: clamp(600px, 100svh, 1040px);
+  --eye: min(calc(var(--h) * 0.26), 37vw);
+  --mouth-w: min(94vw, 960px, calc(var(--h) * 1.2));
+  --mouth-top: calc(var(--h) * 0.425);
+  --mouth-h: calc(var(--h) * 0.275);
+  position: relative;
+  height: calc(var(--h) * 1.05);
+  overflow: clip;
+  background: var(--color-room);
+}
+
+.head {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 96%;
+}
+/* Shows until the fur is drawn, and stays if it can't be. */
+.head::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--h) * 0.075) -6vw 0;
+  border-radius: 50% 50% 0 0 / 150px 150px 0 0;
+  background: var(--color-ginger);
+}
+.head[data-furred="true"]::before {
+  display: none;
+}
+/* Room for the head to tilt and shake without showing its edges. */
+.head > .fur {
+  inset: 0 -24px;
+  width: calc(100% + 48px);
+}
+.crown {
+  position: absolute;
+  top: calc(var(--h) * 0.075);
+  left: 0;
+  right: 0;
+  height: 0;
+}
+
+.ear {
+  position: absolute;
+  top: calc(var(--h) * 0.004);
+  width: min(calc(var(--h) * 0.27), 27vw);
+  /* The last third is a stalk behind the head, for windows where the brow falls away. */
+  aspect-ratio: 1 / 1.4;
+  transform-origin: 50% 64%;
+}
+.ear-left {
+  left: max(-3vw, calc(50% - 760px));
+}
+.ear-right {
+  right: max(-3vw, calc(50% - 760px));
+}
+@media (max-width: 760px) {
+  .ear {
+    top: max(2px, calc(var(--h) * 0.075 - 17vw));
+  }
+}
+@media (min-width: 900px) {
+  .ear-left {
+    left: max(3vw, calc(50% - 720px));
+  }
+  .ear-right {
+    right: max(3vw, calc(50% - 720px));
+  }
+}
+
+.wordmark {
+  position: absolute;
+  top: calc(var(--h) * 0.092);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: min(calc(var(--h) * 0.118), 13.6vw);
+  line-height: 1;
+  color: var(--color-ink);
+}
+
+.pitch {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--h) * 0.224);
+  left: 50%;
+  width: calc(var(--h) * 0.31);
+  transform: translateX(-50%);
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(14px, calc(var(--h) * 0.0195), 19px);
+  line-height: 1.28;
+  text-wrap: balance;
+}
+@media (max-width: 760px) {
+  .pitch {
+    top: calc(var(--h) * 0.092 + 15.6vw);
+    width: min(88vw, 420px);
+    font-size: 15px;
+  }
+}
+
+.eye-spot {
+  position: absolute;
+  top: calc(var(--h) * 0.205);
+  width: var(--eye);
+  height: calc(var(--eye) * 0.7);
+  margin-left: calc(var(--eye) / -2);
+}
+.eye-spot-left {
+  left: calc(50% - max(var(--eye) * 0.7, min(var(--h) * 0.33, 27vw)));
+}
+.eye-spot-right {
+  left: calc(50% + max(var(--eye) * 0.7, min(var(--h) * 0.33, 27vw)));
+}
+@media (max-width: 760px) {
+  .eye-spot {
+    top: calc(var(--h) * 0.215);
+  }
+}
+
+/* The nose is the Run button. */
+.nose {
+  position: absolute;
+  z-index: 4;
+  top: calc(var(--h) * 0.352);
+  left: 50%;
+  width: min(calc(var(--h) * 0.185), 31vw);
+  aspect-ratio: 1.62;
+  margin-left: calc(min(calc(var(--h) * 0.185), 31vw) / -2);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: min(calc(var(--h) * 0.037), 6.2vw);
+  line-height: 1;
+  border-radius: 44% 44% 50% 50%;
+  transition: transform 120ms ease-out;
+}
+.nose svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.nose span {
+  position: absolute;
+  inset: 0 0 26%;
+  display: grid;
+  place-items: center;
+}
+@media (hover: hover) {
+  .nose:not(:disabled):hover {
+    transform: scale(1.06);
+  }
+}
+.nose:not(:disabled):active {
+  transform: scale(1.04, 0.86);
+}
+.nose:disabled {
+  cursor: progress;
+}
+
+.mouth-spot {
+  position: absolute;
+  z-index: 2;
+  top: var(--mouth-top);
+  left: calc(50% - var(--mouth-w) / 2);
+  width: var(--mouth-w);
+  height: var(--mouth-h);
+}
+.mouth {
+  --editor-size: 14px;
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 12%;
+  color: var(--color-bone);
+}
+.mouth-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.mouth-bar {
+  position: absolute;
+  z-index: 2;
+  top: 5%;
+  left: max(38px, 9.5%);
+  right: max(38px, 9.5%);
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(min(calc(var(--h) * 0.185), 31vw) * 0.62);
+}
+.mouth-code {
+  position: absolute;
+  top: calc(5% + 44px);
+  bottom: 5%;
+  left: max(12px, 9.5%);
+  right: max(12px, 9.5%);
+}
+.mouth-preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: 4px 8px 0 38px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.fangs {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.fangs-clip {
+  position: absolute;
+  inset: 0;
+  clip-path: url(#mouth-opening);
+}
+.fang {
+  position: absolute;
+  width: max(20px, 4.4%);
+  aspect-ratio: 0.5;
+  fill: #fffaf0;
+  stroke: var(--color-ink);
+  stroke-width: 6;
+}
+.fang-ul {
+  left: 3%;
+  top: 1%;
+}
+.fang-ur {
+  right: 3%;
+  top: 1%;
+}
+.fang-ll {
+  left: 6.5%;
+  bottom: 0;
+  width: max(14px, 2.9%);
+  transform: scaleY(-1);
+}
+.fang-lr {
+  right: 6.5%;
+  bottom: 0;
+  width: max(14px, 2.9%);
+  transform: scaleY(-1);
+}
+
+.mouth-select,
+.mouth-button {
+  height: 36px;
+  border-radius: 18px;
+  border: 1.5px solid var(--color-gullet-line);
+  background-color: var(--color-gullet-2);
+  color: var(--color-bone);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
+.mouth-select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 30px 0 14px;
+  appearance: none;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%23fff0e2' stroke-width='2' stroke-linecap='round'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.mouth-select option,
+.mouth-select optgroup {
+  background: var(--color-gullet);
+  color: var(--color-bone);
+}
+.mouth-button {
+  padding: 0 14px;
+}
+.mouth-select:hover,
+.mouth-button:not(:disabled):hover {
+  border-color: var(--color-tongue);
+}
+.mouth-button:disabled {
+  opacity: 0.45;
+}
+.mouth :focus-visible,
+.tongue-spot :focus-visible {
+  outline-color: var(--color-iris);
+  box-shadow: none;
+}
+.mouth-side {
+  display: flex;
+  min-width: 0;
+  gap: 8px;
+}
+.mouth-hint {
+  align-self: center;
+  color: var(--color-bone-soft);
+  font-size: 15px;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.mouth:has(.cm-focused) .mouth-hint {
+  opacity: 1;
+}
+@media (max-width: 900px), (pointer: coarse) {
+  /* Still read out. */
+  .mouth-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (pointer: coarse) {
+  .mouth-bar {
+    height: 44px;
+  }
+  .mouth-select,
+  .mouth-button {
+    height: 44px;
+    border-radius: 22px;
+    font-size: 16px;
+  }
+  .mouth {
+    /* Safari zooms the page into any field with smaller text than this. */
+    --editor-size: 16px;
+  }
+}
+
+/* The tongue is the output. It hangs out of the mouth by --reach pixels. */
+.tongue-spot {
+  position: absolute;
+  z-index: 3;
+  top: calc(var(--mouth-top) + var(--mouth-h) - 22px);
+  left: 50%;
+  width: min(86vw, 660px, calc(var(--mouth-w) * 0.8));
+  height: calc(var(--h) * 0.3 + 14px);
+  transform: translateX(-50%);
+  overflow: hidden;
+  pointer-events: none;
+}
+.tongue {
+  position: absolute;
+  inset: 0;
+  transform: translateY(calc(-100% + 40px));
+  transition: transform 420ms cubic-bezier(0.3, 1.32, 0.5, 1);
+}
+.tongue svg {
+  position: absolute;
+  inset: 0 3px 4px;
+  width: calc(100% - 6px);
+  height: calc(100% - 4px);
+  overflow: visible;
+}
+/* The shadow of the upper lip, which stays put while the tongue moves. */
+.tongue-shade {
+  position: absolute;
+  inset: 0 5% auto;
+  height: 40px;
+  background: linear-gradient(to bottom, rgb(70 10 26 / 0.75), rgb(70 10 26 / 0));
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent);
+}
+/* At rest only the rounded tip shows, so the shadow has to round off with it. */
+.tongue-spot[data-out="false"] .tongue-shade {
+  clip-path: ellipse(47% 80% at 50% 0);
+}
+.tongue-spot[data-chewing="true"] .tongue-shade {
+  visibility: hidden;
+}
+.tongue-text {
+  position: absolute;
+  top: 26px;
+  left: 9%;
+  right: 7%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--color-ink);
+  pointer-events: auto;
+  scrollbar-color: var(--color-ink) transparent;
+  scrollbar-width: thin;
+  opacity: 0;
+  transition: opacity 160ms ease-out 120ms;
+}
+.tongue-spot[data-out="true"] .tongue-text {
+  opacity: 1;
+}
+.tongue-spot[data-out="false"] .tongue-text {
+  visibility: hidden;
+}
+.tongue-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tongue-meow {
+  font-family: var(--font-display);
+  font-size: 1.12em;
+  line-height: 1;
+}
+.tongue-error {
+  white-space: pre;
+  font-family: var(--font-mono);
+}
+.tongue-error strong {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 26px;
+  line-height: 1.15;
+}
+.tongue-error span {
+  white-space: pre-wrap;
+}
+.tongue-note {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .tongue-text {
+    font-size: 13px;
+  }
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.slap {
+  --slap: min(calc(var(--h) * 0.44), 84vw);
+  position: absolute;
+  z-index: 7;
+  top: calc(var(--mouth-top) + var(--mouth-h) * 0.02);
+  bottom: -30px;
+  left: calc(50% - var(--slap) / 2);
+  width: var(--slap);
+  visibility: hidden;
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+.slap > svg {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+}
+.slap > .fur {
+  inset: -20px -20px 0;
+  width: calc(100% + 40px);
+  height: calc(100% + 20px);
+}
+
+/* The only thing that stops a cat. */
+.bottle {
+  position: absolute;
+  z-index: 6;
+  right: max(4px, calc(50% - var(--mouth-w) / 2 - 150px));
+  top: calc(var(--h) * 0.42);
+  width: max(112px, calc(var(--h) * 0.19));
+  aspect-ratio: 0.62;
+  border-radius: 24px;
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  transform: translateX(140%) rotate(24deg);
+  visibility: hidden;
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    visibility 0s 260ms;
+}
+.bottle[data-ready="true"] {
+  transform: rotate(-6deg);
+  visibility: visible;
+  transition:
+    transform 260ms cubic-bezier(0.3, 1.4, 0.5, 1),
+    visibility 0s;
+}
+.bottle svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.bottle b {
+  position: absolute;
+  left: 18%;
+  right: 6%;
+  top: 60%;
+  text-align: center;
+  font-weight: 400;
+  font-size: clamp(22px, calc(var(--h) * 0.036), 34px);
+  line-height: 1;
+}
+.bottle .trigger {
+  transform-origin: 52px 66px;
+  transition: transform 80ms ease-out;
+}
+.bottle:active .trigger {
+  transform: rotate(24deg);
+}

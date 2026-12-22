@@ -1,26 +1,31 @@
 import Link from "next/link";
-import { Paw } from "./Paw";
+import { SoundToggle } from "./SoundToggle";
 
-export function SiteHeader() {
+const links = [
+  { href: "/docs", label: "Docs" },
+  { href: "/download", label: "Download" },
+];
+
+/** On the home page the name is on the cat's forehead, so the links sit between its ears instead. */
+export function SiteHeader({ home = false }: { home?: boolean }) {
   return (
-    <header className="mx-auto flex w-full max-w-[1120px] items-center justify-between px-4 py-4 sm:px-6">
-      <Link
-        href="/"
-        className="group flex items-center gap-2 font-display text-[20px] font-extrabold text-text hover:text-accent"
-      >
-        <Paw className="size-6 text-accent transition-transform duration-150 group-hover:-rotate-12 motion-reduce:transition-none" />
-        meowscript
-      </Link>
-      <nav aria-label="Site" className="flex items-center gap-5 text-[14px] text-muted">
-        <Link href="/docs" className="py-2 hover:text-text">
-          Docs
+    <header className={home ? "site-header site-header-home" : "site-header"}>
+      <a href="#main" className="skip-link">
+        Skip to the content
+      </a>
+      {!home && (
+        <Link href="/" className="site-name">
+          MeowScript
         </Link>
-        <Link href="/download" className="py-2 hover:text-text">
-          Download
-        </Link>
-        <a href="https://github.com/AlenVelocity/MeowScript" className="py-2 hover:text-text">
-          GitHub
-        </a>
+      )}
+      <nav aria-label="Site">
+        {links.map((link) => (
+          <Link key={link.href} href={link.href}>
+            {link.label}
+          </Link>
+        ))}
+        <a href="https://github.com/AlenVelocity/MeowScript">GitHub</a>
+        <SoundToggle />
       </nav>
     </header>
   );

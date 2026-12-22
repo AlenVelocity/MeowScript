@@ -1,12 +1,9 @@
 export function SiteFooter() {
   return (
-    <footer className="mx-auto w-full max-w-[1120px] px-4 py-10 text-[13px] text-muted sm:px-6">
+    <footer className="site-footer">
       <p>
-        Made by{" "}
-        <a href="https://twitter.com/Alenvelocity" className="underline decoration-line underline-offset-4 hover:text-text">
-          Alen
-        </a>
-        , with help from a cat. Interpreter in Rust, running in your browser as WebAssembly.
+        Made by <a href="https://twitter.com/Alenvelocity">Alen</a>, with help from a cat. The interpreter is written in Rust and
+        runs in your browser as WebAssembly. <a href="https://github.com/AlenVelocity/MeowScript">The source is on GitHub.</a>
       </p>
     </footer>
   );

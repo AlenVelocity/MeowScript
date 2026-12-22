@@ -1,24 +1,30 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { Paw } from "@/components/Paw";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
+import { SatOn } from "@/lost/SatOn";
+import "@/cat/body.css";
+import "@/lost/lost.css";
+
+export const metadata: Metadata = {
+  title: "Not found",
+};
 
 export default function NotFound() {
   return (
-    <>
+    <div className="lost">
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-[1120px] flex-1 flex-col items-center justify-center px-4 py-16 text-center sm:px-6">
-        <Paw className="size-16 -rotate-12 text-text/20" />
-        <h1 className="mt-6 font-display text-[32px] font-extrabold sm:text-[40px]">Meow-sterious.</h1>
-        <p className="mt-2 max-w-[40ch] text-text-soft">There is no page at this address.</p>
-        <Link
-          href="/"
-          className="mt-8 inline-flex h-10 items-center rounded-md bg-accent px-5 text-[14px] font-semibold text-bg hover:bg-accent-strong"
-        >
-          Back to the playground
-        </Link>
+      <main id="main">
+        <div className="lost-text">
+          <h1>The cat is on this page</h1>
+          <p>Nobody has seen what is at this address, because of the cat. It may be nothing.</p>
+          <Link href="/" className="chunky">
+            Back to the playground
+          </Link>
+        </div>
+        <SatOn />
       </main>
       <SiteFooter />
-    </>
+    </div>
   );
 }
