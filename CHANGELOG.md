@@ -4,7 +4,7 @@ Each release has a section here. The release workflow uses the matching section 
 
 ## Unreleased
 
-Error handling, text templates, `self`, default arguments and `+=`. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
+Error handling, text templates, `self`, default arguments and `+=`, and pawckages for JSON, HTTP, regular expressions and dates. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
 
 ### Interpreter
 
@@ -32,8 +32,10 @@ Error handling, text templates, `self`, default arguments and `+=`. And hardenin
 
 ### Standard library
 
-- New: `nya:jsonya` reads and writes JSON, and `nya:prowl` fetches HTTP and HTTPS URLs on the command line.
-- New: `nya:hunt` searches whiskers with regular expressions, and `nya:meowment` reads, builds and formats dates in UTC or local time.
+- New: `nya:jsonya` reads and writes JSON.
+- New: `nya:prowl` gets pages over HTTP and HTTPS, on the command line.
+- New: `nya:hunt` finds, splits and replaces with regular expressions.
+- New: `nya:meowment` reads, builds and formats dates, in UTC or local time.
 - New: `args` in `nya:clawtility`, and `code_at` and `from_code` in `nya:whiskers`.
 
 ### Command line

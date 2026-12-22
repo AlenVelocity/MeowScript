@@ -299,63 +299,98 @@ File pawckages need a filesystem, so they work from the command line but not in 
 
 ### JSON with nya:jsonya
 
-`from_json(text)` reads one JSON value. Objects keep their key order. A repeated key keeps its last value. Numbers have the same precision as other MeowScript numbers, so keep long IDs in quotes.
+`from_json(text)` reads one JSON value. Objects keep their key order, and a repeated key keeps its last value. Numbers have the same precision as any number in MeowScript, so keep long IDs in quotes. Between backticks, JSON needs no `\"`.
 
 ```meow
 pawckage "nya:jsonya";
 
-scratch bowl = from_json("{\"flavour\":\"tuna\",\"full\":false}");
+scratch bowl = from_json(`{ "flavour": "tuna", "full": false }`);
 amew bowl's full = purrfect;
-purr(to_json(bowl, 2));
+purr(to_json(bowl));       // {"flavour":"tuna","full":true}
+purr(to_json(bowl, 2));    // the same over several lines, indented by 2
 ```
 
-`to_json(value)` writes compact JSON. Give it 1 to 10 spaces for indentation, or 0 for compact output. Leave out pawctions, infinities, NaN and containers that hold themselves. Nesting stops at 48 levels. The reader accepts up to 500,000 values.
+JSON has no pawctions, no infinity, and no way for a furrball to hold itself, so writing one of those is an error.
 
 ### HTTP with nya:prowl
 
-On the command line, `fetch(url)` waits for a GET request over HTTP or HTTPS. For example, `scratch reply = fetch("https://example.com");` gives an object with `status`, `ok` (200 through 299), `headers` and a UTF-8 `body`. Read a header with `reply's headers["content-type"]`. Names are lowercase and the last value wins.
+`fetch(url)` gets a page over HTTP or HTTPS and waits for it. It works on the command line. The playground has no network access.
 
-Pass an object as the second argument to set `method`, `headers` (whiskers for each value), `body` or `timeout` (whole milliseconds from 1 to 86,400,000). A body changes the default method to POST. Whiskers go as written. An object or furrball goes as JSON with `Content-Type: application/json` unless you set that header yourself.
+```meow
+pawckage "nya:prowl";
+pawckage "nya:jsonya";
 
-A 404 is a reply. A failed connection, a timeout (30 seconds by default), more than five redirects or a response over 16 MB raises an IO error. The playground has no network access.
+curious {
+    scratch reply = fetch("https://api.github.com/repos/rust-lang/rust");
+    scratch repo = from_json(reply's body);
+    purr(`${repo's full_name} has ${repo's stargazers_count} stars`);
+} caught err {
+    purr("No luck:", err's message);
+}
+```
+
+What comes back has a `status`, `ok` (whether the status is 200 to 299), `headers` and a `body` of UTF-8 text. Header names are in lowercase, as in `reply's headers["content-type"]`. If a header came more than once, its values are joined with commas.
+
+A second argument says more about the request:
+
+| Key | What it does |
+| --- | --- |
+| `method` | `"GET"` unless you say otherwise, or `"POST"` if there is a body |
+| `headers` | an object of whiskers |
+| `body` | whiskers, sent as they are, or an object or furrball, sent as JSON |
+| `timeout` | how many milliseconds to wait, 30,000 by default |
+
+A 404 is an answer like any other, so check `ok`. No answer is an error of the kind `"io"`: no connection, too slow, or more than five redirects.
 
 ### Regular expressions with nya:hunt
 
-Give the text first and the pattern second. `regex_test` answers yes or no. `regex_find` gives the first match or `mew`, and `regex_all` gives a furrball of non-overlapping matches.
+Give the text first and the pattern second. `regex_test` says whether it matches, `regex_find` gives the first match or `mew`, and `regex_all` gives a furrball of all of them.
 
 ```meow
 pawckage "nya:hunt";
 
 scratch hit = regex_find("🐾 cat 12", "cat (?<id>\\d+)");
-purr(hit's text, hit's index);    // cat 12 2
-purr(hit's named's id);            // 12
-purr(regex_split("a, b;c", "[,;] *"));
-purr(regex_replace("a1b2", "\\d", "#"));  // a#b#
+purr(hit's text, hit's index);                // cat 12 2
+purr(hit's named's id, hit's groups[1]);      // 12 12
+purr(regex_split("a, b;c", "[,;] *"));        // ["a", "b", "c"]
 ```
 
-The index counts characters from zero. `groups[0]` holds the whole match, `groups[1]` the first capture, and so on. An optional group that didn't match gives `mew`. Replacement text is literal, including dollar signs.
+`index` counts characters. `groups[0]` is the whole match, `groups[1]` the first group, and so on. A group that took no part is `mew`.
 
-Patterns use [regex-lite syntax](https://docs.rs/regex-lite/latest/regex_lite/#syntax). Double each backslash in a whiskers literal. A dot matches one character except a newline. Shorthands like `\w` and `\d` and case folding with `(?i)` cover ASCII. There are no backreferences or lookarounds. Patterns allow 4 KB of text, 32 captures and 128 KB of compiled instructions. For long inputs with many matches, search smaller pieces to stay within the repeated search budget.
+`regex_replace` puts whiskers in place of every match, exactly as they are. Give it a pawction instead to build them from the match:
+
+```meow
+pawckage "nya:hunt";
+
+purr(regex_replace("a1b2", "\\d", "#"));     // a#b#
+purr(regex_replace("Tom Cat", "(\\w+) (\\w+)", pawction(m) {
+    `${m's groups[2]}, ${m's groups[1]}`
+}));                                         // Cat, Tom
+```
+
+Write each backslash twice in whiskers. Patterns use the [regex-lite syntax](https://docs.rs/regex-lite/latest/regex_lite/#syntax): `\w`, `\d` and `(?i)` only know ASCII letters and digits, and there are no backreferences or lookarounds.
 
 ### Dates with nya:meowment
 
-Dates are milliseconds since midnight on 1 January 1970 UTC, just like `now()` in `nya:clawtility`. Years run from 0000 to 9999. Months start at 1.
+A date is a number: the milliseconds since the start of 1970 in UTC, as `now()` in `nya:clawtility` gives them.
 
 ```meow
 pawckage "nya:meowment";
 
 scratch t = parse_date("2024-02-29T23:30:00-02:00");
-purr(format_date(t));                  // 2024-03-01T01:30:00.000Z
+purr(format_date(t));                       // 2024-03-01T01:30:00.000Z
+purr(format_date(t, "%A %d %B, %H:%M"));    // Friday 01 March, 01:30
+
 scratch parts = date_parts(t);
 amew parts's hour = 9;
-purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));  // 2024-03-01 09:30
+purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));    // 2024-03-01 09:30
 ```
 
-`parse_date` reads an ISO calendar date or timestamp with seconds. A missing time zone means UTC. `make_date` needs `year`, `month` and `day`. The other fields from `date_parts` are `hour`, `minute`, `second` and `millisecond`, each zero by default.
+`parse_date` reads ISO dates, with or without a time. Without a time zone, they are in UTC. `date_parts` gives `year`, `month`, `day`, `hour`, `minute`, `second`, `millisecond` and `weekday`. Months start at 1, and so does the week, with Monday. `make_date` goes the other way. It needs the year, month and day, and takes the rest as zero. Years go from 0 to 9999.
 
-`format_date` writes ISO text by default. In a custom format, use `%Y`, `%m`, `%d` for the date, `%H`, `%M`, `%S` for the time, `%3f` for milliseconds and `%%` for a percent sign.
+`format_date` writes ISO text, or follows a format: `%Y`, `%m`, `%d`, `%H`, `%M` and `%S` for the numbers, `%A` and `%B` for the names of the day and month, and [more](https://docs.rs/chrono/latest/chrono/format/strftime/).
 
-Pass `purrfect` last to `date_parts`, `make_date` or `format_date` to use the computer's local time zone. If a clock change repeats an hour, `make_date` picks the earlier one. If it skips an hour, that time is an error.
+Pass `purrfect` as the last argument of `date_parts`, `make_date` or `format_date` to use the time zone of the computer. When the clocks go back, an hour happens twice, and `make_date` picks the first. When they go forward, the hour that is skipped is an error.
 
 ## Errors
 
@@ -424,7 +459,7 @@ curious {
 }
 ```
 
-Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
+If yours has a `message` too, one `caught` can treat both alike. Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
 
 ```meow
 pawction share(food, cats) { food / cats }
@@ -461,7 +496,10 @@ A program that asks for too much gets an error instead of taking the computer do
 | --- | --- |
 | Calls inside calls | 10,000 |
 | Brackets, blocks and other parts inside each other | about 200, or 60 in the playground |
+| JSON inside JSON | the same |
+| Values in one JSON text | 10 million |
+| Matches from one `regex_all` | 1 million |
 | Pawckages importing pawckages | 32 |
-| Whiskers | 256 MB |
+| Whiskers, and so a page from `fetch` | 256 MB |
 | Numbers from one `range` | 10 million |
 | Built-ins calling pawctions that call built-ins, such as `map` in `map` | the stack there is; 40 in the playground |

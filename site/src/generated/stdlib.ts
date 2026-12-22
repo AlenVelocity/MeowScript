@@ -511,7 +511,7 @@ export const stdlib: StdlibDoc = {
         {
           "name": "regex_replace",
           "arity": "exactly 3 arguments",
-          "doc": "Replace every match with the third argument, taken literally."
+          "doc": "Replace every match with the third argument: whiskers, taken literally, or a pawction that gets the match and returns what to put there."
         },
         {
           "name": "regex_split",
@@ -545,7 +545,7 @@ export const stdlib: StdlibDoc = {
         {
           "name": "date_parts",
           "arity": "between 1 and 2 arguments",
-          "doc": "Break milliseconds into year, month, day, hour, minute, second and millisecond. Pass purrfect for local time."
+          "doc": "Break milliseconds into year, month, day, hour, minute, second, millisecond and weekday (1 is Monday). Pass purrfect for local time."
         },
         {
           "name": "make_date",

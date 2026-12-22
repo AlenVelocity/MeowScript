@@ -1,21 +1,32 @@
-// List cats from a trail camera. Pass a feed URL to read live sightings.
+// Reads what a trail camera saw. On the command line, give it a URL to read a live feed.
 pawckage "nya:clawtility";
 pawckage "nya:jsonya";
 pawckage "nya:prowl";
 pawckage "nya:hunt";
 pawckage "nya:meowment";
 
-scratch feed = "[{\"at\":\"2024-02-29T23:30:00-02:00\",\"note\":\"cat: Pepper\"}]";
-purrhaps length(args()) > 0 {
+scratch saved = `[
+    { "at": "2024-02-29T23:30:00-02:00", "note": "cat: Pepper" },
+    { "at": "2024-03-02T06:15:00Z", "note": "a hedgehog, probably" },
+    { "at": "2024-03-02T21:05:00Z", "note": "cat: Tom, carrying a sock" }
+]`;
+
+pawction read_feed() {
+    purrhaps length(args()) == 0 { tail saved; }
     scratch reply = fetch(args()[0]);
-    assert(reply's ok, "Camera returned HTTP " + reply's status);
-    amew feed = reply's body;
+    // With a message, `caught` can treat it like any other error.
+    purrhaps !reply's ok { yowl { message: `the camera answered ${reply's status}` }; }
+    tail reply's body;
 }
 
-fur sighting ~ from_json(feed) {
-    scratch cat = regex_find(sighting's note, "cat: (?<name>.+)");
-    purrhaps cat {
-        scratch at = parse_date(sighting's at);
-        purr(format_date(at, "%Y-%m-%d %H:%M UTC"), cat's named's name);
+curious {
+    fur seen ~ from_json(read_feed()) {
+        scratch cat = regex_find(seen's note, "cat: (?<name>\\w+)");
+        purrhaps cat {
+            scratch at = format_date(parse_date(seen's at), "%a %d %b, %H:%M");
+            purr(`${at}: ${cat's named's name}`);
+        }
     }
+} caught err {
+    purr("Couldn't read the feed:", err's message);
 }

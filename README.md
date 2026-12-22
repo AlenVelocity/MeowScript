@@ -50,7 +50,7 @@ Meow! This is Salem (a witch's familiar)
 | `x ~ things` | membership |
 | `pawckage "nya:furrball";` | import a built-in library, or `"./file.meow"` |
 
-Strings are *whiskers*, arrays are *furrballs*. Operators follow Python's precedence (`6 & 3 == 2` is `(6 & 3) == 2`), only `mew` and `clawful` are falsy, and dividing by zero is an error. The reference is in the [docs](https://meowscript.vercel.app/docs), or at [`site/content/docs.md`](site/content/docs.md).
+Strings are *whiskers*, arrays are *furrballs*. Operators follow Python's precedence (`6 & 3 == 2` is `(6 & 3) == 2`), only `mew` and `clawful` are falsy, and dividing by zero is an error. The built-in pawckages cover furrballs, whiskers, maths, files, JSON, HTTP, regular expressions and dates. The reference is in the [docs](https://meowscript.vercel.app/docs), or at [`site/content/docs.md`](site/content/docs.md).
 
 Errors point at the problem:
 
