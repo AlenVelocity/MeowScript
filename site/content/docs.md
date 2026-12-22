@@ -342,7 +342,7 @@ A second argument says more about the request:
 
 A 404 is an answer like any other, so check `ok`. These are errors of the kind `"io"`: no connection, too slow, more than five redirects, or a body that isn't UTF-8.
 
-Redirects work as in a browser. After a 307 or 308, the next request is the same as yours. After a 303 it is a `GET` without the body, and so it is for a `POST` after a 301 or 302. Another site doesn't get your `authorization` and `cookie` headers.
+Redirects work as in a browser. After a 307 or 308, the next request is the same as yours. After a 303 it is a `GET` without the body, unless yours was a `HEAD`. A `POST` also becomes a `GET` after a 301 or 302. Another site doesn't get your `authorization` and `cookie` headers.
 
 ### Regular expressions with nya:hunt
 

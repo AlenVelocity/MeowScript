@@ -11,7 +11,7 @@ Error handling, text templates, `self`, default arguments and `+=`, and pawckage
 - The interpreter now compiles a program to instructions and runs them on a stack of its own. Recursion can go 10,000 calls deep, up from 1,000, and behaves the same everywhere. The playground used to crash after as few as 44 calls in WebKit (Safari) and 265 in Chromium.
 - Asking for too much is an error: whiskers over 256 MB, a `range` or `split` into more than 10 million, code nested over 200 levels. These used to take all the memory or abort.
 - Furrballs and objects may contain themselves. Comparing and printing them ends, and so does freeing very deep ones.
-- `sort` accepts a comparison that contradicts itself, `clamp` turns down bounds that aren't numbers, and `apply` can't recurse without end. Each of these used to crash.
+- `sort` accepts a comparison that contradicts itself and puts `NaN` last, `clamp` turns down bounds that aren't numbers, and `apply` can't recurse without end. Each of these used to crash.
 - A pawction that refers to itself is freed when nothing else uses it, and so is what a pawckage made before it failed.
 - Files may start with a byte order mark or a `#!` line.
 
