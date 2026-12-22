@@ -308,7 +308,10 @@ fn sort(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let all_strings = items.iter().all(|v| matches!(v, Value::Str(_)));
     if all_numbers {
         items.sort_by(|a, b| match (a, b) {
-            (Value::Number(x), Value::Number(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
+            // What isn't a number at all goes last.
+            (Value::Number(x), Value::Number(y)) => x
+                .partial_cmp(y)
+                .unwrap_or_else(|| x.is_nan().cmp(&y.is_nan())),
             _ => Ordering::Equal,
         });
     } else if all_strings {

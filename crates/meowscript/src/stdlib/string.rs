@@ -163,11 +163,16 @@ fn split(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
 }
 
 fn upper(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
-    Ok(Value::from(string("upper", args, 0)?.to_uppercase()))
+    let changed = string("upper", args, 0)?.to_uppercase();
+    // Some letters become longer: `ß` turns into `SS`.
+    check_text_size(changed.len() as f64)?;
+    Ok(Value::from(changed))
 }
 
 fn lower(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
-    Ok(Value::from(string("lower", args, 0)?.to_lowercase()))
+    let changed = string("lower", args, 0)?.to_lowercase();
+    check_text_size(changed.len() as f64)?;
+    Ok(Value::from(changed))
 }
 
 fn trim(_: &mut Interpreter, args: &[Value]) -> Result<Value> {

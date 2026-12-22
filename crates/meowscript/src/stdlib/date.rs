@@ -175,6 +175,10 @@ fn timestamp(text: &str) -> Option<NaiveDateTime> {
     let seconds = TimeDelta::seconds(seconds.parse().ok().filter(|s| *s < 60)?);
     let is_west = start[..start.len() - "00:00".len()].ends_with(['-', '\u{2212}']);
     let dt = dt.naive_utc();
+    // Adding to it would hide a leap second from `millis`, which refuses those.
+    if dt.nanosecond() >= 1_000_000_000 {
+        return Some(dt);
+    }
     Some(if is_west { dt + seconds } else { dt - seconds })
 }
 

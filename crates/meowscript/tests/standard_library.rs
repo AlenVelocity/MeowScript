@@ -82,6 +82,9 @@ fn what_one_call_makes_is_limited() {
     let import = r#"pawckage "nya:whiskers"; "#;
     rejects(&format!(r#"{import}split("x" * 10000000, "x")"#), "pieces");
     rejects(r#"regex_split("x" * 10000000, "x")"#, "pieces");
+    // `ΐ` takes two bytes and its capital six.
+    rejects(&format!(r#"{import}upper("ΐ" * 50000000)"#), "bytes long");
+    rejects(&format!(r#"{import}lower("İ" * 90000000)"#), "bytes long");
     let groups = "()".repeat(32);
     rejects(
         &format!(r#"regex_all("x" * 303030, "{groups}")"#),
@@ -220,6 +223,29 @@ fn an_offset_may_have_seconds() {
     ] {
         rejects(&format!("parse_date({text:?})"), "ISO date");
     }
+}
+
+#[test]
+fn leap_seconds_are_refused_with_any_offset() {
+    for offset in ["Z", "+00:01", "+00:00:01", "-00:00:01"] {
+        rejects(
+            &format!(r#"parse_date("1970-01-01T00:00:60{offset}")"#),
+            "seconds from 0 to 59",
+        );
+    }
+}
+
+#[test]
+fn sorting_puts_what_is_not_a_number_last() {
+    // More than 20 items, or the sort doesn't notice when the comparison contradicts itself.
+    check(
+        r#"
+        pawckage "nya:furrball";
+        scratch nan = 1e999 - 1e999;
+        scratch sorted = sort([3, 4, 4, 1, 1, 3, 2, 5, 5, 4, 4, 4, 1, 3, 1, nan, 1, 5, 1, 5, 3, 3, nan, 1, 1, nan, 4, 1, nan, nan, 1, 3]);
+        slice(sorted, 0, 12) == [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3] && sorted[26] == 5 && sorted[27] != sorted[27] && sorted[31] != sorted[31]
+        "#,
+    );
 }
 
 #[test]
