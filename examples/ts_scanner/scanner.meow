@@ -1,0 +1,1268 @@
+// The scanner of the TypeScript compiler: it turns source text into tokens. A port of the scanner
+// in ts-rattle, itself a port of the one in TypeScript 7. See README.md for what is left out.
+//
+//     pawckage "./scanner";
+//     scratch s = make_scanner("let x = 1;", {});
+//     furrever s's scan() != "EndOfFile" { purr(s's token(), s's start(), s's end()); }
+//
+// Positions count characters from 0. Kinds are the names in TypeScript's `SyntaxKind`.
+pawckage "nya:clawtility";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "./jsnum";
+pawckage "./unicode";
+
+scratch PRECEDING_LINE_BREAK = 1;
+scratch PRECEDING_JSDOC = 2;
+scratch UNTERMINATED = 4;
+scratch EXTENDED_UNICODE_ESCAPE = 8;
+scratch SCIENTIFIC = 16;
+scratch OCTAL = 32;
+scratch HEX_SPECIFIER = 64;
+scratch BINARY_SPECIFIER = 128;
+scratch OCTAL_SPECIFIER = 256;
+scratch CONTAINS_SEPARATOR = 512;
+scratch UNICODE_ESCAPE = 1024;
+scratch CONTAINS_INVALID_ESCAPE = 2048;
+scratch HEX_ESCAPE = 4096;
+scratch CONTAINS_LEADING_ZERO = 8192;
+scratch CONTAINS_INVALID_SEPARATOR = 16384;
+scratch PRECEDING_JSDOC_ASTERISKS = 32768;
+scratch SINGLE_QUOTE = 65536;
+scratch PRECEDING_JSDOC_WITH_DEPRECATED = 131072;
+scratch PRECEDING_JSDOC_WITH_SEE_OR_LINK = 262144;
+
+scratch MESSAGES = {
+    "1002": "Unterminated string literal.",
+    "1010": "'*/' expected.",
+    "1121": "Octal literals are not allowed. Use the syntax '{0}'.",
+    "1124": "Digit expected.",
+    "1125": "Hexadecimal digit expected.",
+    "1126": "Unexpected end of text.",
+    "1127": "Invalid character.",
+    "1160": "Unterminated template literal.",
+    "1161": "Unterminated regular expression literal.",
+    "1177": "Binary digit expected.",
+    "1178": "Octal digit expected.",
+    "1185": "Merge conflict marker encountered.",
+    "1198": "An extended Unicode escape value must be between 0x0 and 0x10FFFF inclusive.",
+    "1199": "Unterminated Unicode escape sequence.",
+    "1351": "An identifier or keyword cannot immediately follow a numeric literal.",
+    "1352": "A bigint literal cannot use exponential notation.",
+    "1353": "A bigint literal must be an integer.",
+    "1381": "Unexpected token. Did you mean `{'}'}` or `&rbrace;`?",
+    "1382": "Unexpected token. Did you mean `{'>'}` or `&gt;`?",
+    "1487": "Octal escape sequences are not allowed. Use the syntax '{0}'.",
+    "1488": "Escape sequence '{0}' is not allowed.",
+    "1489": "Decimals with leading zeros are not allowed.",
+    "1490": "File appears to be binary.",
+    "1499": "Unknown regular expression flag.",
+    "1500": "Duplicate regular expression flag.",
+    "1502": "The Unicode (u) flag and the Unicode Sets (v) flag cannot be set simultaneously.",
+    "6188": "Numeric separators are not allowed here.",
+    "6189": "Multiple consecutive numeric separators are not permitted.",
+    "18026": "'#!' can only be used at the start of a file.",
+};
+
+scratch KEYWORDS = {
+    abstract: "AbstractKeyword", accessor: "AccessorKeyword", any: "AnyKeyword", as: "AsKeyword",
+    asserts: "AssertsKeyword", assert: "AssertKeyword", bigint: "BigIntKeyword",
+    boolean: "BooleanKeyword", break: "BreakKeyword", case: "CaseKeyword", catch: "CatchKeyword",
+    class: "ClassKeyword", "continue": "ContinueKeyword", const: "ConstKeyword",
+    constructor: "ConstructorKeyword", debugger: "DebuggerKeyword", declare: "DeclareKeyword",
+    default: "DefaultKeyword", defer: "DeferKeyword", delete: "DeleteKeyword", do: "DoKeyword",
+    else: "ElseKeyword", enum: "EnumKeyword", export: "ExportKeyword", extends: "ExtendsKeyword",
+    false: "FalseKeyword", finally: "FinallyKeyword", for: "ForKeyword", from: "FromKeyword",
+    function: "FunctionKeyword", get: "GetKeyword", if: "IfKeyword",
+    implements: "ImplementsKeyword", import: "ImportKeyword", in: "InKeyword",
+    infer: "InferKeyword", instanceof: "InstanceOfKeyword", interface: "InterfaceKeyword",
+    intrinsic: "IntrinsicKeyword", is: "IsKeyword", keyof: "KeyOfKeyword", let: "LetKeyword",
+    module: "ModuleKeyword", namespace: "NamespaceKeyword", never: "NeverKeyword",
+    new: "NewKeyword", null: "NullKeyword", number: "NumberKeyword", object: "ObjectKeyword",
+    package: "PackageKeyword", private: "PrivateKeyword", protected: "ProtectedKeyword",
+    public: "PublicKeyword", override: "OverrideKeyword", out: "OutKeyword",
+    readonly: "ReadonlyKeyword", require: "RequireKeyword", global: "GlobalKeyword",
+    return: "ReturnKeyword", satisfies: "SatisfiesKeyword", set: "SetKeyword",
+    source: "SourceKeyword", static: "StaticKeyword", string: "StringKeyword",
+    super: "SuperKeyword", switch: "SwitchKeyword", symbol: "SymbolKeyword", this: "ThisKeyword",
+    throw: "ThrowKeyword", true: "TrueKeyword", try: "TryKeyword", type: "TypeKeyword",
+    typeof: "TypeOfKeyword", undefined: "UndefinedKeyword", unique: "UniqueKeyword",
+    unknown: "UnknownKeyword", using: "UsingKeyword", var: "VarKeyword", void: "VoidKeyword",
+    while: "WhileKeyword", with: "WithKeyword", yield: "YieldKeyword", async: "AsyncKeyword",
+    await: "AwaitKeyword", of: "OfKeyword",
+};
+
+// Always a token of their own, whatever comes next.
+scratch SINGLES = {
+    "(": "OpenParenToken", ")": "CloseParenToken", "{": "OpenBraceToken", "}": "CloseBraceToken",
+    "[": "OpenBracketToken", "]": "CloseBracketToken", ";": "SemicolonToken", ",": "CommaToken",
+    ":": "ColonToken", "~": "TildeToken", "@": "AtToken",
+};
+
+// The longest of these wins. `>` isn't joined with what follows, because `>>` may close two lists
+// of type arguments: the parser calls `re_scan_greater_than_token` where it wants an operator.
+scratch OPERATORS = {
+    "!": "ExclamationToken", "!=": "ExclamationEqualsToken", "!==": "ExclamationEqualsEqualsToken",
+    "%": "PercentToken", "%=": "PercentEqualsToken",
+    "&": "AmpersandToken", "&=": "AmpersandEqualsToken", "&&": "AmpersandAmpersandToken",
+    "&&=": "AmpersandAmpersandEqualsToken",
+    "*": "AsteriskToken", "*=": "AsteriskEqualsToken", "**": "AsteriskAsteriskToken",
+    "**=": "AsteriskAsteriskEqualsToken",
+    "+": "PlusToken", "+=": "PlusEqualsToken", "++": "PlusPlusToken",
+    "-": "MinusToken", "-=": "MinusEqualsToken", "--": "MinusMinusToken",
+    ".": "DotToken", "...": "DotDotDotToken",
+    "/": "SlashToken", "/=": "SlashEqualsToken",
+    "<": "LessThanToken", "<=": "LessThanEqualsToken", "<<": "LessThanLessThanToken",
+    "<<=": "LessThanLessThanEqualsToken",
+    "=": "EqualsToken", "==": "EqualsEqualsToken", "===": "EqualsEqualsEqualsToken",
+    "=>": "EqualsGreaterThanToken",
+    ">": "GreaterThanToken",
+    "?": "QuestionToken", "?.": "QuestionDotToken", "??": "QuestionQuestionToken",
+    "??=": "QuestionQuestionEqualsToken",
+    "^": "CaretToken", "^=": "CaretEqualsToken",
+    "|": "BarToken", "|=": "BarEqualsToken", "||": "BarBarToken", "||=": "BarBarEqualsToken",
+};
+
+// What one character means inside a JSDoc comment.
+scratch JSDOC_TOKENS = {
+    "@": "AtToken", "*": "AsteriskToken", "{": "OpenBraceToken", "}": "CloseBraceToken",
+    "[": "OpenBracketToken", "]": "CloseBracketToken", "(": "OpenParenToken",
+    ")": "CloseParenToken", "<": "LessThanToken", ">": "GreaterThanToken", "=": "EqualsToken",
+    ",": "CommaToken", ".": "DotToken", "`": "BacktickToken", "#": "HashToken",
+};
+
+scratch SIMPLE_ESCAPES = {
+    b: "\u{8}", t: "\t", n: "\n", v: "\u{B}", f: "\u{C}", r: "\r", "'": "'", "\"": "\"",
+};
+
+// Looking a character up in an object is quick, and "" (the end of the text) is never in one.
+pawction set_of(letters) {
+    scratch set = {};
+    fur letter ~ letters { amew set[letter] = purrfect; }
+    tail set;
+}
+
+scratch REGEX_FLAGS = set_of("dgimsuvy");
+
+scratch LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+scratch DIGITS = set_of("0123456789");
+scratch BINARY_DIGITS = set_of("01");
+scratch OCTAL_DIGITS = set_of("01234567");
+scratch HEX_DIGITS = set_of("0123456789abcdefABCDEF");
+scratch NAME_START = set_of(LETTERS + "_$");
+scratch NAME_PART = set_of(LETTERS + "_$0123456789");
+
+scratch LINE_BREAKS = set_of("\n\r\u{2028}\u{2029}");
+scratch BLANKS = set_of(" \t\u{B}\u{C}\u{A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}" +
+    "\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{202F}\u{205F}\u{3000}\u{FEFF}");
+
+// What may follow the name of a JSDoc tag.
+scratch AFTER_TAG = set_of(" \t\n\r}*");
+
+scratch CONFLICT_MARKER_LENGTH = 7;
+
+pawction is_name_start(c) {
+    tail c ~ NAME_START || c > "\u{7F}" && in_ranges(ID_START, code_at(c, 0));
+}
+
+pawction is_name_part(c) {
+    tail c ~ NAME_PART || c > "\u{7F}" && in_ranges(ID_CONTINUE, code_at(c, 0));
+}
+
+pawction is_white_space(c) {
+    tail c ~ BLANKS || c ~ LINE_BREAKS;
+}
+
+pawction identifier_kind(name) {
+    tail KEYWORDS[name] || "Identifier";
+}
+
+pawction is_identifier_or_keyword(kind) {
+    tail kind == "Identifier" || ends_with(kind, "Keyword");
+}
+
+pawction is_high_surrogate(code) {
+    tail code >= 55296 && code <= 56319;
+}
+
+pawction is_low_surrogate(code) {
+    tail code >= 56320 && code <= 57343;
+}
+
+// Whiskers can't hold half of a surrogate pair, so one that a program escapes on its own turns
+// into the replacement character.
+pawction character(code) {
+    tail from_code(code) || "\u{FFFD}";
+}
+
+pawction two_hex_digits(code) {
+    scratch digits = "0123456789abcdef";
+    tail digits[code >> 4] + digits[code & 15];
+}
+
+// Whether a JSDoc comment has this tag, given what follows an `@` in it up to the next one.
+pawction starts_with_tag(piece, tag, is_last) {
+    purrhaps !starts_with(piece, tag) { tail clawful; }
+    purrhaps length(piece) == length(tag) { tail is_last; }
+    tail piece[length(tag)] ~ AFTER_TAG;
+}
+
+// `options` may set `jsx`, `keep_trivia` (to get blanks and comments as tokens), and `on_error`,
+// a pawction that gets `{ code, message, start, length }`.
+pawction make_scanner(text, options) {
+    scratch end = length(text);
+    // One character each, then a few "" so that looking ahead never leaves the furrball.
+    scratch src = concat(chars(text), ["", "", "", ""]);
+
+    scratch jsx = options's jsx || clawful;
+    scratch skip_trivia = !options's keep_trivia;
+    scratch on_error = options's on_error;
+
+    scratch pos = 0;
+    scratch full_start = 0;
+    scratch start = 0;
+    scratch token = "Unknown";
+    scratch value = "";
+    scratch flags = 0;
+    scratch skip_asterisks = 0;
+    scratch directives = [];
+
+    pawction fail(code, at, size) {
+        purrhaps on_error { fail_about(code, at, size, ""); }
+    }
+
+    pawction fail_about(code, at, size, detail) {
+        purrhaps on_error {
+            scratch message = replace(MESSAGES["" + code], "{0}", detail);
+            on_error({ code, message, start: at, length: size });
+        }
+    }
+
+    pawction take(size, kind) {
+        amew pos = pos + size;
+        amew token = kind;
+        tail kind;
+    }
+
+    pawction become(kind) {
+        amew token = kind;
+        tail kind;
+    }
+
+    pawction skip_blanks() {
+        furrever src[pos] ~ BLANKS { amew pos = pos + 1; }
+    }
+
+    pawction skip_line() {
+        furrever pos < end && !(src[pos] ~ LINE_BREAKS) { amew pos = pos + 1; }
+    }
+
+    // ---- Merge conflicts ------------------------------------------------------------------------
+
+    // Whether `<<<<<<< `, `||||||| `, `=======` or `>>>>>>> ` starts a line here.
+    pawction at_conflict_marker(at) {
+        scratch c = src[at];
+        purrhaps src[at + 1] != c || at + CONFLICT_MARKER_LENGTH >= end { tail clawful; }
+        purrhaps at > 0 && !(src[at - 1] ~ LINE_BREAKS) { tail clawful; }
+        scratch i = 2;
+        furrever i < CONFLICT_MARKER_LENGTH {
+            purrhaps src[at + i] != c { tail clawful; }
+            amew i = i + 1;
+        }
+        tail c == "=" || src[at + CONFLICT_MARKER_LENGTH] == " ";
+    }
+
+    // Skips a marker's line, or everything from the middle marker up to the next one.
+    pawction skip_conflict_marker() {
+        fail(1185, pos, CONFLICT_MARKER_LENGTH);
+        scratch marker = src[pos];
+        purrhaps marker == "<" || marker == ">" {
+            skip_line();
+            tail mew;
+        }
+        furrever pos < end {
+            scratch c = src[pos];
+            purrhaps (c == "=" || c == ">") && c != marker && at_conflict_marker(pos) { hiss; }
+            amew pos = pos + 1;
+        }
+    }
+
+    // ---- Comments -------------------------------------------------------------------------------
+
+    // Notes `// @ts-expect-error` and `// @ts-ignore`, which switch off the errors of a line.
+    pawction note_directive(from, multiline) {
+        scratch at = from;
+        purrhaps multiline {
+            furrever src[at] == " " || src[at] == "\t" { amew at = at + 1; }
+            furrever at < pos && (src[at] == "/" || src[at] == "*") { amew at = at + 1; }
+        } meowtually {
+            amew at = at + 2;
+            furrever src[at] == "/" { amew at = at + 1; }
+        }
+        furrever at < pos && (src[at] == " " || src[at] == "\t") { amew at = at + 1; }
+        purrhaps at >= pos || src[at] != "@" { tail mew; }
+
+        scratch rest = slice(text, at + 1, at + 16);
+        scratch kind = purrhaps rest == "ts-expect-error" {
+            "ExpectError"
+        } meowtually purrhaps starts_with(rest, "ts-ignore") {
+            "Ignore"
+        };
+        purrhaps kind { push(directives, { start: from, end: pos, kind }); }
+    }
+
+    pawction note_jsdoc_tags() {
+        scratch pieces = split(slice(text, start, pos), "@");
+        scratch last_piece = length(pieces) - 1;
+        scratch i = 1;
+        furrever i <= last_piece {
+            scratch piece = pieces[i];
+            scratch is_last = i == last_piece;
+            purrhaps starts_with_tag(piece, "deprecated", is_last) {
+                amew flags = flags | PRECEDING_JSDOC_WITH_DEPRECATED;
+            } meowtually purrhaps starts_with_tag(piece, "see", is_last)
+                || starts_with_tag(piece, "link", is_last)
+                || starts_with_tag(piece, "linkcode", is_last)
+                || starts_with_tag(piece, "linkplain", is_last)
+            {
+                amew flags = flags | PRECEDING_JSDOC_WITH_SEE_OR_LINK;
+            }
+            amew i = i + 1;
+        }
+    }
+
+    pawction scan_line_comment() {
+        skip_line();
+        note_directive(start, clawful);
+        tail become("SingleLineCommentTrivia");
+    }
+
+    pawction scan_block_comment() {
+        amew pos = pos + 2;
+        scratch is_jsdoc = src[pos] == "*" && src[pos + 1] != "/";
+        scratch closed = clawful;
+        scratch line_start = start;
+        furrever pos < end {
+            scratch c = src[pos];
+            amew pos = pos + 1;
+            purrhaps c == "*" && src[pos] == "/" {
+                amew pos = pos + 1;
+                amew closed = purrfect;
+                hiss;
+            }
+            purrhaps c ~ LINE_BREAKS {
+                amew line_start = pos;
+                amew flags = flags | PRECEDING_LINE_BREAK;
+            }
+        }
+        purrhaps is_jsdoc {
+            amew flags = flags | PRECEDING_JSDOC;
+            note_jsdoc_tags();
+        }
+        note_directive(line_start, purrfect);
+        purrhaps !closed {
+            fail(1010, pos, 0);
+            purrhaps !skip_trivia { amew flags = flags | UNTERMINATED; }
+        }
+        tail become("MultiLineCommentTrivia");
+    }
+
+    // ---- Names ----------------------------------------------------------------------------------
+
+    // Reads a name after `prefix` characters, such as the `#` of a private one. A name in JSX may
+    // contain `-`.
+    pawction scan_identifier(prefix, in_jsx) {
+        scratch from = pos;
+        amew pos = pos + prefix;
+        purrhaps is_name_start(src[pos]) {
+            amew pos = pos + 1;
+            amew value = slice(text, from, skip_name_parts(in_jsx));
+            purrhaps src[pos] == "\\" { amew value = value + scan_identifier_parts(in_jsx); }
+            tail purrfect;
+        }
+        purrhaps src[pos] == "\\" {
+            scratch escaped = scan_identifier_escape(is_name_start);
+            purrhaps escaped {
+                amew value = slice(text, from, from + prefix) + escaped + scan_identifier_parts(in_jsx);
+                tail purrfect;
+            }
+        }
+        tail clawful;
+    }
+
+    pawction skip_name_parts(in_jsx) {
+        furrever {
+            furrever src[pos] ~ NAME_PART { amew pos = pos + 1; }
+            purrhaps !(is_name_part(src[pos]) || in_jsx && src[pos] == "-") { tail pos; }
+            amew pos = pos + 1;
+        }
+    }
+
+    pawction scan_identifier_parts(in_jsx) {
+        scratch out = "";
+        furrever {
+            scratch from = pos;
+            amew out = out + slice(text, from, skip_name_parts(in_jsx));
+            purrhaps src[pos] != "\\" { tail out; }
+            scratch escaped = scan_identifier_escape(pawction(c) {
+                is_name_part(c) || in_jsx && c == "-"
+            });
+            purrhaps !escaped { tail out; }
+            amew out = out + escaped;
+        }
+    }
+
+    // The character that the escape here stands for, or mew (having read nothing) if `is_valid`
+    // says it can't be there.
+    pawction scan_identifier_escape(is_valid) {
+        purrhaps src[pos + 1] != "u" { tail mew; }
+        scratch from = pos;
+        scratch flags_before = flags;
+        scratch code = scan_unicode_escape(clawful);
+        purrhaps code >= 0 {
+            scratch c = from_code(code);
+            purrhaps c && is_valid(c) { tail c; }
+        }
+        amew pos = from;
+        amew flags = flags_before;
+        tail mew;
+    }
+
+    // ---- Strings, templates and escapes ---------------------------------------------------------
+
+    pawction scan_string(is_jsx_attribute) {
+        scratch quote = src[pos];
+        purrhaps quote == "'" { amew flags = flags | SINGLE_QUOTE; }
+        amew pos = pos + 1;
+        scratch out = "";
+        scratch from = pos;
+        furrever {
+            scratch c = src[pos];
+            purrhaps c == quote {
+                amew out = out + slice(text, from, pos);
+                amew pos = pos + 1;
+                tail out;
+            }
+            purrhaps c == "" || !is_jsx_attribute && (c == "\n" || c == "\r") {
+                amew out = out + slice(text, from, pos);
+                amew flags = flags | UNTERMINATED;
+                fail(1002, pos, 0);
+                tail out;
+            }
+            purrhaps c == "\\" && !is_jsx_attribute {
+                amew out = out + slice(text, from, pos);
+                amew out = out + scan_escape_sequence(purrfect);
+                amew from = pos;
+            } meowtually {
+                amew pos = pos + 1;
+            }
+        }
+    }
+
+    // From a backtick or from the `}` that ends a substitution, up to the next `${` or the end.
+    // A tagged template may have escapes that mean nothing, so those are errors only if `strict`.
+    pawction scan_template(strict) {
+        scratch is_first = src[pos] == "`";
+        amew pos = pos + 1;
+        scratch out = "";
+        scratch from = pos;
+        furrever {
+            scratch c = src[pos];
+            purrhaps c == "" || c == "`" {
+                amew value = out + slice(text, from, pos);
+                purrhaps c == "`" {
+                    amew pos = pos + 1;
+                } meowtually {
+                    amew flags = flags | UNTERMINATED;
+                    fail(1160, pos, 0);
+                }
+                purrhaps is_first { tail become("NoSubstitutionTemplateLiteral"); }
+                tail become("TemplateTail");
+            }
+            purrhaps c == "$" && src[pos + 1] == "{" {
+                amew value = out + slice(text, from, pos);
+                amew pos = pos + 2;
+                tail become(purrhaps is_first { "TemplateHead" } meowtually { "TemplateMiddle" });
+            }
+            purrhaps c == "\\" {
+                amew out = out + slice(text, from, pos);
+                amew out = out + scan_escape_sequence(strict);
+                amew from = pos;
+            } meowtually purrhaps c == "\r" {
+                amew out = out + slice(text, from, pos) + "\n";
+                amew pos = pos + 1;
+                purrhaps src[pos] == "\n" { amew pos = pos + 1; }
+                amew from = pos;
+            } meowtually {
+                amew pos = pos + 1;
+            }
+        }
+    }
+
+    // What the escape here stands for. One that isn't allowed stands for itself, unless `strict`.
+    pawction scan_escape_sequence(strict) {
+        scratch from = pos;
+        scratch c = src[pos + 1];
+        purrhaps c == "" {
+            amew pos = pos + 1;
+            fail(1126, pos, 0);
+            tail "";
+        }
+        amew pos = pos + 2;
+        purrhaps c ~ SIMPLE_ESCAPES { tail SIMPLE_ESCAPES[c]; }
+
+        purrhaps c ~ DIGITS {
+            purrhaps c == "0" && !(src[pos] ~ DIGITS) { tail "\0"; }
+            purrhaps c ~ OCTAL_DIGITS {
+                purrhaps c <= "3" && src[pos] ~ OCTAL_DIGITS { amew pos = pos + 1; }
+                purrhaps src[pos] ~ OCTAL_DIGITS { amew pos = pos + 1; }
+            }
+            amew flags = flags | CONTAINS_INVALID_ESCAPE;
+            scratch raw = slice(text, from, pos);
+            purrhaps !strict { tail raw; }
+            purrhaps !(c ~ OCTAL_DIGITS) {
+                fail_about(1488, from, pos - from, raw);
+                tail c;
+            }
+            scratch code = parse_radix(slice(raw, 1), 8);
+            fail_about(1487, from, pos - from, "\\x" + two_hex_digits(code));
+            tail character(code);
+        }
+
+        sniff c {
+            "u" {
+                amew pos = from;
+                scratch code = scan_unicode_escape(strict);
+                purrhaps code < 0 { tail slice(text, from, pos); }
+                scratch pair = purrhaps is_high_surrogate(code) { scan_low_surrogate(code) };
+                tail pair || character(code);
+            }
+            "x" {
+                furrever pos < from + 4 {
+                    purrhaps !(src[pos] ~ HEX_DIGITS) {
+                        amew flags = flags | CONTAINS_INVALID_ESCAPE;
+                        purrhaps strict { fail(1125, pos, 0); }
+                        tail slice(text, from, pos);
+                    }
+                    amew pos = pos + 1;
+                }
+                amew flags = flags | HEX_ESCAPE;
+                tail character(parse_radix(slice(text, from + 2, pos), 16));
+            }
+            // A backslash at the end of a line joins it with the next one.
+            "\r" {
+                purrhaps src[pos] == "\n" { amew pos = pos + 1; }
+                tail "";
+            }
+            "\n", "\u{2028}", "\u{2029}" { tail ""; }
+            meowtually { tail c; }
+        }
+    }
+
+    // Reads `\u1234` or `\u{1F431}` and returns its number, or -1 if there isn't one.
+    pawction scan_unicode_escape(strict) {
+        amew pos = pos + 2;
+        scratch from = pos;
+        scratch extended = src[pos] == "{";
+        scratch digits = purrhaps extended {
+            amew pos = pos + 1;
+            scan_hex_digits(1, purrfect, clawful)
+        } meowtually {
+            amew flags = flags | UNICODE_ESCAPE;
+            scan_hex_digits(4, clawful, clawful)
+        };
+        purrhaps digits == "" {
+            amew flags = flags | CONTAINS_INVALID_ESCAPE;
+            purrhaps strict { fail(1125, pos, 0); }
+            tail -1;
+        }
+        scratch code = parse_radix(digits, 16);
+        purrhaps !extended { tail code; }
+
+        scratch valid = code <= 1114111;
+        purrhaps !valid && strict { fail(1198, from + 1, pos - from - 1); }
+        purrhaps src[pos] == "}" {
+            amew pos = pos + 1;
+        } meowtually {
+            amew valid = clawful;
+            purrhaps strict { fail(purrhaps pos >= end { 1126 } meowtually { 1199 }, pos, 0); }
+        }
+        purrhaps !valid {
+            amew flags = flags | CONTAINS_INVALID_ESCAPE;
+            tail -1;
+        }
+        amew flags = flags | EXTENDED_UNICODE_ESCAPE;
+        tail code;
+    }
+
+    // After the escape of a high surrogate: the character it makes with an escape that follows, or
+    // mew (having read nothing) if that isn't the other half.
+    pawction scan_low_surrogate(high) {
+        purrhaps src[pos] != "\\" || src[pos + 1] != "u" { tail mew; }
+        scratch from = pos;
+        scratch flags_before = flags;
+        scratch low = scan_unicode_escape(clawful);
+        purrhaps is_low_surrogate(low) {
+            tail from_code(65536 + (high - 55296) * 1024 + (low - 56320));
+        }
+        amew pos = from;
+        amew flags = flags_before;
+        tail mew;
+    }
+
+    // ---- Numbers --------------------------------------------------------------------------------
+
+    pawction scan_number() {
+        scratch from = pos;
+        scratch whole = "";
+        purrhaps src[pos] == "0" && src[pos + 1] == "_" {
+            amew flags = flags | CONTAINS_SEPARATOR | CONTAINS_INVALID_SEPARATOR;
+            fail(6188, pos + 1, 1);
+            amew whole = scan_number_fragment();
+        } meowtually purrhaps src[pos] == "0" && src[pos + 1] ~ DIGITS {
+            scratch is_octal = purrfect;
+            amew pos = pos + 1;
+            furrever src[pos] ~ DIGITS {
+                amew is_octal = is_octal && src[pos] ~ OCTAL_DIGITS;
+                amew pos = pos + 1;
+            }
+            amew whole = slice(text, from + 1, pos);
+            purrhaps is_octal { tail legacy_octal(from, whole); }
+            amew flags = flags | CONTAINS_LEADING_ZERO;
+        } meowtually {
+            amew whole = scan_number_fragment();
+        }
+        scratch whole_end = pos;
+
+        scratch fraction = "";
+        purrhaps src[pos] == "." {
+            amew pos = pos + 1;
+            amew fraction = scan_number_fragment();
+        }
+        scratch number_end = pos;
+        scratch exponent = "";
+        purrhaps src[pos] == "e" || src[pos] == "E" {
+            amew pos = pos + 1;
+            amew flags = flags | SCIENTIFIC;
+            purrhaps src[pos] == "+" || src[pos] == "-" { amew pos = pos + 1; }
+            scratch sign = slice(text, number_end, pos);
+            scratch digits = scan_number_fragment();
+            purrhaps digits == "" {
+                fail(1124, pos, 0);
+            } meowtually {
+                amew exponent = sign + digits;
+                amew number_end = pos;
+            }
+        }
+
+        purrhaps flags & CONTAINS_SEPARATOR != 0 {
+            purrhaps fraction != "" { amew whole = whole + "." + fraction; }
+            amew value = whole + exponent;
+        } meowtually {
+            amew value = slice(text, from, number_end);
+        }
+
+        purrhaps flags & CONTAINS_LEADING_ZERO != 0 {
+            fail(1489, from, pos - from);
+            amew value = js_number_string(value);
+            tail "NumericLiteral";
+        }
+        scratch kind = "NumericLiteral";
+        purrhaps whole_end == pos {
+            amew kind = scan_bigint_suffix();
+        } meowtually {
+            amew value = js_number_string(value);
+        }
+
+        purrhaps is_name_start(src[pos]) {
+            scratch name_start = pos;
+            scratch is_n = scan_identifier_parts(clawful) == "n" && src[name_start] == "n";
+            purrhaps is_n && kind != "BigIntLiteral" {
+                purrhaps flags & SCIENTIFIC != 0 {
+                    fail(1352, from, pos - from);
+                    tail kind;
+                }
+                purrhaps whole_end < name_start {
+                    fail(1353, from, pos - from);
+                    tail kind;
+                }
+            }
+            fail(1351, name_start, pos - name_start);
+            amew pos = name_start;
+        }
+        tail kind;
+    }
+
+    // `0777`, the way of writing base 8 that strict mode took away.
+    pawction legacy_octal(from, digits) {
+        amew value = to_decimal(digits, 8);
+        amew flags = flags | OCTAL;
+        scratch minus = purrhaps token == "MinusToken" { 1 } meowtually { 0 };
+        scratch significant = digits;
+        furrever length(significant) > 1 && significant[0] == "0" {
+            amew significant = slice(significant, 1);
+        }
+        fail_about(1121, from - minus, pos - from + minus, "-" * minus + "0o" + significant);
+        tail "NumericLiteral";
+    }
+
+    // Digits and separators. Returns the digits.
+    pawction scan_number_fragment() {
+        scratch out = "";
+        scratch after_digit = clawful;
+        scratch after_separator = clawful;
+        furrever {
+            scratch from = pos;
+            furrever src[pos] ~ DIGITS { amew pos = pos + 1; }
+            purrhaps pos > from {
+                amew out = out + slice(text, from, pos);
+                amew after_digit = purrfect;
+                amew after_separator = clawful;
+            }
+            purrhaps src[pos] != "_" { hiss; }
+            amew flags = flags | CONTAINS_SEPARATOR;
+            purrhaps after_digit {
+                amew after_digit = clawful;
+                amew after_separator = purrfect;
+            } meowtually {
+                amew flags = flags | CONTAINS_INVALID_SEPARATOR;
+                fail(purrhaps after_separator { 6189 } meowtually { 6188 }, pos, 1);
+            }
+            amew pos = pos + 1;
+        }
+        purrhaps after_separator {
+            amew flags = flags | CONTAINS_INVALID_SEPARATOR;
+            fail(6188, pos - 1, 1);
+        }
+        tail out;
+    }
+
+    // The same for the other bases, whose misplaced separators are errors but set no flag.
+    pawction scan_digits_of(digits, separators) {
+        scratch out = "";
+        scratch after_digit = clawful;
+        scratch after_separator = clawful;
+        furrever {
+            scratch c = src[pos];
+            purrhaps c ~ digits {
+                amew out = out + c;
+                amew after_digit = purrfect;
+                amew after_separator = clawful;
+            } meowtually purrhaps c == "_" && separators {
+                amew flags = flags | CONTAINS_SEPARATOR;
+                purrhaps after_digit {
+                    amew after_digit = clawful;
+                    amew after_separator = purrfect;
+                } meowtually {
+                    fail(purrhaps after_separator { 6189 } meowtually { 6188 }, pos, 1);
+                }
+            } meowtually {
+                hiss;
+            }
+            amew pos = pos + 1;
+        }
+        purrhaps after_separator { fail(6188, pos - 1, 1); }
+        tail out;
+    }
+
+    // At least `least` digits, in lower case, or "" if there aren't that many.
+    pawction scan_hex_digits(least, more, separators) {
+        purrhaps more {
+            tail lower(scan_digits_of(HEX_DIGITS, separators));
+        }
+        scratch from = pos;
+        furrever pos < from + least {
+            purrhaps !(src[pos] ~ HEX_DIGITS) { tail ""; }
+            amew pos = pos + 1;
+        }
+        tail lower(slice(text, from, pos));
+    }
+
+    // `0x1F`, `0b101` and `0o17`. `prefix` is in lower case.
+    pawction scan_prefixed_number(prefix, digits, flag, code) {
+        amew pos = pos + 2;
+        scratch found = lower(scan_digits_of(digits, purrfect));
+        purrhaps found == "" {
+            fail(code, pos, 0);
+            amew found = "0";
+        }
+        amew value = prefix + found;
+        amew flags = flags | flag;
+        tail scan_bigint_suffix();
+    }
+
+    pawction scan_bigint_suffix() {
+        purrhaps src[pos] != "n" {
+            amew value = js_number_string(value);
+            tail "NumericLiteral";
+        }
+        amew pos = pos + 1;
+        purrhaps flags & BINARY_SPECIFIER != 0 {
+            amew value = to_decimal(slice(value, 2), 2);
+        } meowtually purrhaps flags & OCTAL_SPECIFIER != 0 {
+            amew value = to_decimal(slice(value, 2), 8);
+        }
+        amew value = value + "n";
+        tail "BigIntLiteral";
+    }
+
+    // ---- The next token -------------------------------------------------------------------------
+
+    pawction scan() {
+        amew full_start = pos;
+        amew flags = 0;
+        furrever {
+            amew start = pos;
+            scratch kind = scan_here(src[pos]);
+            purrhaps kind { tail become(kind); }
+        }
+    }
+
+    // The token that starts with `c`, or mew after skipping something that isn't one.
+    pawction scan_here(c) {
+        purrhaps is_name_start(c) {
+            scan_identifier(0, clawful);
+            tail identifier_kind(value);
+        }
+        purrhaps c ~ SINGLES { tail take(1, SINGLES[c]); }
+        scratch next = src[pos + 1];
+        sniff c {
+            " ", "\t", "\u{B}", "\u{C}" {
+                skip_blanks();
+                tail trivia("WhitespaceTrivia");
+            }
+            "\n", "\r" {
+                amew flags = flags | PRECEDING_LINE_BREAK;
+                amew pos = pos + (purrhaps c == "\r" && next == "\n" { 2 } meowtually { 1 });
+                tail trivia("NewLineTrivia");
+            }
+            "\"", "'" {
+                amew value = scan_string(clawful);
+                tail "StringLiteral";
+            }
+            "`" { tail scan_template(clawful); }
+            "0" {
+                sniff next {
+                    "x", "X" { tail scan_prefixed_number("0x", HEX_DIGITS, HEX_SPECIFIER, 1125); }
+                    "b", "B" { tail scan_prefixed_number("0b", BINARY_DIGITS, BINARY_SPECIFIER, 1177); }
+                    "o", "O" { tail scan_prefixed_number("0o", OCTAL_DIGITS, OCTAL_SPECIFIER, 1178); }
+                    meowtually { tail scan_number(); }
+                }
+            }
+            "1", "2", "3", "4", "5", "6", "7", "8", "9" { tail scan_number(); }
+            "." {
+                purrhaps next ~ DIGITS { tail scan_number(); }
+            }
+            "/" {
+                purrhaps next == "/" { tail trivia(scan_line_comment()); }
+                purrhaps next == "*" { tail trivia(scan_block_comment()); }
+            }
+            "*" {
+                purrhaps next != "=" && next != "*" && skip_asterisks != 0
+                    && flags & PRECEDING_JSDOC_ASTERISKS == 0 && flags & PRECEDING_LINE_BREAK != 0
+                {
+                    amew flags = flags | PRECEDING_JSDOC_ASTERISKS;
+                    amew pos = pos + 1;
+                    tail mew;
+                }
+            }
+            "<", "=", ">", "|" {
+                purrhaps next == c && at_conflict_marker(pos) {
+                    skip_conflict_marker();
+                    tail trivia("ConflictMarkerTrivia");
+                }
+                purrhaps c == ">" { tail take(1, "GreaterThanToken"); }
+                purrhaps jsx && c == "<" && next == "/" && src[pos + 2] != "*" {
+                    tail take(2, "LessThanSlashToken");
+                }
+            }
+            "?" {
+                // `a?.5:b` is a condition, not a property.
+                purrhaps next == "." && src[pos + 2] ~ DIGITS { tail take(1, "QuestionToken"); }
+            }
+            "\\" {
+                purrhaps scan_identifier(0, clawful) { tail identifier_kind(value); }
+                tail invalid_character();
+            }
+            "#" { tail scan_hash(next); }
+            "" { tail "EndOfFile"; }
+        }
+        scratch joined = c + next + src[pos + 2];
+        purrhaps !(joined ~ OPERATORS) {
+            amew joined = c + next;
+            purrhaps !(joined ~ OPERATORS) { amew joined = c; }
+        }
+        purrhaps joined ~ OPERATORS { tail take(length(joined), OPERATORS[joined]); }
+
+        purrhaps c == "\u{FFFD}" {
+            fail(1490, 0, 0);
+            amew pos = end;
+            tail "NonTextFileMarkerTrivia";
+        }
+        purrhaps c ~ BLANKS {
+            skip_blanks();
+            tail trivia("WhitespaceTrivia");
+        }
+        purrhaps c ~ LINE_BREAKS {
+            amew flags = flags | PRECEDING_LINE_BREAK;
+            amew pos = pos + 1;
+            tail mew;
+        }
+        tail invalid_character();
+    }
+
+    pawction trivia(kind) {
+        tail purrhaps skip_trivia { mew } meowtually { kind };
+    }
+
+    pawction invalid_character() {
+        fail(1127, pos, 1);
+        amew pos = pos + 1;
+        tail "Unknown";
+    }
+
+    // `#name`, or the `#!` line of a script.
+    pawction scan_hash(next) {
+        purrhaps next == "!" {
+            purrhaps pos == 0 {
+                skip_line();
+                tail mew;
+            }
+            fail(18026, pos, 2);
+            amew pos = pos + 2;
+            tail "Unknown";
+        }
+        purrhaps !scan_identifier(1, clawful) {
+            fail(1127, pos - 1, 1);
+            amew value = "#";
+        }
+        tail "PrivateIdentifier";
+    }
+
+    // ---- Reading a token again ------------------------------------------------------------------
+    //
+    // What a character means can depend on where the parser is, so the parser asks for another
+    // reading of the token it has.
+
+    pawction re_scan_less_than_token() {
+        purrhaps token != "LessThanLessThanToken" { tail token; }
+        amew pos = start + 1;
+        tail become("LessThanToken");
+    }
+
+    // `>`, `>>`, `>>>` and those with `=`.
+    pawction re_scan_greater_than_token() {
+        purrhaps token != "GreaterThanToken" { tail token; }
+        amew pos = start + 1;
+        scratch kind = "GreaterThan";
+        fur i ~ 2 {
+            purrhaps src[pos] == ">" {
+                amew kind = kind + "GreaterThan";
+                amew pos = pos + 1;
+            }
+        }
+        purrhaps src[pos] == "=" {
+            amew kind = kind + "Equals";
+            amew pos = pos + 1;
+        }
+        tail become(kind + "Token");
+    }
+
+    pawction re_scan_asterisk_equals_token() {
+        assert(token == "AsteriskEqualsToken", "only a `*=` can be read again as `=`");
+        amew pos = start + 1;
+        tail become("EqualsToken");
+    }
+
+    pawction re_scan_question_token() {
+        assert(token == "QuestionQuestionToken", "only a `??` can be read again as `?`");
+        amew pos = start + 1;
+        tail become("QuestionToken");
+    }
+
+    pawction re_scan_hash_token() {
+        purrhaps token != "PrivateIdentifier" { tail token; }
+        amew pos = start + 1;
+        tail become("HashToken");
+    }
+
+    // At a backtick, or at the `}` that ends a substitution.
+    pawction re_scan_template_token(is_tagged) {
+        amew pos = start;
+        tail scan_template(!is_tagged);
+    }
+
+    // Reads a regular expression where `/` or `/=` can't be a division.
+    pawction re_scan_slash_token(report_errors) {
+        purrhaps token != "SlashToken" && token != "SlashEqualsToken" { tail token; }
+        scratch body = start + 1;
+        scratch in_class = clawful;
+        amew pos = body;
+        furrever {
+            scratch c = src[pos];
+            purrhaps c == "" || c == "\n" || c == "\r" {
+                amew flags = flags | UNTERMINATED;
+                hiss;
+            }
+            purrhaps c == "/" && !in_class { hiss; }
+            sniff c {
+                "[" { amew in_class = purrfect; }
+                "]" { amew in_class = clawful; }
+                "\\" {
+                    scratch escaped = src[pos + 1];
+                    purrhaps escaped != "" && escaped != "\n" && escaped != "\r" { amew pos = pos + 1; }
+                }
+            }
+            amew pos = pos + 1;
+        }
+        purrhaps flags & UNTERMINATED != 0 {
+            recover_regex_end(body, pos);
+            fail(1161, start, pos - start);
+        } meowtually {
+            amew pos = pos + 1;
+            scan_regex_flags(report_errors);
+        }
+        amew value = slice(text, start, pos);
+        tail become("RegularExpressionLiteral");
+    }
+
+    // Where a regular expression without a closing `/` was most likely meant to end: before a
+    // bracket that it didn't open, leaving out the blanks and semicolons at the end.
+    pawction recover_regex_end(body, limit) {
+        scratch in_escape = clawful;
+        scratch in_quantifier = clawful;
+        scratch classes = 0;
+        scratch groups = 0;
+        amew pos = body;
+        furrever pos < limit {
+            scratch c = src[pos];
+            purrhaps in_escape {
+                amew in_escape = clawful;
+            } meowtually purrhaps c == "\\" {
+                amew in_escape = purrfect;
+            } meowtually purrhaps c == "[" {
+                amew classes = classes + 1;
+            } meowtually purrhaps c == "]" && classes > 0 {
+                amew classes = classes - 1;
+            } meowtually purrhaps classes == 0 {
+                purrhaps c == "{" {
+                    amew in_quantifier = purrfect;
+                } meowtually purrhaps c == "}" && in_quantifier {
+                    amew in_quantifier = clawful;
+                } meowtually purrhaps !in_quantifier {
+                    purrhaps c == "(" {
+                        amew groups = groups + 1;
+                    } meowtually purrhaps c == ")" && groups > 0 {
+                        amew groups = groups - 1;
+                    } meowtually purrhaps c == ")" || c == "]" || c == "}" {
+                        hiss;
+                    }
+                }
+            }
+            amew pos = pos + 1;
+        }
+        furrever pos > body && (is_white_space(src[pos - 1]) || src[pos - 1] == ";") {
+            amew pos = pos - 1;
+        }
+    }
+
+    pawction scan_regex_flags(report_errors) {
+        scratch seen = {};
+        furrever is_name_part(src[pos]) {
+            scratch flag = src[pos];
+            purrhaps report_errors {
+                purrhaps !(flag ~ REGEX_FLAGS) {
+                    fail(1499, pos, 1);
+                } meowtually purrhaps flag ~ seen {
+                    fail(1500, pos, 1);
+                } meowtually purrhaps flag == "u" && "v" ~ seen || flag == "v" && "u" ~ seen {
+                    fail(1502, pos, 1);
+                } meowtually {
+                    amew seen[flag] = purrfect;
+                }
+            }
+            amew pos = pos + 1;
+        }
+    }
+
+    // ---- JSX ------------------------------------------------------------------------------------
+
+    // The next token among the children of an element. Blanks with a line break in them get a kind
+    // of their own, because they don't show. `multiline` is whether text may go on after a line.
+    pawction scan_jsx_token(multiline) {
+        amew full_start = pos;
+        amew start = pos;
+        sniff src[pos] {
+            "" { tail become("EndOfFile"); }
+            "<" {
+                purrhaps src[pos + 1] == "/" { tail take(2, "LessThanSlashToken"); }
+                tail take(1, "LessThanToken");
+            }
+            "{" { tail take(1, "OpenBraceToken"); }
+        }
+        // 0 before anything else, -1 after a line break, then the place of the last visible one.
+        scratch visible = 0;
+        furrever pos < end {
+            scratch c = src[pos];
+            purrhaps c == "{" { hiss; }
+            purrhaps c == "<" {
+                purrhaps at_conflict_marker(pos) {
+                    skip_conflict_marker();
+                    tail become("ConflictMarkerTrivia");
+                }
+                hiss;
+            }
+            purrhaps c == ">" { fail(1382, pos, 1); }
+            purrhaps c == "}" { fail(1381, pos, 1); }
+            scratch breaks = c ~ LINE_BREAKS;
+            purrhaps breaks && visible == 0 {
+                amew visible = -1;
+            } meowtually purrhaps breaks && !multiline && visible > 0 {
+                hiss;
+            } meowtually purrhaps !is_white_space(c) {
+                amew visible = pos;
+            }
+            amew pos = pos + 1;
+        }
+        amew value = slice(text, full_start, pos);
+        tail become(purrhaps visible == -1 { "JsxTextAllWhiteSpaces" } meowtually { "JsxText" });
+    }
+
+    pawction re_scan_jsx_token(multiline) {
+        amew pos = full_start;
+        tail scan_jsx_token(multiline);
+    }
+
+    // Goes on with a name that JSX lets contain `-`.
+    pawction scan_jsx_identifier() {
+        purrhaps !is_identifier_or_keyword(token) { tail token; }
+        scratch parts = scan_identifier_parts(purrfect);
+        purrhaps parts == "" { tail token; }
+        amew value = value + parts;
+        tail become(identifier_kind(value));
+    }
+
+    pawction scan_jsx_attribute_value() {
+        amew full_start = pos;
+        furrever is_white_space(src[pos]) { amew pos = pos + 1; }
+        amew start = pos;
+        purrhaps src[pos] != "\"" && src[pos] != "'" { tail scan(); }
+        amew value = scan_string(purrfect);
+        tail become("StringLiteral");
+    }
+
+    pawction re_scan_jsx_attribute_value() {
+        amew pos = full_start;
+        tail scan_jsx_attribute_value();
+    }
+
+    // ---- JSDoc ----------------------------------------------------------------------------------
+
+    pawction scan_jsdoc_token() {
+        amew full_start = pos;
+        amew start = pos;
+        amew flags = 0;
+        scratch c = src[pos];
+        purrhaps scan_identifier(0, purrfect) { tail become(identifier_kind(value)); }
+        purrhaps c ~ JSDOC_TOKENS { tail take(1, JSDOC_TOKENS[c]); }
+        sniff c {
+            "" { tail become("EndOfFile"); }
+            " ", "\t", "\u{B}", "\u{C}" {
+                skip_blanks();
+                tail become("WhitespaceTrivia");
+            }
+            "\n", "\r" {
+                amew flags = flags | PRECEDING_LINE_BREAK;
+                tail take(purrhaps c == "\r" && src[pos + 1] == "\n" { 2 } meowtually { 1 }, "NewLineTrivia");
+            }
+        }
+        tail take(1, "Unknown");
+    }
+
+    // The text of a comment up to a line break, a backtick, or (outside backticks) a `{` or a tag.
+    pawction scan_jsdoc_comment_text_token(in_backticks) {
+        amew full_start = pos;
+        amew start = pos;
+        amew flags = 0;
+        furrever pos < end {
+            scratch c = src[pos];
+            purrhaps c ~ LINE_BREAKS || c == "`" { hiss; }
+            purrhaps !in_backticks {
+                purrhaps c == "{" { hiss; }
+                purrhaps c == "@" && pos > 0 && src[pos - 1] ~ BLANKS && is_name_start(src[pos + 1]) { hiss; }
+            }
+            amew pos = pos + 1;
+        }
+        purrhaps pos == start { tail scan_jsdoc_token(); }
+        amew value = slice(text, start, pos);
+        tail become("JSDocCommentTextToken");
+    }
+
+    pawction set_skip_jsdoc_leading_asterisks(skip) {
+        amew skip_asterisks = skip_asterisks + (purrhaps skip { 1 } meowtually { -1 });
+    }
+
+    // ---- State ----------------------------------------------------------------------------------
+
+    // Remembers this place, for `rewind` to come back to when a guess turns out wrong.
+    pawction mark() {
+        tail {
+            pos, full_start, start, token, value, flags, skip_asterisks,
+            directives: length(directives),
+        };
+    }
+
+    pawction rewind(state) {
+        amew pos = state's pos;
+        amew full_start = state's full_start;
+        amew start = state's start;
+        amew token = state's token;
+        amew value = state's value;
+        amew flags = state's flags;
+        amew skip_asterisks = state's skip_asterisks;
+        amew directives = slice(directives, 0, state's directives);
+    }
+
+    // Goes to a place in the text, as if nothing had been read yet.
+    pawction reset(at) {
+        assert(at >= 0 && at <= end, "there is no such place in the text");
+        amew pos = at;
+        amew full_start = at;
+        amew start = at;
+        amew token = "Unknown";
+        amew value = "";
+        amew flags = 0;
+    }
+
+    tail {
+        token: pawction() { token },
+        value: pawction() { value },
+        flags: pawction() { flags },
+        full_start: pawction() { full_start },
+        start: pawction() { start },
+        end: pawction() { pos },
+        text: pawction() { slice(text, start, pos) },
+        directives: pawction() { directives },
+        set_jsx: pawction(on) { amew jsx = on; },
+        set_skip_trivia: pawction(on) { amew skip_trivia = on; },
+        scan,
+        re_scan_less_than_token,
+        re_scan_greater_than_token,
+        re_scan_asterisk_equals_token,
+        re_scan_question_token,
+        re_scan_hash_token,
+        re_scan_template_token,
+        re_scan_slash_token,
+        scan_jsx_token,
+        re_scan_jsx_token,
+        scan_jsx_identifier,
+        scan_jsx_attribute_value,
+        re_scan_jsx_attribute_value,
+        scan_jsdoc_token,
+        scan_jsdoc_comment_text_token,
+        set_skip_jsdoc_leading_asterisks,
+        mark,
+        rewind,
+        reset,
+    };
+}

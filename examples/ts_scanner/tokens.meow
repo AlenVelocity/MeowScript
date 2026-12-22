@@ -1,0 +1,83 @@
+// Reads a whole file of TypeScript with the scanner.
+//
+// Some tokens depend on where the parser is. There's no parser here, so this makes the two choices
+// that matter most: it counts braces to find where a template goes on, and it guesses from the
+// token before a `/` whether that starts a regular expression.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "./scanner";
+
+// After one of these, `/` divides. A `)` or `}` can also end the head of an `if` or a block, where
+// it wouldn't: that takes a parser to tell.
+scratch ENDS_EXPRESSION = {
+    Identifier: purrfect, PrivateIdentifier: purrfect, NumericLiteral: purrfect,
+    BigIntLiteral: purrfect, StringLiteral: purrfect, RegularExpressionLiteral: purrfect,
+    NoSubstitutionTemplateLiteral: purrfect, TemplateTail: purrfect, CloseParenToken: purrfect,
+    CloseBracketToken: purrfect, CloseBraceToken: purrfect, PlusPlusToken: purrfect,
+    MinusMinusToken: purrfect, ThisKeyword: purrfect, SuperKeyword: purrfect,
+    NullKeyword: purrfect, TrueKeyword: purrfect, FalseKeyword: purrfect,
+};
+
+// Words that are only keywords in some places, so mostly names.
+scratch RESERVED = {
+    BreakKeyword: purrfect, CaseKeyword: purrfect, CatchKeyword: purrfect, ClassKeyword: purrfect,
+    ConstKeyword: purrfect, ContinueKeyword: purrfect, DebuggerKeyword: purrfect,
+    DefaultKeyword: purrfect, DeleteKeyword: purrfect, DoKeyword: purrfect, ElseKeyword: purrfect,
+    EnumKeyword: purrfect, ExportKeyword: purrfect, ExtendsKeyword: purrfect,
+    FinallyKeyword: purrfect, ForKeyword: purrfect, FunctionKeyword: purrfect, IfKeyword: purrfect,
+    ImportKeyword: purrfect, InKeyword: purrfect, InstanceOfKeyword: purrfect, NewKeyword: purrfect,
+    ReturnKeyword: purrfect, SwitchKeyword: purrfect, ThrowKeyword: purrfect, TryKeyword: purrfect,
+    TypeOfKeyword: purrfect, VarKeyword: purrfect, VoidKeyword: purrfect, WhileKeyword: purrfect,
+    WithKeyword: purrfect, AwaitKeyword: purrfect, YieldKeyword: purrfect,
+};
+
+scratch HAS_VALUE = {
+    PrivateIdentifier: purrfect, NumericLiteral: purrfect, BigIntLiteral: purrfect,
+    StringLiteral: purrfect, RegularExpressionLiteral: purrfect,
+    NoSubstitutionTemplateLiteral: purrfect, TemplateHead: purrfect, TemplateMiddle: purrfect,
+    TemplateTail: purrfect, JsxText: purrfect, JsxTextAllWhiteSpaces: purrfect,
+    JSDocCommentTextToken: purrfect,
+};
+
+// Whether the scanner's `value` belongs to a token like this, not to an earlier one.
+pawction has_value(kind) {
+    tail kind ~ HAS_VALUE || is_identifier_or_keyword(kind);
+}
+
+pawction ends_expression(kind) {
+    tail kind ~ ENDS_EXPRESSION || ends_with(kind, "Keyword") && !(kind ~ RESERVED);
+}
+
+// Calls `visit` with the scanner at each token, the last one being `EndOfFile`.
+pawction each_token(scanner, visit) {
+    // One for each open brace: mew, or `{ tagged }` if it's a substitution in a template.
+    scratch braces = [];
+    scratch before = "";
+    furrever {
+        scratch kind = scanner's scan();
+        sniff kind {
+            "SlashToken", "SlashEqualsToken" {
+                purrhaps !ends_expression(before) { amew kind = scanner's re_scan_slash_token(purrfect); }
+            }
+            "NoSubstitutionTemplateLiteral", "TemplateHead" {
+                // A template right after an expression is an argument to it.
+                scratch tagged = ends_expression(before);
+                purrhaps !tagged && scanner's flags() & CONTAINS_INVALID_ESCAPE != 0 {
+                    amew kind = scanner's re_scan_template_token(clawful);
+                }
+                purrhaps kind == "TemplateHead" { push(braces, { tagged }); }
+            }
+            "OpenBraceToken" { push(braces, mew); }
+            "CloseBraceToken" {
+                purrhaps length(braces) > 0 {
+                    scratch opened = braces[-1];
+                    purrhaps opened { amew kind = scanner's re_scan_template_token(opened's tagged); }
+                    purrhaps kind != "TemplateMiddle" { pounce(braces); }
+                }
+            }
+        }
+        visit(scanner);
+        purrhaps kind == "EndOfFile" { tail mew; }
+        amew before = kind;
+    }
+}
