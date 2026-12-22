@@ -5,16 +5,31 @@ use crate::error::{Error, Result};
 use crate::lexer::tokenize;
 use crate::span::Span;
 use crate::token::{Token, TokenKind};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 pub fn parse(source: &str) -> Result<Program> {
     let tokens = tokenize(source)?;
-    Parser { tokens, pos: 0 }.program()
+    Parser {
+        tokens,
+        pos: 0,
+        depth: 0,
+    }
+    .program()
 }
+
+/// The parser and the compiler recurse once per level, so a program can't be nested without limit.
+/// In a browser there is much less stack for that: a Safari worker's ends after 81 levels.
+const MAX_NESTING: usize = if cfg!(target_family = "wasm") {
+    60
+} else {
+    200
+};
 
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
+    depth: usize,
 }
 
 impl Parser {
@@ -97,6 +112,19 @@ impl Parser {
         if self.at_eof() { err.incomplete() } else { err }
     }
 
+    fn nested<T>(&mut self, parse: impl FnOnce(&mut Self) -> Result<T>) -> Result<T> {
+        if self.depth == MAX_NESTING {
+            return Err(Error::syntax(
+                format!("this is nested more than {MAX_NESTING} levels deep"),
+                self.peek().span,
+            ));
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
+
     fn program(&mut self) -> Result<Program> {
         let mut stmts = Vec::new();
         while !self.at_eof() {
@@ -125,6 +153,10 @@ impl Parser {
     }
 
     fn statement(&mut self) -> Result<Stmt> {
+        self.nested(Self::statement_inner)
+    }
+
+    fn statement_inner(&mut self) -> Result<Stmt> {
         let start = self.peek().span;
         let kind = match self.peek_kind() {
             TokenKind::Scratch => self.let_stmt()?,
@@ -285,6 +317,10 @@ impl Parser {
     }
 
     fn expression(&mut self, min_bp: u8) -> Result<Expr> {
+        self.nested(|p| p.expression_inner(min_bp))
+    }
+
+    fn expression_inner(&mut self, min_bp: u8) -> Result<Expr> {
         let mut left = self.unary()?;
         while let Some(op) = binary_op(self.peek_kind()) {
             let (lbp, rbp) = op.binding_power();
@@ -314,7 +350,7 @@ impl Parser {
             _ => return self.postfix_chain(),
         };
         let start = self.advance().span;
-        let operand = self.unary()?;
+        let operand = self.nested(Self::unary)?;
         let span = start.to(operand.span);
         Ok(Expr {
             kind: ExprKind::Unary {
@@ -410,12 +446,10 @@ impl Parser {
             }
             TokenKind::LParen => {
                 self.advance();
-                let inner = self.expression(0)?;
+                let mut inner = self.expression(0)?;
                 let close = self.expect(&TokenKind::RParen, "to close the parenthesis")?;
-                return Ok(Expr {
-                    kind: inner.kind,
-                    span: span.to(close.span),
-                });
+                inner.span = span.to(close.span);
+                return Ok(inner);
             }
             TokenKind::LBracket => {
                 self.advance();
@@ -433,6 +467,7 @@ impl Parser {
             TokenKind::LBrace => return self.object_literal(),
             TokenKind::Pawction => return self.function_expr(),
             TokenKind::Purrhaps => return self.if_expr(),
+            TokenKind::Sniff => return self.switch_expr(),
             TokenKind::Meowtually => {
                 return Err(self.error_here("`meowtually` needs a `purrhaps` before it"));
             }
@@ -452,31 +487,109 @@ impl Parser {
     }
 
     fn if_expr(&mut self) -> Result<Expr> {
-        let start = self.advance().span;
-        let cond = self.expression(0)?;
-        let then = self.block("to start the `purrhaps` body")?;
-        let mut end = then.span;
-        let otherwise = if self.eat(&TokenKind::Meowtually).is_some() {
-            if self.at(&TokenKind::Purrhaps) {
-                let nested = self.if_expr()?;
-                end = nested.span;
-                Some(Box::new(Else::If(nested)))
-            } else {
-                let block = self.block("after `meowtually`")?;
-                end = block.span;
-                Some(Box::new(Else::Block(block)))
+        let mut arms = Vec::new();
+        let mut last = None;
+        loop {
+            let start = self.advance().span;
+            let cond = self.expression(0)?;
+            let then = self.block("to start the `purrhaps` body")?;
+            arms.push((start, cond, then));
+            if self.eat(&TokenKind::Meowtually).is_none() {
+                break;
             }
-        } else {
-            None
+            if !self.at(&TokenKind::Purrhaps) {
+                last = Some(self.block("after `meowtually`")?);
+                break;
+            }
+        }
+        let end = match (&last, arms.last()) {
+            (Some(block), _) | (None, Some((_, _, block))) => block.span,
+            (None, None) => unreachable!("there is always a first `purrhaps`"),
         };
+        let mut otherwise = last.map(Else::Block);
+        for (start, cond, then) in arms.into_iter().rev() {
+            otherwise = Some(Else::If(Expr {
+                kind: ExprKind::If {
+                    cond: Box::new(cond),
+                    then,
+                    otherwise: otherwise.map(Box::new),
+                },
+                span: start.to(end),
+            }));
+        }
+        match otherwise {
+            Some(Else::If(expr)) => Ok(expr),
+            _ => unreachable!("there is always a first `purrhaps`"),
+        }
+    }
+
+    fn switch_expr(&mut self) -> Result<Expr> {
+        let start = self.advance().span;
+        let subject = self.expression(0)?;
+        let open = self.expect(&TokenKind::LBrace, "to start the `sniff` body")?;
+        let mut arms: Vec<SwitchArm> = Vec::new();
+        let mut seen = HashSet::new();
+        let mut otherwise = None;
+        while !self.at(&TokenKind::RBrace) {
+            if self.at_eof() {
+                return Err(
+                    Error::syntax("this `sniff` never closes; it needs a `}`", open.span)
+                        .incomplete(),
+                );
+            }
+            if self.eat(&TokenKind::Meowtually).is_some() {
+                otherwise = Some(self.block("after `meowtually`")?);
+                if !self.at(&TokenKind::RBrace) && !self.at_eof() {
+                    return Err(self.error_here("`meowtually` comes last in a `sniff`"));
+                }
+                continue;
+            }
+            let mut labels = vec![self.switch_label(&mut seen)?];
+            while self.eat(&TokenKind::Comma).is_some() {
+                labels.push(self.switch_label(&mut seen)?);
+            }
+            let body = self.block("after the scents to sniff for")?;
+            arms.push(SwitchArm { labels, body });
+        }
+        let close = self.advance();
         Ok(Expr {
-            kind: ExprKind::If {
-                cond: Box::new(cond),
-                then,
+            kind: ExprKind::Switch {
+                subject: Box::new(subject),
+                arms,
                 otherwise,
             },
-            span: start.to(end),
+            span: start.to(close.span),
         })
+    }
+
+    fn switch_label(&mut self, seen: &mut HashSet<String>) -> Result<Expr> {
+        let minus = self.eat(&TokenKind::Minus);
+        let tok = self.peek().clone();
+        let kind = match (&minus, tok.kind) {
+            (None, TokenKind::Str(s)) => ExprKind::Str(s.into()),
+            (None, TokenKind::Number(n)) => ExprKind::Number(n),
+            (Some(_), TokenKind::Number(n)) => ExprKind::Number(-n),
+            (None, TokenKind::Purrfect) => ExprKind::Bool(true),
+            (None, TokenKind::Clawful) => ExprKind::Bool(false),
+            (None, TokenKind::Mew) => ExprKind::Null,
+            (_, other) => {
+                return Err(self.error_here(format!(
+                    "`sniff` compares with plain values, such as \"tuna\" or 9, found {other}"
+                )));
+            }
+        };
+        self.advance();
+        let label = Expr {
+            kind,
+            span: minus.map_or(tok.span, |m| m.span.to(tok.span)),
+        };
+        if !seen.insert(format!("{:?}", label.kind)) {
+            return Err(Error::syntax(
+                "this `sniff` already has a block for that",
+                label.span,
+            ));
+        }
+        Ok(label)
     }
 
     fn function_expr(&mut self) -> Result<Expr> {
@@ -552,12 +665,10 @@ impl Parser {
                     span: key_tok.span,
                 },
                 TokenKind::LBracket => {
-                    let inner = self.expression(0)?;
+                    let mut inner = self.expression(0)?;
                     let close = self.expect(&TokenKind::RBracket, "to close the computed key")?;
-                    Expr {
-                        kind: inner.kind,
-                        span: key_tok.span.to(close.span),
-                    }
+                    inner.span = key_tok.span.to(close.span);
+                    inner
                 }
                 TokenKind::Eof => {
                     return Err(
@@ -714,19 +825,19 @@ mod tests {
         let ExprKind::If {
             otherwise: Some(else1),
             ..
-        } = e.kind
+        } = &e.kind
         else {
             panic!()
         };
-        let Else::If(nested) = *else1 else { panic!() };
+        let Else::If(nested) = &**else1 else { panic!() };
         let ExprKind::If {
             otherwise: Some(else2),
             ..
-        } = nested.kind
+        } = &nested.kind
         else {
             panic!()
         };
-        assert!(matches!(*else2, Else::Block(_)));
+        assert!(matches!(**else2, Else::Block(_)));
     }
 
     #[test]
@@ -766,6 +877,55 @@ mod tests {
         assert!(parse(r#"scratch c = { name: "Tom", "age": 3, 1: 2, [k]: v, short, };"#).is_ok());
         assert!(parse("scratch c = {};").is_ok());
         assert!(parse("scratch c = { 1 + 1: 2 };").is_err());
+    }
+
+    #[test]
+    fn sniff_takes_plain_values_once_each() {
+        let e = parse_expr("sniff x { 1, -2 { a } \"b\", mew { c } meowtually { d } }");
+        let ExprKind::Switch {
+            arms, otherwise, ..
+        } = &e.kind
+        else {
+            panic!()
+        };
+        assert_eq!(arms[0].labels[1].kind, ExprKind::Number(-2.0));
+        assert_eq!((arms.len(), otherwise.is_some()), (2, true));
+        let message = |src: &str| parse(src).unwrap_err().message;
+        assert!(message("sniff x { 1 {} 1.0 {} }").contains("already"));
+        assert!(message("sniff x { y {} }").contains("plain values"));
+        assert!(message("sniff x { meowtually {} 1 {} }").contains("last"));
+        assert!(parse("sniff x { 1 { a }").unwrap_err().incomplete);
+        assert!(parse("sniff x {} meow(1);").is_ok());
+    }
+
+    #[test]
+    fn nesting_has_a_limit_and_chains_have_none() {
+        // Frames are several times as large without optimization.
+        let thread = std::thread::Builder::new().stack_size(16 << 20);
+        let test = thread.spawn(check_nesting_and_chains).unwrap();
+        test.join().unwrap();
+    }
+
+    fn check_nesting_and_chains() {
+        let deep = |open: &str, close: &str, n: usize| open.repeat(n) + "1" + &close.repeat(n);
+        for (open, close) in [
+            ("(", ")"),
+            ("[", "]"),
+            ("!", ""),
+            ("purrhaps 1 {", "}"),
+            ("f(", ")"),
+        ] {
+            assert!(parse(&deep(open, close, 90)).is_ok());
+            let e = parse(&deep(open, close, 100_000)).unwrap_err();
+            assert!(e.message.contains("nested"), "{}", e.message);
+        }
+        for link in ["+1", "[0]", "()", "'s x", " purrhaps 1 {} meowtually"] {
+            let chain = |n: usize| match link.ends_with("meowtually") {
+                true => link.repeat(n) + "{}",
+                false => "f".to_string() + &link.repeat(n),
+            };
+            assert!(parse(&chain(100_000)).is_ok(), "{link}");
+        }
     }
 
     #[test]

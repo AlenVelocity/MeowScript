@@ -1,44 +1,117 @@
-//! Tree-walking evaluator. `tail`, `hiss`, `continue`, and errors travel up through the `Err`
-//! side of [`Flow`], so the happy path only deals with values.
+//! Runs [`crate::code`]. The values that steps work on and the calls that are going on are kept in
+//! two lists, so how deep a program can recurse doesn't depend on the stack of the thread, which
+//! in a browser is small. Only a built-in that calls a pawction, and a `pawckage` of a file, make
+//! [`Interpreter::execute`] call itself.
 
-use crate::ast::*;
-use crate::env::Env;
+use crate::ast::BinaryOp;
+use crate::code::*;
+use crate::compile::{Words, compile};
 use crate::error::{Error, Result};
 use crate::host::Host;
+use crate::module::{Loaded, Module};
 use crate::parser::parse;
 use crate::rng::Rng;
-use crate::span::Span;
+use crate::span::{SourceFile, Span};
 use crate::stdlib;
-use crate::value::{Closure, Value, format_number};
-use indexmap::IndexMap;
+use crate::text::Str;
+use crate::value::{
+    Captured, Closure, Map, Shared, Value, check_item_count, check_text_size, format_number,
+};
+use std::collections::HashMap;
 use std::rc::Rc;
 
-pub const MAX_CALL_DEPTH: usize = 1000;
+pub const MAX_CALL_DEPTH: usize = 10_000;
 const MAX_IMPORT_DEPTH: usize = 32;
+/// What a thread can be expected to have when nobody says. See [`Interpreter::set_stack_budget`].
+const DEFAULT_STACK_BUDGET: usize = 1024 * 1024;
 
-enum Interrupt {
-    Return(Value),
-    Break(Span),
-    Continue(Span),
-    Error(Error),
+enum Slot {
+    Empty,
+    Value(Value),
+    Shared(Rc<Shared>),
+    Walk(Box<Walk>),
 }
 
-impl From<Error> for Interrupt {
-    fn from(e: Error) -> Self {
-        Interrupt::Error(e)
+/// What is left of the thing a `fur` goes over.
+enum Walk {
+    Count { next: f64, end: f64 },
+    Items(std::vec::IntoIter<Value>),
+    Letters { text: Str, at: usize },
+    Keys(std::vec::IntoIter<Str>),
+}
+
+impl Walk {
+    /// The items as they are now: the loop's body may change the furrball.
+    fn over(value: Value) -> Result<Walk> {
+        Ok(match value {
+            Value::Number(n) if n >= 0.0 && n.fract() == 0.0 => Walk::Count { next: 0.0, end: n },
+            Value::Number(n) => {
+                return Err(Error::type_(format!(
+                    "`fur` over a number counts from 0 up to it, so it needs a whole number of at least 0, not {}",
+                    format_number(n)
+                )));
+            }
+            Value::Array(items) => Walk::Items(items.borrow().clone().into_iter()),
+            Value::Str(text) => Walk::Letters { text, at: 0 },
+            Value::Object(map) => {
+                let keys: Vec<Str> = map.borrow().keys().cloned().collect();
+                Walk::Keys(keys.into_iter())
+            }
+            other => {
+                return Err(Error::type_(format!(
+                    "`fur` can walk over a furrball, whiskers, object, or number, not a {}",
+                    other.type_name()
+                )));
+            }
+        })
+    }
+
+    fn next(&mut self) -> Option<Value> {
+        match self {
+            Walk::Count { next, end } => {
+                let i = *next;
+                *next += 1.0;
+                (i < *end).then_some(Value::Number(i))
+            }
+            Walk::Items(items) => items.next(),
+            Walk::Letters { text, at } => {
+                let letter = text[*at..].chars().next()?;
+                *at += letter.len_utf8();
+                Some(Value::Str(Str::from_char(letter)))
+            }
+            Walk::Keys(keys) => keys.next().map(Value::Str),
+        }
     }
 }
 
-type Flow<T> = std::result::Result<T, Interrupt>;
+/// A call that is going on.
+struct Call {
+    closure: Rc<Closure>,
+    /// Where its slots start on the stack. The values it works on come after them, and the slot
+    /// before them is where its own value goes.
+    base: usize,
+    /// The number of the next step.
+    at: usize,
+}
 
 pub struct Interpreter {
     host: Box<dyn Host>,
-    prelude: Env,
-    env: Env,
+    module: Rc<Module>,
+    /// The files that have been imported, by their full path.
+    loaded: HashMap<String, Loaded>,
+    /// The files whose import is still going on, with the path that asked for each.
+    loading: Vec<(String, String)>,
+    words: Words,
     rng: Rng,
-    call_depth: usize,
-    import_depth: usize,
-    base_dir: Option<String>,
+    stack: Vec<Slot>,
+    /// The calls that wait for the one that is running.
+    calls: Vec<Call>,
+    /// How many calls are going on, and how many of them a built-in or a `pawckage` made.
+    depth: usize,
+    nested: usize,
+    stack_budget: usize,
+    /// The address that the native stack must not grow past.
+    stack_floor: usize,
 }
 
 impl Interpreter {
@@ -48,17 +121,19 @@ impl Interpreter {
 
     pub fn with_boxed_host(mut host: Box<dyn Host>) -> Self {
         let seed = host.random_seed();
-        let prelude = Env::new();
-        stdlib::install_prelude(&prelude);
-        let env = prelude.child();
         Self {
             host,
-            prelude,
-            env,
+            module: Module::new(None),
+            loaded: HashMap::new(),
+            loading: Vec::new(),
+            words: Words::default(),
             rng: Rng::seeded(seed),
-            call_depth: 0,
-            import_depth: 0,
-            base_dir: None,
+            stack: Vec::new(),
+            calls: Vec::new(),
+            depth: 0,
+            nested: 0,
+            stack_budget: DEFAULT_STACK_BUDGET,
+            stack_floor: 0,
         }
     }
 
@@ -76,468 +151,646 @@ impl Interpreter {
 
     /// Where relative `pawckage "./file.meow"` paths resolve from.
     pub fn set_base_dir(&mut self, dir: Option<String>) {
-        self.base_dir = dir;
+        self.module.set_dir(dir);
+    }
+
+    /// How many bytes of the thread's stack a program may use. Pawctions don't need any to call
+    /// each other, but a built-in that calls a pawction does, and so does a `pawckage` of a file.
+    /// A program that needs more gets an error. Leave some of the real stack out of the budget, a
+    /// few hundred kilobytes, for whatever runs below the last check. WebAssembly has a stack
+    /// that can't be measured, so there this does nothing and a fixed number of calls is allowed.
+    pub fn set_stack_budget(&mut self, bytes: usize) {
+        self.stack_budget = bytes;
     }
 
     /// Runs in the current global scope, so a REPL can call it repeatedly. Returns the value of
     /// the last expression statement.
     pub fn run(&mut self, source: &str) -> Result<Value> {
-        let program = parse(source)?;
-        self.exec_program(&program)
+        let file = Rc::new(SourceFile {
+            name: None,
+            text: source.to_string(),
+        });
+        let module = self.module.clone();
+        self.run_file(&file, &module)
     }
 
-    pub fn call(&mut self, callee: Value, args: Vec<Value>, span: Option<Span>) -> Result<Value> {
-        let attach = |e: Error| match span {
-            Some(s) => e.or_at(s),
-            None => e,
+    /// Calls a pawction from a built-in. `span` is where the call is, if the program made it.
+    pub fn call(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
+        let Value::Function(closure) = callee else {
+            return self.call_other(callee, args, span);
         };
-        match callee {
-            Value::Builtin(b) => {
-                if !b.arity.accepts(args.len()) {
-                    return Err(attach(Error::arity(format!(
-                        "`{}` takes {}, but got {}",
-                        b.name,
-                        b.arity.describe(),
-                        args.len()
-                    ))));
+        let below = self.stack.len();
+        self.stack.push(Slot::Empty);
+        self.stack.extend(args.iter().cloned().map(Slot::Value));
+        let result = match self.start(closure.clone(), below + 1) {
+            Ok(call) => self.execute(call).map_err(|mut e| {
+                if let Some(span) = span {
+                    e.passed(closure.code.name.clone(), span);
                 }
-                (b.func)(self, args).map_err(attach)
-            }
-            Value::Function(closure) => {
-                let def = &closure.def;
-                let name = def
-                    .name
-                    .as_deref()
-                    .map_or("this pawction".to_string(), |n| format!("`{n}`"));
-                if def.params.len() != args.len() {
-                    let n = def.params.len();
-                    return Err(attach(Error::arity(format!(
-                        "{name} takes {n} argument{}, but got {}",
-                        if n == 1 { "" } else { "s" },
-                        args.len()
-                    ))));
-                }
-                if self.call_depth >= MAX_CALL_DEPTH {
-                    return Err(attach(Error::runtime(format!(
-                        "pawctions are nested more than {MAX_CALL_DEPTH} calls deep; is there a recursion with no way out?"
-                    ))));
-                }
-                let env = closure.env.child();
-                for (param, arg) in def.params.iter().zip(args) {
-                    env.define(param.name.clone(), arg);
-                }
-                self.call_depth += 1;
-                let saved = std::mem::replace(&mut self.env, env);
-                let result = self.exec_stmts(&def.body.stmts);
-                self.env = saved;
-                self.call_depth -= 1;
-                match result {
-                    Ok(v) | Err(Interrupt::Return(v)) => Ok(v),
-                    Err(Interrupt::Error(e)) => Err(e),
-                    Err(Interrupt::Break(s)) => {
-                        Err(Error::runtime("`hiss` only works inside a loop").at(s))
-                    }
-                    Err(Interrupt::Continue(s)) => {
-                        Err(Error::runtime("`continue` only works inside a loop").at(s))
-                    }
-                }
-            }
-            other => Err(attach(Error::type_(format!(
-                "only pawctions can be called, and this is a {}",
-                other.type_name()
-            )))),
-        }
+                e
+            }),
+            Err(e) => Err(span.into_iter().fold(e, Error::or_at)),
+        };
+        self.stack.truncate(below);
+        result
     }
 
     pub fn print(&mut self, line: &str) {
         self.host.print(line);
     }
 
-    fn exec_program(&mut self, program: &Program) -> Result<Value> {
-        match self.exec_stmts(&program.stmts) {
-            Ok(v) | Err(Interrupt::Return(v)) => Ok(v),
-            Err(Interrupt::Error(e)) => Err(e),
-            Err(Interrupt::Break(s)) => {
-                Err(Error::runtime("`hiss` only works inside a loop").at(s))
-            }
-            Err(Interrupt::Continue(s)) => {
-                Err(Error::runtime("`continue` only works inside a loop").at(s))
-            }
-        }
-    }
-
-    // A block's value is its last statement's, which is how `purrhaps` works as an expression
-    // and how a pawction returns without `tail`.
-    fn exec_stmts(&mut self, stmts: &[Stmt]) -> Flow<Value> {
-        let mut last = Value::Null;
-        for stmt in stmts {
-            last = self.exec_stmt(stmt)?;
-        }
-        Ok(last)
-    }
-
-    fn exec_block(&mut self, block: &Block) -> Flow<Value> {
-        let child = self.env.child();
-        let saved = std::mem::replace(&mut self.env, child);
-        let result = self.exec_stmts(&block.stmts);
-        self.env = saved;
+    fn run_file(&mut self, file: &Rc<SourceFile>, module: &Rc<Module>) -> Result<Value> {
+        let code = parse(&file.text)
+            .map(|tree| compile(&tree, file, module, &mut self.words))
+            .map_err(|mut e| {
+                e.or_in(file);
+                e
+            })?;
+        let closure = Rc::new(Closure {
+            code,
+            captured: Box::default(),
+            module: module.clone(),
+        });
+        let below = self.stack.len();
+        self.stack.push(Slot::Empty);
+        let result = self
+            .start(closure, below + 1)
+            .and_then(|call| self.execute(call));
+        self.stack.truncate(below);
         result
     }
 
-    fn exec_stmt(&mut self, stmt: &Stmt) -> Flow<Value> {
-        match &stmt.kind {
-            StmtKind::Let { name, value } => {
-                let v = self.eval(value)?;
-                self.env.define(name.name.clone(), v);
-                Ok(Value::Null)
-            }
-            StmtKind::Assign { target, value } => {
-                let v = self.eval(value)?;
-                self.assign(target, v)?;
-                Ok(Value::Null)
-            }
-            StmtKind::Return { value } => {
-                let v = match value {
-                    Some(e) => self.eval(e)?,
-                    None => Value::Null,
-                };
-                Err(Interrupt::Return(v))
-            }
-            StmtKind::Import { path, span } => {
-                self.import(path, *span)?;
-                Ok(Value::Null)
-            }
-            StmtKind::Break => Err(Interrupt::Break(stmt.span)),
-            StmtKind::Continue => Err(Interrupt::Continue(stmt.span)),
-            StmtKind::FnDecl { name, func } => {
-                let closure = Closure {
-                    def: func.clone(),
-                    env: self.env.clone(),
-                };
-                self.env
-                    .define(name.name.clone(), Value::Function(Rc::new(closure)));
-                Ok(Value::Null)
-            }
-            StmtKind::Loop { cond, body } => {
-                loop {
-                    if let Some(cond) = cond
-                        && !self.eval(cond)?.is_truthy()
-                    {
-                        break;
-                    }
-                    match self.exec_block(body) {
-                        Ok(_) | Err(Interrupt::Continue(_)) => {}
-                        Err(Interrupt::Break(_)) => break,
-                        Err(other) => return Err(other),
-                    }
-                }
-                Ok(Value::Null)
-            }
-            StmtKind::ForIn { var, iter, body } => {
-                let iterable = self.eval(iter)?;
-                let items = self.iterate(&iterable).map_err(|e| e.at(iter.span))?;
-                for item in items {
-                    let scope = self.env.child();
-                    scope.define(var.name.clone(), item);
-                    let saved = std::mem::replace(&mut self.env, scope);
-                    let result = self.exec_block(body);
-                    self.env = saved;
-                    match result {
-                        Ok(_) | Err(Interrupt::Continue(_)) => {}
-                        Err(Interrupt::Break(_)) => break,
-                        Err(other) => return Err(other),
-                    }
-                }
-                Ok(Value::Null)
-            }
-            StmtKind::Expr(expr) => self.eval(expr),
+    fn stack_is_short(&self) -> bool {
+        // An engine for WebAssembly keeps its own stack, out of sight. In a Safari worker it ends
+        // after 64 of these, in a Chrome worker after 290.
+        const MOST_NESTED: usize = 40;
+        if cfg!(target_family = "wasm") {
+            return self.nested > MOST_NESTED;
         }
+        stack_address() < self.stack_floor
     }
 
-    fn iterate(&self, value: &Value) -> Result<Vec<Value>> {
-        Ok(match value {
-            Value::Array(items) => items.borrow().clone(),
-            Value::Str(s) => s.chars().map(|c| Value::str(c.to_string())).collect(),
-            Value::Object(map) => map.borrow().keys().map(|k| Value::Str(k.clone())).collect(),
-            Value::Number(n) if *n >= 0.0 && n.fract() == 0.0 => {
-                (0..*n as u64).map(|i| Value::Number(i as f64)).collect()
+    #[cold]
+    fn too_deep(&self) -> Error {
+        let why = match self.depth {
+            MAX_CALL_DEPTH.. => {
+                format!("pawctions are nested more than {MAX_CALL_DEPTH} calls deep")
             }
-            Value::Number(n) => {
-                return Err(Error::type_(format!(
-                    "`fur` over a number counts from 0 up to it, so it needs a whole number of at least 0, not {}",
-                    format_number(*n)
-                )));
+            depth => format!("this needs more stack than there is, {depth} calls deep"),
+        };
+        Error::runtime(format!("{why}; is there a recursion with no way out?"))
+    }
+
+    /// Makes a call out of a pawction and the arguments on the stack from `base` on.
+    #[inline(always)]
+    fn start(&mut self, closure: Rc<Closure>, base: usize) -> Result<Call> {
+        let code = &*closure.code;
+        let given = self.stack.len() - base;
+        if given != code.params as usize {
+            return Err(wrong_count(code, given));
+        }
+        if self.depth >= MAX_CALL_DEPTH {
+            return Err(self.too_deep());
+        }
+        self.stack
+            .resize_with(base + code.frame as usize, || Slot::Empty);
+        for &param in &code.shared_params {
+            let slot = &mut self.stack[base + param as usize];
+            if let Slot::Value(value) = std::mem::replace(slot, Slot::Empty) {
+                *slot = Slot::Shared(Shared::new(Some(value)));
             }
-            other => {
-                return Err(Error::type_(format!(
-                    "`fur` can walk over a furrball, whiskers, object, or number, not a {}",
-                    other.type_name()
-                )));
-            }
+        }
+        self.depth += 1;
+        Ok(Call {
+            closure,
+            base,
+            at: 0,
         })
     }
 
-    fn assign(&mut self, target: &Expr, value: Value) -> Flow<()> {
-        match &target.kind {
-            ExprKind::Ident(name) => {
-                if self.env.assign(name, value) {
-                    Ok(())
-                } else {
-                    Err(Error::name(format!(
-                        "can't `amew {name}` because `{name}` was never `scratch`ed{}",
-                        self.suggestion(name)
-                    ))
-                    .at(target.span)
-                    .into())
-                }
+    /// Runs a call to its end, with all the calls that it makes.
+    fn execute(&mut self, mut call: Call) -> Result<Value> {
+        if self.nested == 0 {
+            self.stack_floor = stack_address().saturating_sub(self.stack_budget);
+        }
+        let waiting = self.calls.len();
+        self.nested += 1;
+        let result = if self.nested > 1 && self.stack_is_short() {
+            Err(self.too_deep())
+        } else {
+            self.steps(&mut call, waiting)
+        };
+        self.nested -= 1;
+        self.depth -= 1;
+        let mut error = match result {
+            Ok(value) => return Ok(value),
+            Err(error) => error,
+        };
+        // On the way out, the error learns where it happened and which calls led there.
+        loop {
+            let code = &call.closure.code;
+            if call.at > 0 {
+                error = error.or_at(code.spans[call.at - 1]);
             }
-            ExprKind::Index { object, index } => {
-                let obj = self.eval(object)?;
-                let idx = self.eval(index)?;
-                self.set_index(&obj, &idx, value)
-                    .map_err(|e| e.or_at(target.span).into())
+            error.or_in(&code.file);
+            if self.calls.len() == waiting {
+                return Err(error);
             }
-            ExprKind::Member { object, name } => {
-                let obj = self.eval(object)?;
-                let key = Value::Str(name.name.clone());
-                self.set_index(&obj, &key, value)
-                    .map_err(|e| e.or_at(target.span).into())
-            }
-            _ => Err(Error::syntax("this can't be assigned to", target.span).into()),
+            let caller = self.calls.pop().expect("there is one more than `waiting`");
+            self.depth -= 1;
+            let span = caller.closure.code.spans[caller.at - 1];
+            error.passed(code.name.clone(), span);
+            call = caller;
         }
     }
 
-    fn set_index(&mut self, obj: &Value, index: &Value, value: Value) -> Result<()> {
-        match (obj, index) {
-            (Value::Array(items), Value::Number(n)) => {
-                let mut items = items.borrow_mut();
-                let len = items.len();
-                let i = array_index(*n, len).ok_or_else(|| out_of_bounds(*n, len))?;
-                items[i] = value;
-                Ok(())
-            }
-            (Value::Array(_), other) => Err(Error::type_(format!(
-                "furrball indexes are numbers, not {}",
-                other.type_name()
-            ))),
-            (Value::Object(map), key) => {
-                let key = object_key(key)?;
-                map.borrow_mut().insert(key, value);
-                Ok(())
-            }
-            (Value::Str(_), _) => Err(Error::type_(
-                "whiskers can't be changed in place; build a new string with `+` or `replace` instead",
-            )),
-            (other, _) => Err(Error::type_(format!(
-                "can't assign into a {}",
-                other.type_name()
-            ))),
+    fn push(&mut self, value: Value) {
+        self.stack.push(Slot::Value(value));
+    }
+
+    fn pop(&mut self) -> Value {
+        match self.stack.pop() {
+            Some(Slot::Value(value)) => value,
+            _ => unreachable!("a step before this one left a value"),
         }
     }
 
-    // Errors with no position yet get this expression's span, so the innermost culprit wins.
-    fn eval(&mut self, expr: &Expr) -> Flow<Value> {
-        self.eval_inner(expr).map_err(|i| match i {
-            Interrupt::Error(e) => Interrupt::Error(e.or_at(expr.span)),
-            other => other,
+    /// The last `count` values, which leave the stack.
+    fn pop_many(&mut self, count: u32) -> impl Iterator<Item = Value> {
+        let start = self.stack.len() - count as usize;
+        self.stack.drain(start..).map(|slot| match slot {
+            Slot::Value(value) => value,
+            _ => unreachable!("the steps before this one left values"),
         })
     }
 
-    fn eval_inner(&mut self, expr: &Expr) -> Flow<Value> {
-        Ok(match &expr.kind {
-            ExprKind::Null => Value::Null,
-            ExprKind::Bool(b) => Value::Bool(*b),
-            ExprKind::Number(n) => Value::Number(*n),
-            ExprKind::Str(s) => Value::Str(s.clone()),
-            ExprKind::Ident(name) => match self.env.get(name) {
-                Some(v) => v,
-                None => {
-                    return Err(Error::name(format!(
-                        "`{name}` hasn't been `scratch`ed yet{}",
-                        self.suggestion(name)
-                    ))
-                    .into());
-                }
-            },
-            ExprKind::Array(items) => {
-                let mut out = Vec::with_capacity(items.len());
-                for item in items {
-                    out.push(self.eval(item)?);
-                }
-                Value::array(out)
-            }
-            ExprKind::Object(entries) => {
-                let mut map = IndexMap::with_capacity(entries.len());
-                for (key, value) in entries {
-                    let k = self.eval(key)?;
-                    let k = object_key(&k).map_err(|e| e.at(key.span))?;
-                    let v = self.eval(value)?;
-                    map.insert(k, v);
-                }
-                Value::object(map)
-            }
-            ExprKind::Unary { op, operand } => {
-                let v = self.eval(operand)?;
+    /// Runs steps until the call that this started with returns, which is when there are only
+    /// `waiting` calls left behind it.
+    fn steps(&mut self, call: &mut Call, waiting: usize) -> Result<Value> {
+        loop {
+            let code = &*call.closure.code;
+            let tables = &code.tables;
+            let base = call.base;
+            // Until this makes a call or returns from one.
+            loop {
+                let op = code.ops[call.at];
+                call.at += 1;
                 match op {
-                    UnaryOp::Not => Value::Bool(!v.is_truthy()),
-                    UnaryOp::Typeof => Value::str(v.type_name()),
-                    UnaryOp::Neg => match v {
-                        Value::Number(n) => Value::Number(-n),
+                    Op::Null => self.push(Value::Null),
+                    Op::Bool(b) => self.push(Value::Bool(b)),
+                    Op::Number(n) => self.push(Value::Number(n)),
+                    Op::Text(text) => {
+                        self.push(Value::Str(tables.texts[text as usize].clone()));
+                    }
+                    Op::Local(slot) => match &self.stack[base + slot as usize] {
+                        Slot::Value(value) => {
+                            let value = value.clone();
+                            self.push(value);
+                        }
+                        _ => unreachable!("the compiler saw it `scratch`ed"),
+                    },
+                    Op::Get(place) => {
+                        let place = &tables.places[place as usize];
+                        match self.get(place, call) {
+                            Some(value) => self.push(value),
+                            None => return Err(self.unknown_name(place, call)),
+                        }
+                    }
+                    Op::Function(function) => {
+                        let function = self.make(&tables.functions[function as usize], call);
+                        self.push(function);
+                    }
+                    Op::Pop => {
+                        self.stack.pop();
+                    }
+                    Op::Array(count) => {
+                        let items = self.pop_many(count).collect();
+                        self.push(Value::array(items));
+                    }
+                    Op::Key => {
+                        let key = object_key(&self.pop())?;
+                        self.push(Value::Str(key));
+                    }
+                    Op::Object(count) => {
+                        let mut map =
+                            Map::with_capacity_and_hasher(count as usize, Default::default());
+                        let mut entries = self.pop_many(count * 2);
+                        while let (Some(Value::Str(key)), Some(value)) =
+                            (entries.next(), entries.next())
+                        {
+                            map.insert(key, value);
+                        }
+                        drop(entries);
+                        self.push(Value::object(map));
+                    }
+                    Op::Not => {
+                        let truthy = self.pop().is_truthy();
+                        self.push(Value::Bool(!truthy));
+                    }
+                    Op::Neg => match self.pop() {
+                        Value::Number(n) => self.push(Value::Number(-n)),
                         other => {
                             return Err(Error::type_(format!(
                                 "`-` needs a number, not a {}",
                                 other.type_name()
-                            ))
-                            .into());
+                            )));
                         }
                     },
-                }
-            }
-            ExprKind::Binary {
-                op: BinaryOp::And,
-                left,
-                right,
-            } => {
-                let l = self.eval(left)?;
-                if l.is_truthy() { self.eval(right)? } else { l }
-            }
-            ExprKind::Binary {
-                op: BinaryOp::Or,
-                left,
-                right,
-            } => {
-                let l = self.eval(left)?;
-                if l.is_truthy() { l } else { self.eval(right)? }
-            }
-            ExprKind::Binary { op, left, right } => {
-                let l = self.eval(left)?;
-                let r = self.eval(right)?;
-                binary(*op, &l, &r)?
-            }
-            ExprKind::If {
-                cond,
-                then,
-                otherwise,
-            } => {
-                if self.eval(cond)?.is_truthy() {
-                    self.exec_block(then)?
-                } else {
-                    match otherwise.as_deref() {
-                        Some(Else::If(e)) => self.eval(e)?,
-                        Some(Else::Block(b)) => self.exec_block(b)?,
-                        None => Value::Null,
+                    Op::Typeof => {
+                        let name = self.pop().type_name();
+                        self.push(Value::str(name));
                     }
+                    Op::Binary(op) => {
+                        let r = self.pop();
+                        let l = self.pop();
+                        let value = match (&l, &r) {
+                            (Value::Number(a), Value::Number(b)) => match op {
+                                BinaryOp::Add => Value::Number(a + b),
+                                BinaryOp::Sub => Value::Number(a - b),
+                                BinaryOp::Mul => Value::Number(a * b),
+                                BinaryOp::Eq => Value::Bool(a == b),
+                                BinaryOp::NotEq => Value::Bool(a != b),
+                                BinaryOp::Lt => Value::Bool(a < b),
+                                BinaryOp::Gt => Value::Bool(a > b),
+                                BinaryOp::LtEq => Value::Bool(a <= b),
+                                BinaryOp::GtEq => Value::Bool(a >= b),
+                                _ => binary(op, &l, &r)?,
+                            },
+                            _ => binary(op, &l, &r)?,
+                        };
+                        self.push(value);
+                    }
+                    Op::Index => {
+                        let index = self.pop();
+                        let object = self.pop();
+                        self.push(get_index(&object, &index)?);
+                    }
+                    Op::Member(name) => {
+                        let name = &tables.texts[name as usize];
+                        let value = match self.pop() {
+                            Value::Object(map) => map.borrow().get(name).cloned(),
+                            other => Some(get_index(&other, &Value::Str(name.clone()))?),
+                        };
+                        self.push(value.unwrap_or(Value::Null));
+                    }
+                    Op::Call(count) => {
+                        let base = self.stack.len() - count as usize;
+                        if let Slot::Value(Value::Function(_)) = &self.stack[base - 1] {
+                            let callee = std::mem::replace(&mut self.stack[base - 1], Slot::Empty);
+                            let Slot::Value(Value::Function(closure)) = callee else {
+                                unreachable!("it was one just now")
+                            };
+                            let next = self.start(closure, base)?;
+                            self.calls.push(std::mem::replace(call, next));
+                            break;
+                        }
+                        let span = Some(code.spans[call.at - 1]);
+                        let value = match count {
+                            1 => {
+                                let args = [self.pop()];
+                                let callee = self.pop();
+                                self.call_other(&callee, &args, span)?
+                            }
+                            2 => {
+                                let second = self.pop();
+                                let args = [self.pop(), second];
+                                let callee = self.pop();
+                                self.call_other(&callee, &args, span)?
+                            }
+                            more => {
+                                let args: Vec<Value> = self.pop_many(more).collect();
+                                let callee = self.pop();
+                                self.call_other(&callee, &args, span)?
+                            }
+                        };
+                        self.push(value);
+                    }
+                    Op::Return => {
+                        let value = self.pop();
+                        self.stack.truncate(base - 1);
+                        if self.calls.len() == waiting {
+                            return Ok(value);
+                        }
+                        self.push(value);
+                        self.depth -= 1;
+                        *call = self.calls.pop().expect("there are more than `waiting`");
+                        break;
+                    }
+
+                    Op::Define(place) => {
+                        let value = self.pop();
+                        self.define(&tables.places[place as usize], value, call);
+                    }
+                    Op::DefineEach(slot) => {
+                        let variable = Shared::new(Some(self.pop()));
+                        self.stack[base + slot as usize] = Slot::Shared(variable);
+                    }
+                    Op::Assign(place) => {
+                        let value = self.pop();
+                        let place = &tables.places[place as usize];
+                        if !self.put(place, value, call) {
+                            return Err(self.never_scratched(place, call));
+                        }
+                    }
+                    Op::AssignIndex => {
+                        let index = self.pop();
+                        let object = self.pop();
+                        let value = self.pop();
+                        set_index(&object, &index, value)?;
+                    }
+                    Op::AssignMember(name) => {
+                        let object = self.pop();
+                        let value = self.pop();
+                        let name = tables.texts[name as usize].clone();
+                        set_index(&object, &Value::Str(name), value)?;
+                    }
+                    Op::UnlessWhiskers { place, to } => {
+                        let place = &tables.places[place as usize];
+                        if self.with_str(place, call, |_| ()).is_none() {
+                            call.at = to as usize;
+                        }
+                    }
+                    Op::AsText => {
+                        if let Some(Slot::Value(value @ (Value::Array(_) | Value::Object(_)))) =
+                            self.stack.last_mut()
+                        {
+                            let mut text = String::new();
+                            value.write_to(&mut text)?;
+                            *value = Value::from(text);
+                        }
+                    }
+                    Op::Append { place, count } => {
+                        self.append(&tables.places[place as usize], count, call)?;
+                    }
+
+                    Op::Fresh(slot) => {
+                        self.stack[base + slot as usize] = Slot::Shared(Shared::new(None));
+                    }
+                    Op::Empty(slot) => self.stack[base + slot as usize] = Slot::Empty,
+                    Op::Jump(to) => call.at = to as usize,
+                    Op::Unless(to) => {
+                        if !self.pop().is_truthy() {
+                            call.at = to as usize;
+                        }
+                    }
+                    Op::UnlessKeep(to) => match self.top_is_truthy() {
+                        true => drop(self.pop()),
+                        false => call.at = to as usize,
+                    },
+                    Op::IfKeep(to) => match self.top_is_truthy() {
+                        true => call.at = to as usize,
+                        false => drop(self.pop()),
+                    },
+                    Op::Switch(switch) => {
+                        let switch = &tables.switches[switch as usize];
+                        let to = switch.cases.find(&self.pop());
+                        call.at = to.unwrap_or(switch.otherwise) as usize;
+                    }
+                    Op::Walk => {
+                        let walk = Walk::over(self.pop())?;
+                        self.stack.push(Slot::Walk(Box::new(walk)));
+                    }
+                    Op::Step(to) => {
+                        let Some(Slot::Walk(walk)) = self.stack.last_mut() else {
+                            unreachable!("a loop has its walk on the stack")
+                        };
+                        match walk.next() {
+                            Some(item) => self.push(item),
+                            None => {
+                                self.stack.pop();
+                                call.at = to as usize;
+                            }
+                        }
+                    }
+                    Op::Unwind(depth) => {
+                        self.stack.truncate(base + (code.frame + depth) as usize);
+                    }
+
+                    Op::ImportPackage(import) => {
+                        let (package, places) = &tables.packages[import as usize];
+                        for (value, place) in package.values().zip(places) {
+                            self.define(place, value, call);
+                        }
+                    }
+                    Op::ImportFile(import) => {
+                        self.import(&tables.files[import as usize], call)?;
+                    }
+                    Op::Fail(error) => return Err(tables.errors[error as usize].clone()),
+                    Op::Nothing => unreachable!("the compiler takes these out"),
                 }
             }
-            ExprKind::Function(def) => Value::Function(Rc::new(Closure {
-                def: def.clone(),
-                env: self.env.clone(),
-            })),
-            ExprKind::Call { callee, args } => {
-                let f = self.eval(callee)?;
-                let mut values = Vec::with_capacity(args.len());
-                for arg in args {
-                    values.push(self.eval(arg)?);
-                }
-                self.call(f, values, Some(expr.span))?
+        }
+    }
+
+    fn top_is_truthy(&self) -> bool {
+        matches!(self.stack.last(), Some(Slot::Value(value)) if value.is_truthy())
+    }
+
+    fn make(&self, code: &Rc<FnCode>, call: &Call) -> Value {
+        let captured = code.captures.iter().map(|capture| match capture {
+            Capture::Shared(slot) => Captured::Variable(self.shared(*slot, call).clone()),
+            Capture::Captured(i) => call.closure.captured[*i as usize].clone(),
+            Capture::Itself => Captured::Pawction(call.closure.clone()),
+        });
+        Value::Function(Rc::new(Closure {
+            captured: captured.collect(),
+            code: code.clone(),
+            module: call.closure.module.clone(),
+        }))
+    }
+
+    /// Adds the last `count` values to the whiskers in a variable.
+    fn append(&mut self, place: &Place, count: u32, call: &Call) -> Result<()> {
+        let mut text = String::new();
+        for part in &self.stack[self.stack.len() - count as usize..] {
+            if let Slot::Value(part) = part {
+                part.write_to(&mut text)?;
             }
-            ExprKind::Index { object, index } => {
-                let obj = self.eval(object)?;
-                let idx = self.eval(index)?;
-                get_index(&obj, &idx)?
+        }
+        self.stack.truncate(self.stack.len() - count as usize);
+        let added = self.with_str(place, call, |s| {
+            check_text_size((s.len() + text.len()) as f64)?;
+            s.append(|out| out.push_str(&text));
+            Ok(())
+        });
+        added.expect("a step before this one saw whiskers there")
+    }
+
+    /// Calls something that isn't a pawction of the program's own.
+    fn call_other(&mut self, callee: &Value, args: &[Value], span: Option<Span>) -> Result<Value> {
+        let Value::Builtin(builtin) = callee else {
+            return Err(Error::type_(format!(
+                "only pawctions can be called, and this is a {}",
+                callee.type_name()
+            )));
+        };
+        if !builtin.arity.accepts(args.len()) {
+            return Err(Error::arity(format!(
+                "`{}` takes {}, but got {}",
+                builtin.name,
+                builtin.arity.describe(),
+                args.len()
+            )));
+        }
+        (builtin.func)(self, args).map_err(|mut error| {
+            // It came out of a pawction that the built-in called.
+            if let (true, Some(span)) = (error.file.is_some(), span) {
+                error.passed(Some(builtin.name.into()), span);
             }
-            ExprKind::Member { object, name } => {
-                let obj = self.eval(object)?;
-                get_index(&obj, &Value::Str(name.name.clone()))?
-            }
+            error
         })
     }
 
-    fn import(&mut self, path: &str, span: Span) -> Result<()> {
-        if let Some(name) = path.strip_prefix("nya:") {
-            let Some(pkg) = stdlib::package(name) else {
-                let names: Vec<_> = stdlib::PACKAGES
-                    .iter()
-                    .map(|p| format!("`{}`", p.name))
-                    .collect();
-                return Err(Error::import(format!(
-                    "there is no built-in pawckage called `nya:{name}`; the ones I know are {}",
-                    names.join(", ")
-                ))
-                .at(span));
-            };
-            pkg.install(&self.env);
-            return Ok(());
+    fn shared(&self, slot: u32, call: &Call) -> &Rc<Shared> {
+        match &self.stack[call.base + slot as usize] {
+            Slot::Shared(variable) => variable,
+            _ => unreachable!("the block made a shared variable for it"),
         }
+    }
 
-        if self.import_depth >= MAX_IMPORT_DEPTH {
-            return Err(Error::import(
-                "pawckages are importing each other in a circle (or nested absurdly deep)",
-            )
-            .at(span));
-        }
-
-        let resolved = self.resolve_path(path);
-        let source = self.host.read_file(&resolved).map_err(|e| {
-            Error::import(format!("couldn't load pawckage `{path}`: {}", e.message)).at(span)
-        })?;
-        let program = parse(&source).map_err(|e| {
-            Error::import(format!(
-                "inside pawckage `{path}`:\n{}",
-                e.render(&source, Some(&resolved))
-            ))
-            .at(span)
-        })?;
-
-        let module_env = self.prelude.child();
-        let saved_env = std::mem::replace(&mut self.env, module_env.clone());
-        let saved_dir = std::mem::replace(&mut self.base_dir, parent_dir(&resolved));
-        self.import_depth += 1;
-        let result = self.exec_program(&program);
-        self.import_depth -= 1;
-        self.base_dir = saved_dir;
-        self.env = saved_env;
-        result.map_err(|e| {
-            Error::import(format!(
-                "inside pawckage `{path}`:\n{}",
-                e.render(&source, Some(&resolved))
-            ))
-            .at(span)
-        })?;
-
-        // A module's own `nya:` imports stay private to it.
-        for (name, value) in module_env.local_bindings() {
-            if !stdlib::is_package_provided(&name, &value) {
-                self.env.define(name, value);
+    /// `None` when the name has no value yet.
+    fn get(&self, place: &Place, call: &Call) -> Option<Value> {
+        match place {
+            Place::Local(slot) => match &self.stack[call.base + *slot as usize] {
+                Slot::Value(value) => Some(value.clone()),
+                _ => None,
+            },
+            Place::Shared(slot) => self.shared(*slot, call).get(),
+            Place::Captured(i) => match &call.closure.captured[*i as usize] {
+                Captured::Variable(variable) => variable.get(),
+                Captured::Pawction(closure) => Some(Value::Function(closure.clone())),
+            },
+            Place::Itself => Some(Value::Function(call.closure.clone())),
+            Place::Global(global) => match call.closure.module.get(global.place) {
+                Some(value) => Some(value),
+                None => global.prelude.map(Value::Builtin),
+            },
+            Place::Maybe(maybe) => match self.get(&maybe.0, call) {
+                Some(value) => Some(value),
+                None => self.get(&maybe.1, call),
+            },
+            Place::Loose(loose) => {
+                if let Some(Value::Object(names)) = self.get(&loose.0, call)
+                    && let Some(value) = names.borrow().get(&loose.1)
+                {
+                    return Some(value.clone());
+                }
+                self.get(&loose.2, call)
             }
         }
-        Ok(())
     }
 
-    fn resolve_path(&self, path: &str) -> String {
-        let mut p = std::path::PathBuf::from(path);
-        if p.extension().is_none() {
-            p.set_extension("meow");
-        }
-        if p.is_absolute() {
-            return p.to_string_lossy().into_owned();
-        }
-        match &self.base_dir {
-            Some(dir) if !dir.is_empty() => std::path::Path::new(dir)
-                .join(p)
-                .to_string_lossy()
-                .into_owned(),
-            _ => p.to_string_lossy().into_owned(),
+    /// `scratch`: gives a variable its value, whether or not it had one.
+    fn define(&mut self, place: &Place, value: Value, call: &Call) {
+        match place {
+            Place::Local(slot) => self.stack[call.base + *slot as usize] = Slot::Value(value),
+            Place::Shared(slot) => self.shared(*slot, call).set(value),
+            Place::Captured(i) => {
+                if let Captured::Variable(variable) = &call.closure.captured[*i as usize] {
+                    variable.set(value);
+                }
+            }
+            Place::Global(global) => call.closure.module.set(global.place, value),
+            Place::Itself | Place::Maybe(_) | Place::Loose(_) => {
+                unreachable!("nothing is `scratch`ed there")
+            }
         }
     }
 
-    fn suggestion(&self, name: &str) -> String {
-        let mut candidates: Vec<Rc<str>> = self.env.visible_names();
+    /// `amew`: changes a variable, or says that there is none by that name.
+    fn put(&mut self, place: &Place, value: Value, call: &Call) -> bool {
+        let is_set = match place {
+            Place::Local(slot) => {
+                matches!(self.stack[call.base + *slot as usize], Slot::Value(_))
+            }
+            Place::Shared(slot) => self.shared(*slot, call).is_set(),
+            Place::Captured(i) => match &call.closure.captured[*i as usize] {
+                Captured::Variable(variable) => variable.is_set(),
+                Captured::Pawction(_) => false,
+            },
+            Place::Global(global) => {
+                global.prelude.is_some() || call.closure.module.is_set(global.place)
+            }
+            Place::Itself => false,
+            Place::Maybe(maybe) => {
+                return match self.get(&maybe.0, call) {
+                    Some(_) => self.put(&maybe.0, value, call),
+                    None => self.put(&maybe.1, value, call),
+                };
+            }
+            Place::Loose(loose) => {
+                if let Some(Value::Object(names)) = self.get(&loose.0, call)
+                    && names.borrow().contains_key(&loose.1)
+                {
+                    names.borrow_mut().insert(loose.1.clone(), value);
+                    return true;
+                }
+                return self.put(&loose.2, value, call);
+            }
+        };
+        if is_set {
+            self.define(place, value, call);
+        }
+        is_set
+    }
+
+    /// Runs `change` on the whiskers in a variable, if that is what it holds.
+    fn with_str<T>(
+        &mut self,
+        place: &Place,
+        call: &Call,
+        change: impl FnOnce(&mut Str) -> T,
+    ) -> Option<T> {
+        match place {
+            Place::Local(slot) => match &mut self.stack[call.base + *slot as usize] {
+                Slot::Value(Value::Str(s)) => Some(change(s)),
+                _ => None,
+            },
+            Place::Shared(slot) => self.shared(*slot, call).with_str(change),
+            Place::Captured(i) => match &call.closure.captured[*i as usize] {
+                Captured::Variable(variable) => variable.with_str(change),
+                Captured::Pawction(_) => None,
+            },
+            Place::Global(global) => call.closure.module.with_str(global.place, change),
+            Place::Itself | Place::Maybe(_) | Place::Loose(_) => None,
+        }
+    }
+
+    #[cold]
+    fn unknown_name(&self, place: &Place, call: &Call) -> Error {
+        let global = unset(place);
+        Error::name(format!(
+            "`{}` hasn't been `scratch`ed yet{}",
+            global.name,
+            self.suggestion(global, call)
+        ))
+    }
+
+    #[cold]
+    fn never_scratched(&self, place: &Place, call: &Call) -> Error {
+        let name = &unset(place).name;
+        Error::name(format!(
+            "can't `amew {name}` because `{name}` was never `scratch`ed{}",
+            self.suggestion(unset(place), call)
+        ))
+    }
+
+    fn suggestion(&self, wanted: &Global, call: &Call) -> String {
+        let globals = call
+            .closure
+            .module
+            .bindings()
+            .into_iter()
+            .map(|(name, _)| name);
+        let prelude = stdlib::PRELUDE.iter().map(|b| b.name.into());
+        let mut candidates: Vec<Str> = globals.chain(prelude).collect();
+        candidates.extend(wanted.nearby.iter().cloned());
         candidates.sort();
         candidates.dedup();
         let best = candidates
             .iter()
-            .map(|c| (edit_distance(name, c), c))
+            .filter(|c| **c != wanted.name)
+            .map(|c| (edit_distance(&wanted.name, c), c))
             .filter(|(d, c)| *d <= 2 && c.len() > 1)
             .min_by_key(|(d, _)| *d);
         match best {
@@ -545,6 +798,192 @@ impl Interpreter {
             None => String::new(),
         }
     }
+
+    fn import(&mut self, import: &ImportFile, call: &Call) -> Result<()> {
+        let module = self.load(&import.path, &call.closure.module)?;
+        let mut loose = Map::default();
+        // A module's own `nya:` imports stay private to it.
+        for (name, value) in module.bindings() {
+            if stdlib::is_package_provided(&name, &value) {
+                continue;
+            }
+            if let Some((_, place)) = import.declared.iter().find(|(own, _)| *own == name) {
+                self.define(place, value, call);
+            } else if import.loose.is_some() {
+                loose.insert(name, value);
+            } else {
+                call.closure.module.define(name, value);
+            }
+        }
+        if let Some(place) = &import.loose {
+            if let Some(Value::Object(earlier)) = self.get(place, call) {
+                earlier.borrow_mut().extend(loose);
+            } else {
+                self.define(place, Value::object(loose), call);
+            }
+        }
+        Ok(())
+    }
+
+    /// A file runs the first time it is imported, and again only if its text has changed since,
+    /// as it may between two lines at the prompt.
+    fn load(&mut self, path: &str, from: &Module) -> Result<Rc<Module>> {
+        let resolved = resolve_path(path, from.dir());
+        let key = self.host.canonical_path(&resolved);
+        if let Some(start) = self.loading.iter().position(|(k, _)| *k == key) {
+            let mut circle: Vec<&str> = self.loading[start..].iter().map(|(_, p)| &**p).collect();
+            circle.push(path);
+            return Err(Error::import(format!(
+                "these pawckages are importing each other in a circle: {}",
+                circle.join(" -> ")
+            )));
+        }
+        if self.loading.len() >= MAX_IMPORT_DEPTH || self.stack_is_short() {
+            return Err(Error::import(format!(
+                "pawckages are importing each other more than {MAX_IMPORT_DEPTH} deep"
+            )));
+        }
+        let text = self.host.read_file(&resolved).map_err(|e| {
+            Error::import(format!("couldn't load pawckage `{path}`: {}", e.message))
+        })?;
+        if let Some(loaded) = self.loaded.get(&key)
+            && loaded.file.text == text
+        {
+            return Ok(loaded.module.clone());
+        }
+        let file = Rc::new(SourceFile {
+            name: Some(resolved.clone()),
+            text,
+        });
+        let module = Module::new(parent_dir(&resolved));
+        self.loading.push((key.clone(), path.to_string()));
+        let result = self.run_file(&file, &module);
+        self.loading.pop();
+        result.map_err(|e| {
+            Error::import(format!(
+                "inside pawckage `{path}`:\n{}",
+                e.render(&file.text, None)
+            ))
+        })?;
+        let loaded = Loaded {
+            file,
+            module: module.clone(),
+        };
+        self.loaded.insert(key, loaded);
+        Ok(module)
+    }
+}
+
+impl Drop for Interpreter {
+    fn drop(&mut self) {
+        self.stack.clear();
+        self.module.clear();
+        for loaded in self.loaded.values() {
+            loaded.module.clear();
+        }
+    }
+}
+
+/// Roughly where the native stack has got to. It grows towards lower addresses.
+#[inline(always)]
+fn stack_address() -> usize {
+    let here = 0u8;
+    std::ptr::from_ref(std::hint::black_box(&here)).addr()
+}
+
+#[cold]
+fn wrong_count(code: &FnCode, given: usize) -> Error {
+    let name = match &code.name {
+        Some(name) => format!("`{name}`"),
+        None => "this pawction".to_string(),
+    };
+    Error::arity(format!(
+        "{name} takes {} argument{}, but got {given}",
+        code.params,
+        if code.params == 1 { "" } else { "s" },
+    ))
+}
+
+/// The global that a name with no value came down to.
+fn unset(place: &Place) -> &Global {
+    match place {
+        Place::Global(global) => global,
+        Place::Maybe(maybe) => unset(&maybe.1),
+        Place::Loose(loose) => unset(&loose.2),
+        _ => unreachable!("these always have a value"),
+    }
+}
+
+fn resolve_path(path: &str, dir: Option<String>) -> String {
+    let mut p = std::path::PathBuf::from(path.trim_start_matches("./"));
+    if p.extension().is_none() {
+        p.set_extension("meow");
+    }
+    match dir {
+        Some(dir) if p.is_relative() && !dir.is_empty() => std::path::Path::new(&dir).join(p),
+        _ => p,
+    }
+    .to_string_lossy()
+    .into_owned()
+}
+
+fn set_index(obj: &Value, index: &Value, value: Value) -> Result<()> {
+    match (obj, index) {
+        (Value::Array(items), Value::Number(n)) => {
+            let old = {
+                let mut items = items.borrow_mut();
+                let len = items.len();
+                let i = array_index(*n, len).ok_or_else(|| out_of_bounds(*n, len))?;
+                std::mem::replace(&mut items[i], value)
+            };
+            drop(old);
+            Ok(())
+        }
+        (Value::Array(_), other) => Err(Error::type_(format!(
+            "furrball indexes are numbers, not {}",
+            other.type_name()
+        ))),
+        (Value::Object(map), key) => {
+            let key = object_key(key)?;
+            let old = map.borrow_mut().insert(key, value);
+            drop(old);
+            Ok(())
+        }
+        (Value::Str(_), _) => Err(Error::type_(
+            "whiskers can't be changed in place; build a new string with `+` or `replace` instead",
+        )),
+        (other, _) => Err(Error::type_(format!(
+            "can't assign into a {}",
+            other.type_name()
+        ))),
+    }
+}
+
+/// A number as the 64 bits that the bitwise operators work on, without its fraction.
+fn bits(n: f64) -> Result<i64> {
+    if n.abs() < i64::MAX as f64 {
+        return Ok(n as i64);
+    }
+    Err(Error::runtime(format!(
+        "bitwise operators need numbers that fit in 64 bits, not {}",
+        short_number(n)
+    )))
+}
+
+fn shift(op: BinaryOp, a: f64, b: f64) -> Result<Value> {
+    let (a, by) = (bits(a)?, bits(b)?);
+    if !(0..64).contains(&by) {
+        return Err(Error::runtime(format!(
+            "`{op}` can shift by 0 to 63 bits, not {}",
+            short_number(b)
+        )));
+    }
+    if op == BinaryOp::Shr {
+        return Ok(Value::Number((a >> by) as f64));
+    }
+    let shifted = (i128::from(a) << by) as f64;
+    bits(shifted)?;
+    Ok(Value::Number(shifted))
 }
 
 fn binary(op: BinaryOp, l: &Value, r: &Value) -> Result<Value> {
@@ -552,11 +991,18 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Result<Value> {
     use Value::*;
     let v = match (op, l, r) {
         (Add, Number(a), Number(b)) => Number(a + b),
-        (Add, Str(a), _) => Value::str(format!("{a}{r}")),
-        (Add, _, Str(b)) => Value::str(format!("{l}{b}")),
+        (Add, Str(_), _) | (Add, _, Str(_)) => {
+            let mut text = String::new();
+            l.write_to(&mut text)?;
+            r.write_to(&mut text)?;
+            Value::str(text)
+        }
         (Add, Array(a), Array(b)) => {
-            let mut items = a.borrow().clone();
-            items.extend(b.borrow().iter().cloned());
+            let (a, b) = (a.borrow(), b.borrow());
+            check_item_count(a.len() + b.len())?;
+            let mut items = Vec::with_capacity(a.len() + b.len());
+            items.extend_from_slice(&a);
+            items.extend_from_slice(&b);
             Value::array(items)
         }
         (Sub, Number(a), Number(b)) => Number(a - b),
@@ -568,6 +1014,7 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Result<Value> {
                     format_number(*n)
                 )));
             }
+            check_text_size(s.len() as f64 * n)?;
             Value::str(s.repeat(*n as usize))
         }
         (Div, Number(a), Number(b)) => {
@@ -594,13 +1041,12 @@ fn binary(op: BinaryOp, l: &Value, r: &Value) -> Result<Value> {
         (Gt, Str(a), Str(b)) => Bool(a > b),
         (LtEq, Str(a), Str(b)) => Bool(a <= b),
         (GtEq, Str(a), Str(b)) => Bool(a >= b),
-        (BitAnd, Number(a), Number(b)) => Number((*a as i64 & *b as i64) as f64),
-        (BitOr, Number(a), Number(b)) => Number((*a as i64 | *b as i64) as f64),
-        (BitXor, Number(a), Number(b)) => Number((*a as i64 ^ *b as i64) as f64),
-        (Shl, Number(a), Number(b)) => Number((*a as i64).wrapping_shl(*b as u32) as f64),
-        (Shr, Number(a), Number(b)) => Number((*a as i64).wrapping_shr(*b as u32) as f64),
+        (BitAnd, Number(a), Number(b)) => Number((bits(*a)? & bits(*b)?) as f64),
+        (BitOr, Number(a), Number(b)) => Number((bits(*a)? | bits(*b)?) as f64),
+        (BitXor, Number(a), Number(b)) => Number((bits(*a)? ^ bits(*b)?) as f64),
+        (Shl | Shr, Number(a), Number(b)) => shift(op, *a, *b)?,
         (In, _, Array(items)) => Bool(items.borrow().contains(l)),
-        (In, _, Object(map)) => Bool(map.borrow().contains_key(&*object_key(l)?)),
+        (In, _, Object(map)) => Bool(map.borrow().contains_key(&object_key(l)?)),
         (In, Str(needle), Str(hay)) => Bool(hay.contains(&**needle)),
         (And | Or, _, _) => unreachable!("short-circuit operators are handled by the evaluator"),
         _ => {
@@ -623,15 +1069,15 @@ fn get_index(obj: &Value, index: &Value) -> Result<Value> {
                 .ok_or_else(|| out_of_bounds(*n, items.len()))
         }
         (Value::Str(s), Value::Number(n)) => {
-            let len = s.chars().count();
+            let len = s.char_len();
             array_index(*n, len)
-                .and_then(|i| s.chars().nth(i))
-                .map(|c| Value::str(c.to_string()))
+                .and_then(|i| s.char_at(i))
+                .map(|c| Value::Str(crate::text::Str::from_char(c)))
                 .ok_or_else(|| out_of_bounds(*n, len))
         }
         (Value::Object(map), key) => {
             let key = object_key(key)?;
-            Ok(map.borrow().get(&*key).cloned().unwrap_or(Value::Null))
+            Ok(map.borrow().get(&key).cloned().unwrap_or(Value::Null))
         }
         (Value::Array(_) | Value::Str(_), other) => Err(Error::type_(format!(
             "{} indexes are numbers, not {}",
@@ -659,17 +1105,17 @@ fn out_of_bounds(n: f64, len: usize) -> Error {
     if n.fract() != 0.0 {
         Error::type_(format!(
             "indexes are whole numbers, not {}",
-            format_number(n)
+            short_number(n)
         ))
     } else if len == 0 {
         Error::runtime(format!(
             "index {} is out of bounds; this one is empty",
-            format_number(n)
+            short_number(n)
         ))
     } else {
         Error::runtime(format!(
             "index {} is out of bounds; valid indexes are 0 to {} (or -1 to -{} from the end)",
-            format_number(n),
+            short_number(n),
             len - 1,
             len
         ))
@@ -677,7 +1123,7 @@ fn out_of_bounds(n: f64, len: usize) -> Error {
 }
 
 /// Object keys are always strings; numbers and booleans are converted.
-pub(crate) fn object_key(v: &Value) -> Result<Rc<str>> {
+pub(crate) fn object_key(v: &Value) -> Result<crate::text::Str> {
     match v {
         Value::Str(s) => Ok(s.clone()),
         Value::Number(_) | Value::Bool(_) => Ok(v.to_string().into()),
@@ -685,6 +1131,15 @@ pub(crate) fn object_key(v: &Value) -> Result<Rc<str>> {
             "object keys are whiskers, not {}",
             article(other.type_name())
         ))),
+    }
+}
+
+/// For messages, where three hundred digits don't help anybody.
+fn short_number(n: f64) -> String {
+    if n.is_finite() && n.abs() >= 1e21 {
+        format!("{n:e}")
+    } else {
+        format_number(n)
     }
 }
 
@@ -813,10 +1268,10 @@ mod tests {
     fn deep_recursion_is_an_error_not_a_crash() {
         let handle = std::thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
-            .spawn(|| error("pawction down(n) { tail down(n + 1); } down(0)"))
+            .spawn(|| error("pawction down(n) { tail down(n + 1); } down(0)").message)
             .unwrap();
-        let e = handle.join().unwrap();
-        assert!(e.message.contains("recursion"), "{}", e.message);
+        let message = handle.join().unwrap();
+        assert!(message.contains("recursion"), "{message}");
     }
 
     #[test]

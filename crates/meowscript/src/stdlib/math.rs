@@ -12,8 +12,8 @@ pub const RANDOM: Builtin = Builtin {
 
 macro_rules! unary {
     ($name:ident, $f:expr) => {
-        fn $name(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-            let n = number(stringify!($name), &args, 0)?;
+        fn $name(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+            let n = number(stringify!($name), args, 0)?;
             Ok(Value::Number($f(n)))
         }
     };
@@ -155,24 +155,24 @@ pub static PACKAGE: Package = Package {
     ],
 };
 
-fn random(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn random(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let (lo, hi) = match args.len() {
         0 => (0.0, 1.0),
-        1 => (0.0, number("random", &args, 0)?),
-        _ => (number("random", &args, 0)?, number("random", &args, 1)?),
+        1 => (0.0, number("random", args, 0)?),
+        _ => (number("random", args, 0)?, number("random", args, 1)?),
     };
     Ok(Value::Number(interp.rng().range_f64(lo, hi)))
 }
 
-fn pow(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn pow(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(Value::Number(
-        number("pow", &args, 0)?.powf(number("pow", &args, 1)?),
+        number("pow", args, 0)?.powf(number("pow", args, 1)?),
     ))
 }
 
-fn modulo(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let a = number("modulo", &args, 0)?;
-    let b = number("modulo", &args, 1)?;
+fn modulo(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let a = number("modulo", args, 0)?;
+    let b = number("modulo", args, 1)?;
     if b == 0.0 {
         return Err(Error::runtime("can't take `modulo` by zero"));
     }
@@ -198,26 +198,26 @@ fn numbers(fname: &str, args: &[Value]) -> Result<Vec<f64>> {
     (0..args.len()).map(|i| number(fname, args, i)).collect()
 }
 
-fn min(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let ns = numbers("min", &args)?;
+fn min(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let ns = numbers("min", args)?;
     Ok(ns
         .into_iter()
         .reduce(f64::min)
         .map_or(Value::Null, Value::Number))
 }
 
-fn max(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let ns = numbers("max", &args)?;
+fn max(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let ns = numbers("max", args)?;
     Ok(ns
         .into_iter()
         .reduce(f64::max)
         .map_or(Value::Null, Value::Number))
 }
 
-fn clamp(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let x = number("clamp", &args, 0)?;
-    let lo = number("clamp", &args, 1)?;
-    let hi = number("clamp", &args, 2)?;
+fn clamp(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let x = number("clamp", args, 0)?;
+    let lo = number("clamp", args, 1)?;
+    let hi = number("clamp", args, 2)?;
     if lo > hi {
         return Err(Error::runtime("`clamp` needs `low` to be at most `high`"));
     }

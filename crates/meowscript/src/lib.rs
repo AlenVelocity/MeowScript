@@ -13,15 +13,18 @@
 //! ```
 
 pub mod ast;
-pub mod env;
+mod code;
+mod compile;
 pub mod error;
 pub mod host;
 pub mod interpreter;
 pub mod lexer;
+mod module;
 pub mod parser;
 pub mod rng;
 pub mod span;
 pub mod stdlib;
+pub mod text;
 pub mod token;
 pub mod value;
 

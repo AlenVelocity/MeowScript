@@ -45,8 +45,12 @@ impl Rng {
     /// Inclusive on both ends.
     pub fn range_i64(&mut self, lo: i64, hi: i64) -> i64 {
         let (lo, hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
-        let width = (hi - lo) as u64 + 1;
-        lo + (self.next_u64() % width) as i64
+        let random = self.next_u64();
+        // 0 when the range is every number there is.
+        match hi.abs_diff(lo).wrapping_add(1) {
+            0 => random as i64,
+            width => lo.wrapping_add_unsigned(random % width),
+        }
     }
 
     pub fn index(&mut self, len: usize) -> usize {
@@ -84,6 +88,8 @@ mod tests {
             assert!((5.0..10.0).contains(&r));
             let i = rng.range_i64(-3, 3);
             assert!((-3..=3).contains(&i));
+            rng.range_i64(i64::MIN, i64::MAX);
+            assert!(rng.range_i64(i64::MIN, 0) <= 0);
         }
     }
 

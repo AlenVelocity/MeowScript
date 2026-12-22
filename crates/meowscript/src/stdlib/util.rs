@@ -63,13 +63,19 @@ pub static PACKAGE: Package = Package {
             func: apply,
             doc: "Call a pawction with a furrball of arguments.",
         },
+        Builtin {
+            name: "args",
+            arity: Arity::Exact(0),
+            func: args,
+            doc: "What was written after the file name on the command line, as a furrball of whiskers.",
+        },
     ],
     constants: &[],
 };
 
-fn length(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn length(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     Ok(match &args[0] {
-        Value::Str(s) => Value::from(s.chars().count()),
+        Value::Str(s) => Value::from(s.char_len()),
         Value::Array(a) => Value::from(a.borrow().len()),
         Value::Object(o) => Value::from(o.borrow().len()),
         other => {
@@ -83,7 +89,7 @@ fn length(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     })
 }
 
-fn kibble(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn kibble(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let prompt = match args.first() {
         Some(v) => v.to_string(),
         None => String::new(),
@@ -91,8 +97,8 @@ fn kibble(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     interp.host().read_line(&prompt).map(Value::from)
 }
 
-fn nap(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let ms = number("nap", &args, 0)?;
+fn nap(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let ms = number("nap", args, 0)?;
     if ms < 0.0 {
         return Err(Error::type_(
             "`nap` can't sleep for a negative amount of time",
@@ -102,30 +108,30 @@ fn nap(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Ok(Value::Null)
 }
 
-fn now(interp: &mut Interpreter, _: Vec<Value>) -> Result<Value> {
+fn now(interp: &mut Interpreter, _: &[Value]) -> Result<Value> {
     Ok(Value::Number(interp.host().now_millis()))
 }
 
-fn keys(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let o = object("keys", &args, 0)?;
+fn keys(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let o = object("keys", args, 0)?;
     let keys = o.borrow().keys().map(|k| Value::Str(k.clone())).collect();
     Ok(Value::array(keys))
 }
 
-fn values(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let o = object("values", &args, 0)?;
+fn values(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let o = object("values", args, 0)?;
     let values = o.borrow().values().cloned().collect();
     Ok(Value::array(values))
 }
 
-fn remove(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let o = object("remove", &args, 0)?;
-    let key = string("remove", &args, 1)?;
-    let removed = o.borrow_mut().shift_remove(&*key);
+fn remove(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let o = object("remove", args, 0)?;
+    let key = string("remove", args, 1)?;
+    let removed = o.borrow_mut().shift_remove(&key);
     Ok(removed.unwrap_or(Value::Null))
 }
 
-fn assert(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
+fn assert(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     if args[0].is_truthy() {
         return Ok(Value::Null);
     }
@@ -136,9 +142,14 @@ fn assert(_: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
     Err(Error::runtime(message))
 }
 
-fn apply(interp: &mut Interpreter, args: Vec<Value>) -> Result<Value> {
-    let f = callable("apply", &args, 0)?;
-    let call_args = super::array("apply", &args, 1)?;
+fn apply(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let f = callable("apply", args, 0)?;
+    let call_args = super::array("apply", args, 1)?;
     let call_args = call_args.borrow().clone();
-    interp.call(f, call_args, None)
+    interp.call(&f, &call_args, None)
+}
+
+fn args(interp: &mut Interpreter, _: &[Value]) -> Result<Value> {
+    let args = interp.host().args();
+    Ok(Value::array(args.into_iter().map(Value::from).collect()))
 }

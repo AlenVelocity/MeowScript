@@ -1,5 +1,5 @@
-# The interpreter recurses on the stack, so give the WebAssembly build
-# more room than the 1 MiB default. Linear memory grows on demand, so the
-# cost is reserved address space, not RAM.
+# The parser recurses, and so do built-ins that call pawctions, so give the
+# WebAssembly build more room than the 1 MiB default. Linear memory grows on
+# demand, so the cost is reserved address space, not RAM.
 [target.wasm32-unknown-unknown]
 rustflags = ["-C", "link-arg=-zstack-size=33554432"]

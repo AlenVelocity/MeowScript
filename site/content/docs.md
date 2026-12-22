@@ -49,7 +49,7 @@ All numbers are 64-bit floats. Whole numbers print without a decimal point. Divi
 
 ### Whiskers
 
-Strings use double quotes and understand `\n`, `\t`, `\"`, `\\`, and `\u{1F431}`. They may span lines.
+Strings use double quotes and understand `\n`, `\t`, `\"`, `\\`, and `\u{1F431}`. They may span lines. A string can hold up to 256 MB.
 
 `+` joins whiskers with anything, converting the other side the way `meow` would print it. `*` repeats.
 
@@ -122,6 +122,8 @@ From loosest to tightest binding. Operators on the same row are applied left to 
 
 This is the ordering Python and Rust use, so `6 & 3 == 2` means `(6 & 3) == 2`.
 
+The bitwise operators and shifts drop any fraction and work on 64-bit integers. A number too big for that is an error, and so is a shift by less than 0 or more than 63.
+
 `~` works on all three containers: `2 ~ [1, 2]`, `"age" ~ cat`, and `"ow" ~ "meow"`.
 
 Only `mew` and `clawful` are falsy. `0`, `""`, and `[]` are all truthy, so `purrhaps count { ... }` doesn't skip zero.
@@ -145,6 +147,24 @@ purrhaps hour < 6 {
 ```meow
 scratch mood = purrhaps fed { "purring" } meowtually { "plotting" };
 ```
+
+### Sniffing
+
+`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
+
+```meow
+pawction sound(animal) {
+    tail sniff animal {
+        "cat", "kitten" { "meow" }
+        "cow" { "moo" }
+        meowtually { "..." }
+    };
+}
+
+purr(sound("kitten"), sound("fox"));    // meow ...
+```
+
+Like `purrhaps`, it's an expression. If nothing matches and there's no `meowtually`, it gives `mew`.
 
 ## Loops
 
@@ -205,7 +225,7 @@ next(); next();
 purr(next());    // 3
 ```
 
-Calling with the wrong number of arguments is an error. So is nesting calls more than a thousand deep, which usually means a recursion with no way out.
+Calling with the wrong number of arguments is an error. So is nesting calls more than ten thousand deep, which usually means a recursion with no way out.
 
 ## Pawckages
 
@@ -218,7 +238,7 @@ pawckage "nya:catculator";
 purr(map(range(5), pawction(n) { round(sqrt(n)) }));
 ```
 
-Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off.
+Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off. A file runs once, however many others import it, so they all share what's in it. Two files can't import each other.
 
 ```meow
 pawckage "./lib/kitty_math";
@@ -239,6 +259,17 @@ Furbidden! type error: `-` doesn't work between whiskers and a number
    |             ^^^^^^^^^^
 ```
 
+An error inside a pawction also says how the program got there, one line for each call, and an error in a pawckage points into that file:
+
+```
+Hiss! runtime error: can't divide by zero
+  --> lib/bowls.meow:2:10
+   |
+ 2 |     tail food / cats;
+   |          ^^^^^^^^^^^
+   = in `share`, called at dinner.meow:3:6
+```
+
 The exclamation tells you the kind: *Meowch!* for syntax, *Meow-sterious!* for an unknown name, *Furbidden!* for a type mismatch, *Paws off!* for the wrong number of arguments, *Lost kitten!* for a pawckage that can't be found, *Scratched!* for file trouble, and *Hiss!* for everything else at run time.
 
 ## The command line
@@ -250,8 +281,24 @@ cargo install --git https://github.com/AlenVelocity/MeowScript meowscript-cli
 
 meowscript                   # start the REPL
 meowscript hello.meow        # run a file
+meowscript hello.meow a b    # run it with arguments, which args() returns
 meowscript eval "1 + 2"      # evaluate a snippet
 meowscript packages          # list the nya: pawckages
 ```
 
 The REPL keeps reading lines while a block is open, prints the value of each expression, and leaves when you type `scram`.
+
+`args` is in `nya:clawtility`. A file may start with a `#!/usr/bin/env meowscript` line, so you can make it executable and run it by name.
+
+## Limits
+
+A program that asks for too much gets an error instead of taking the computer down with it.
+
+| What | At most |
+| --- | --- |
+| Calls inside calls | 10,000 |
+| Brackets and blocks inside each other | 200, or 60 in the playground |
+| Pawckages importing pawckages | 32 |
+| Whiskers | 256 MB |
+| Numbers from one `range` | 10 million |
+| Built-ins calling pawctions that call built-ins, such as `map` in `map` | the stack there is; 40 in the playground |
