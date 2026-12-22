@@ -1,4 +1,4 @@
-// Lets any part of the home page put a program in the cat's mouth and have it run.
+// Lets any part of the home page put a program in the playground and have it run.
 
 type Listener = (code: string) => void;
 let listener: Listener | null = null;

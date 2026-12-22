@@ -7,14 +7,13 @@ pnpm install
 pnpm dev          # http://localhost:3000
 ```
 
-The whole site is one large cat, and the cat runs the code. [DESIGN.md](../DESIGN.md) explains how it is put together and what to keep in mind when changing it.
+The site is a sheet of lines with a cat under it. [DESIGN.md](../DESIGN.md) explains how it works and what to keep in mind when changing it.
 
-| Folder      | What is in it                                                      |
-| ----------- | ------------------------------------------------------------------ |
-| `src/cat`   | The home page: fur, face, moods, sounds, and the playground itself |
-| `src/xray`  | The docs page                                                      |
-| `src/boxes` | The download page                                                  |
-| `src/lost`  | The 404 page                                                       |
+| Folder           | What is in it                                                      |
+| ---------------- | ------------------------------------------------------------------ |
+| `src/sheet`      | The sheet, the cat under it, and the lettering in the lines        |
+| `src/components` | The playground, the vocabulary, and the parts of the other pages   |
+| `src/lib`        | The interpreter's worker, the editor's language support, the sounds |
 
 Three things are generated and committed, so the site builds anywhere without Rust:
 

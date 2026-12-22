@@ -58,7 +58,7 @@ function reducer(state: MeowState, action: Action): MeowState {
     case "error":
       return { ...state, status: "ready", lines: append(state.lines, [{ kind: "error", text: action.message }]) };
     case "stopped":
-      return { ...state, status: "loading", lines: append(state.lines, [{ kind: "note", text: "Stopped with a spray bottle." }]) };
+      return { ...state, status: "loading", lines: append(state.lines, [{ kind: "note", text: "Stopped." }]) };
     case "clear":
       return { ...state, lines: [], lastRunMillis: null };
   }

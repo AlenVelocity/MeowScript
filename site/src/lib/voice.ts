@@ -103,8 +103,8 @@ export const voice = {
     osc.frequency.linearRampToValueAtTime(f * 0.78, t + length);
     const gain = a.ctx.createGain();
     gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.42, t + 0.06);
-    gain.gain.setValueAtTime(0.42, t + length * 0.55);
+    gain.gain.exponentialRampToValueAtTime(1.1, t + 0.06);
+    gain.gain.setValueAtTime(1.1, t + length * 0.55);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
     for (const [start, peak, end, q] of [
       [420, 1050, 480, 5],
@@ -122,25 +122,8 @@ export const voice = {
     osc.start(t);
     osc.stop(t + length + 0.05);
   },
-  hiss: () => burst(0.75, 5200, 3400, 0.7),
-  crunch: () => burst(0.07, 1900, 700, 0.8, 2.5),
-  spray: () => burst(0.2, 7600, 6200, 0.6),
-  slap: () => burst(0.12, 260, 90, 1.4, 1),
-  pluck(index: number): void {
-    const a = audio();
-    if (!a) return;
-    const t = a.ctx.currentTime;
-    const scale = [0, 3, 5, 7, 10, 12, 15, 17];
-    const osc = a.ctx.createOscillator();
-    osc.type = "triangle";
-    osc.frequency.value = 196 * Math.pow(2, scale[index % scale.length] / 12);
-    const gain = a.ctx.createGain();
-    gain.gain.setValueAtTime(0.4, t);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
-    osc.connect(gain).connect(a.out);
-    osc.start(t);
-    osc.stop(t + 0.75);
-  },
+  hiss: () => burst(0.75, 5200, 3400, 0.5),
+  thump: () => burst(0.12, 260, 90, 1.4, 1),
   /** Low noise, fluttering 25 times a second. */
   purr(active: boolean): void {
     if (!active) {

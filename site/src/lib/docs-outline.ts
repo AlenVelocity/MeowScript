@@ -1,5 +1,13 @@
 import { stdlib } from "@/generated/stdlib";
-import type { Section } from "@/xray/Spine";
+
+export interface Part {
+  id: string;
+  title: string;
+}
+
+export interface Section extends Part {
+  parts: Part[];
+}
 
 export function slug(text: string): string {
   return text

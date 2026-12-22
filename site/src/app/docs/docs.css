@@ -1,0 +1,189 @@
+.docs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  column-gap: 56px;
+  padding: 24px var(--edge) 160px;
+}
+.toc ul {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  font-size: 16px;
+}
+.toc a {
+  display: block;
+  padding: 5px 8px;
+  margin-left: -8px;
+  text-decoration: none;
+}
+.toc a:hover {
+  text-decoration: underline;
+}
+.toc a[aria-current] {
+  background: var(--color-under);
+  font-weight: 700;
+}
+
+.toc-parts {
+  padding: 2px 0 6px 14px;
+  font-size: 15px;
+}
+.toc .toc-parts a {
+  padding-block: 3px;
+}
+
+/* Room above each heading for the cat, unless there is a margin for it to sit in. */
+.docs-heading {
+  position: relative;
+  margin: 230px calc(-1 * var(--edge)) 28px 0;
+}
+.docs-heading .inked {
+  height: 1.06em;
+  font-size: clamp(56px, 8.6vw, 128px);
+  scroll-margin-top: 230px;
+}
+.docs-heading .spot {
+  left: 70%;
+  bottom: calc(100% + 14px);
+}
+.docs-roam {
+  display: none;
+  left: calc(100% - var(--edge) - 130px);
+}
+
+.docs-text {
+  max-width: 720px;
+}
+.docs-text > * + *,
+.docs-text section > * + * {
+  margin-top: 18px;
+}
+.docs-text h3 {
+  margin-top: 36px;
+  font-size: 24px;
+  scroll-margin-top: 28px;
+}
+.docs-text section + section {
+  margin-top: 0;
+}
+.docs-text ul {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+.docs-text li + li {
+  margin-top: 6px;
+}
+.docs-text :not(pre) > code {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+@media (max-width: 359px) {
+  .docs-text :not(pre) > code {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+.docs-text :not(pre, h3, a) > code {
+  background: color-mix(in oklab, var(--color-ink) 7%, transparent);
+  padding: 0.1em 0.3em;
+}
+
+.listing {
+  position: relative;
+  border-left: 3px solid var(--color-ink);
+}
+.listing pre {
+  overflow-x: auto;
+  padding: 6px 20px 8px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.try-it {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-left: 20px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.25em;
+}
+.try-it:hover {
+  background: var(--color-under);
+  box-shadow: 6px 0 0 var(--color-under), -6px 0 0 var(--color-under);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+.docs-text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 16px;
+}
+.docs-text th {
+  text-align: left;
+  font-weight: 700;
+}
+.docs-text th,
+.docs-text td {
+  padding: 8px 20px 8px 0;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+.docs-text thead th {
+  border-bottom-color: var(--color-ink);
+}
+
+@media (min-width: 1360px) {
+  .docs-heading {
+    margin-top: 72px;
+  }
+  .docs-heading .inked {
+    scroll-margin-top: 32px;
+  }
+  .docs-heading .spot {
+    display: none;
+  }
+  .docs-roam {
+    display: block;
+  }
+}
+@media (max-width: 899px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 12px;
+  }
+  .toc ul {
+    position: static;
+    max-height: none;
+    columns: 2;
+    column-gap: 20px;
+  }
+  .toc a {
+    min-height: 44px;
+    padding-block: 10px;
+  }
+  .toc-parts {
+    display: none;
+  }
+  .docs-opening {
+    margin-top: 40px;
+  }
+  .docs-heading {
+    margin: 150px calc(-1 * var(--edge)) 40px 0;
+  }
+  .docs-heading .inked {
+    font-size: 16.4vw;
+    scroll-margin-top: 150px;
+  }
+  .docs-heading .spot {
+    left: 60%;
+  }
+  .docs-text td,
+  .docs-text th {
+    padding-right: 14px;
+  }
+}

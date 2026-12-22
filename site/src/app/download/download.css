@@ -1,0 +1,162 @@
+.download {
+  position: relative;
+  padding-bottom: 300px;
+}
+.download-intro {
+  display: inline-block;
+  max-width: 62ch;
+  margin: 24px var(--edge) 40px;
+}
+.download-intro h1 {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+
+.systems > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  align-items: end;
+  gap: 48px;
+  padding: 18px var(--edge) 30px;
+}
+.systems .inked {
+  height: 1.02em;
+  font-size: min(18.5vw, 300px);
+}
+.builds {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.builds a {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 8px 0;
+  text-decoration: none;
+}
+/* The one to press, for anyone who doesn't want to think about it. */
+.builds a[data-mine="true"] {
+  padding: 14px 18px 16px;
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.builds a[data-mine="true"]:hover {
+  background: var(--color-under);
+  color: var(--color-ink);
+}
+.builds b {
+  font-size: 24px;
+  line-height: 1.2;
+}
+.build-mine {
+  justify-self: start;
+  background: var(--color-under);
+  color: var(--color-ink);
+  padding: 0 8px;
+}
+.builds a:hover .build-mine {
+  background: var(--color-ink);
+  color: var(--color-under);
+}
+.build-file {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.builds a:hover .build-file {
+  text-decoration-thickness: 3px;
+}
+.system-name {
+  position: relative;
+  min-width: 0;
+}
+.system-name .spot {
+  left: 81%;
+  bottom: -26px;
+}
+.after-spot {
+  left: 74%;
+  bottom: 110px;
+}
+.builds-phone {
+  position: relative;
+  padding: 170px var(--edge) 24px;
+}
+.builds-phone .spot {
+  left: 60%;
+  top: 120px;
+}
+
+.after {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 48px;
+  margin: 96px var(--edge) 0;
+}
+.after h2 {
+  font-size: 24px;
+}
+.after section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+}
+.after > *,
+.after dd {
+  min-width: 0;
+}
+.after dt {
+  font-weight: 700;
+}
+.after dd + dt {
+  margin-top: 14px;
+}
+.after .command {
+  min-width: 0;
+}
+.after dd .command {
+  margin-top: 8px;
+}
+
+@media (max-width: 1099px) {
+  .after {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 640px;
+  }
+}
+@media (max-width: 899px) {
+  .systems > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding-block: 12px 20px;
+  }
+  .systems .inked {
+    font-size: 25vw;
+  }
+  .builds {
+    justify-self: start;
+  }
+  /* No room beside the word, so the cat lies on top of it. */
+  .systems > li[data-mine="true"] {
+    padding-top: 190px;
+  }
+  .system-name .spot {
+    left: 60%;
+    bottom: calc(100% + 12px);
+  }
+  .after-spot {
+    left: 54%;
+  }
+}
+@media (max-width: 719px) {
+  .systems > li[data-mine="true"] {
+    padding-top: 154px;
+  }
+}

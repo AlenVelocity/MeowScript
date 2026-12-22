@@ -1,24 +1,21 @@
-import { Belly } from "@/cat/Belly";
-import "@/cat/body.css";
-import { Face } from "@/cat/Face";
-import { PackagePaw } from "@/cat/PackagePaw";
-import { TailEnd } from "@/cat/TailEnd";
-import { CheatSheet } from "@/components/CheatSheet";
+import { Packages } from "@/components/Packages";
+import { Playground } from "@/components/Playground";
 import { SiteHeader } from "@/components/SiteHeader";
+import { TakeHome } from "@/components/TakeHome";
+import { Words } from "@/components/Words";
 import { examples } from "@/generated/examples";
 import { stdlib } from "@/generated/stdlib";
+import "./home.css";
 
-// The page is one cat, from its ears to its tail.
 export default function Home() {
   return (
     <>
-      <SiteHeader home />
-      <main id="main" className="cat">
-        <Face examples={examples} />
-        <CheatSheet />
-        <Belly />
-        <PackagePaw packages={stdlib.packages} />
-        <TailEnd version={stdlib.version} />
+      <SiteHeader />
+      <main id="main" tabIndex={-1}>
+        <Playground examples={examples} />
+        <Words />
+        <Packages packages={stdlib.packages} />
+        <TakeHome version={stdlib.version} />
       </main>
     </>
   );

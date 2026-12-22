@@ -7,11 +7,11 @@ interface Props {
   plain?: boolean;
 }
 
-/** A listing in the docs, on its own small sheet of film. */
+/** A listing in the docs. */
 export function CodeBlock({ code, tryIt = false, plain = false }: Props) {
   const text = code.replace(/\n$/, "");
   return (
-    <div className="sheet" data-try={tryIt}>
+    <div className="listing" data-try={tryIt}>
       <pre>{plain ? <code>{text}</code> : <HighlightedCode code={text} />}</pre>
       {tryIt && <TryItButton code={text} />}
     </div>

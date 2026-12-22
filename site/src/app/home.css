@@ -1,0 +1,326 @@
+/* ---- The first screen: the name, the desk, and room for the cat. */
+
+.playground {
+  position: relative;
+  scroll-margin-top: 64px;
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  column-gap: var(--edge);
+  padding: 8px var(--edge) 64px;
+}
+.wordmark {
+  grid-column: 1 / -1;
+  height: clamp(190px, 28vh, 280px);
+  margin-top: 14px;
+  overflow: hidden;
+  font-size: 15.6vw;
+}
+.tagline {
+  grid-column: 1;
+  justify-self: start;
+  margin: 30px 0 14px;
+  font-size: 19px;
+}
+.desk {
+  grid-column: 1;
+  --editor-size: 17px;
+}
+.desk-code {
+  height: clamp(180px, 27vh, 300px);
+}
+/* The text cursor alone is easy to lose. */
+.desk-code:focus-within {
+  box-shadow: -18px 0 0 -14px var(--color-ink);
+}
+.desk-bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin: 8px 0 14px;
+}
+.desk-bar select {
+  min-height: 44px;
+  max-width: 210px;
+  field-sizing: content;
+  appearance: none;
+  padding: 0 18px 0 0;
+  border-radius: 0;
+  /* A line under the name and an arrow after it. Safari won't underline what is in a select. */
+  background:
+    linear-gradient(var(--color-ink) 0 0) 0 calc(50% + 0.68em) / calc(100% - 18px) 1px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='7'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23121210' stroke-width='2'/%3E%3C/svg%3E") 100% 52% no-repeat;
+}
+.desk-state {
+  margin-left: auto;
+  color: var(--color-soft);
+  font-variant-numeric: tabular-nums;
+}
+.desk-log {
+  height: clamp(120px, 18vh, 210px);
+  overflow-y: auto;
+  border-top: 1px solid var(--color-ink);
+  padding-top: 10px;
+  font-size: 15px;
+  overscroll-behavior: contain;
+}
+.desk-log pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diagnostic {
+  background: var(--color-under);
+  padding: 4px 8px;
+  margin: 4px 0;
+}
+/* The arrows only point at anything if the line above them stays in one piece. */
+.diagnostic pre + pre {
+  white-space: pre;
+  overflow-x: auto;
+}
+.desk-log pre[data-kind="note"],
+.desk-empty {
+  color: var(--color-soft);
+}
+.home-spot {
+  left: 85.5%;
+  bottom: 24%;
+}
+.home-spot-small {
+  display: none;
+}
+
+/* ---- The vocabulary. */
+
+.words {
+  position: relative;
+  padding: 90px 0 120px;
+}
+.words-intro {
+  display: inline-block;
+  margin: 0 var(--edge) 48px;
+  max-width: 44ch;
+}
+.words-intro h2 {
+  font-size: 34px;
+  margin-bottom: 8px;
+}
+.words li {
+  position: relative;
+}
+.words li button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: end;
+  gap: 48px;
+  width: 100%;
+  padding: 14px var(--edge);
+  text-align: left;
+}
+.words li .inked {
+  height: 0.98em;
+  font-size: min(14.2vw, 230px);
+}
+.gloss {
+  display: grid;
+  gap: 2px;
+}
+.gloss b {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.gloss code {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--color-soft);
+}
+.words li button:hover b {
+  background: var(--color-under);
+  box-shadow: 6px 0 0 var(--color-under), -6px 0 0 var(--color-under);
+}
+.words .spot {
+  bottom: 0;
+}
+
+/* ---- Libraries. */
+
+.packages {
+  position: relative;
+  padding: 60px var(--edge) 160px;
+}
+.title {
+  height: 0.98em;
+  font-size: min(17vw, 300px);
+}
+.title-tall {
+  height: 1.9em;
+}
+.packages-list {
+  max-width: 560px;
+  margin-top: 60px;
+}
+.packages-list dl {
+  margin-top: 24px;
+}
+.packages-list dl > div {
+  padding: 12px 0;
+  border-top: 1px solid var(--color-ink);
+}
+.packages-list dt {
+  font-weight: 700;
+  font-size: 20px;
+}
+.packages-spot {
+  left: 66%;
+  top: 62%;
+}
+
+/* ---- The end of the sheet. */
+
+.take-home {
+  position: relative;
+  padding: 40px var(--edge) 340px;
+}
+.take-home-text {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  max-width: 620px;
+  margin-top: 48px;
+}
+.take-home-text .command {
+  width: 100%;
+  min-width: 0;
+}
+.hem-spot {
+  left: 66%;
+  bottom: 84px;
+}
+.under {
+  position: relative;
+  overflow: clip;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 460px;
+  background: var(--color-under);
+}
+.tail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* Covers the tail as well as the word, so either can be pressed. */
+.tail-button {
+  position: absolute;
+  top: 0;
+  left: 46%;
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  width: 330px;
+  height: 250px;
+  margin-left: -50px;
+  padding-left: 170px;
+  text-align: left;
+}
+.tail-button code {
+  font-size: 26px;
+  font-weight: 700;
+}
+.tail-button:hover span {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.22em;
+}
+
+@media (max-width: 899px) {
+  .playground {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 40px;
+  }
+  .wordmark {
+    height: 132px;
+    font-size: 17vw;
+  }
+  .tagline {
+    margin: 172px 0 14px;
+    font-size: 16px;
+  }
+  .desk {
+    --editor-size: 16px;
+  }
+  .desk-code {
+    height: 160px;
+  }
+  .desk-bar {
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
+  .desk-bar select {
+    max-width: 170px;
+  }
+  .desk-state {
+    flex-basis: 100%;
+    min-height: 1.5em;
+    margin: -8px 0 0;
+    font-size: 15px;
+  }
+  .home-spot {
+    display: none;
+  }
+  .home-spot-small {
+    display: block;
+    left: 62%;
+    top: 256px;
+  }
+  .desk-log {
+    height: 160px;
+  }
+  .words li button {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .words li .inked {
+    font-size: 21vw;
+  }
+  /* There is no open sheet beside the words here, so the cat gets some above them. */
+  .words li:has(.spot) {
+    padding-top: 128px;
+  }
+  .words li:has([data-spot="sit"]) {
+    padding-top: 176px;
+  }
+  .words .spot {
+    bottom: calc(100% - 134px);
+  }
+  .words .spot[data-spot="sit"] {
+    bottom: calc(100% - 182px);
+  }
+  .gloss {
+    justify-self: start;
+    max-width: 100%;
+  }
+  .packages-list {
+    margin-top: 220px;
+  }
+  .packages-spot {
+    left: 50%;
+    top: 290px;
+  }
+  .hem-spot {
+    bottom: 44px;
+  }
+  .under {
+    min-height: 400px;
+  }
+  .tail-button {
+    left: 24%;
+    width: 280px;
+    height: 170px;
+    padding-left: 120px;
+  }
+}

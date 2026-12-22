@@ -1,0 +1,53 @@
+.lost {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.lost main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 20px var(--edge) 48px;
+}
+.lost-number {
+  height: 52vh;
+  min-height: 260px;
+  overflow: hidden;
+  font-size: 46vw;
+}
+.lost-text {
+  align-self: flex-start;
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.lost-text h1 {
+  font-size: 30px;
+}
+.lost-text .button {
+  margin-top: 12px;
+}
+.lost-spot {
+  left: 70%;
+  bottom: 110px;
+}
+@media (max-width: 719px) {
+  .lost main {
+    justify-content: flex-start;
+  }
+  .lost-number {
+    height: 200px;
+    min-height: 0;
+  }
+  .lost-text {
+    margin-top: 150px;
+  }
+  .lost-spot {
+    left: 58%;
+    top: 330px;
+    bottom: auto;
+  }
+}

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Boxes, type Build } from "@/boxes/Boxes";
+import { Builds, type System } from "@/components/Builds";
 import { CommandLine } from "@/components/CommandLine";
 import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
 import { stdlib } from "@/generated/stdlib";
-import "@/cat/body.css";
-import "@/boxes/boxes.css";
+import type { BuildId } from "@/lib/machine";
+import "./download.css";
 
 export const metadata: Metadata = {
   title: "Download",
@@ -16,32 +16,44 @@ export const metadata: Metadata = {
 const RELEASES = "https://github.com/AlenVelocity/MeowScript/releases";
 const LATEST = `${RELEASES}/latest/download`;
 
-const builds: Build[] = [
-  { id: "windows" as const, os: "Windows", chip: "x64", file: "meowscript-x86_64-pc-windows-msvc.zip" },
-  { id: "mac-arm" as const, os: "macOS", chip: "Apple silicon", file: "meowscript-aarch64-apple-darwin.tar.gz" },
-  { id: "mac-intel" as const, os: "macOS", chip: "Intel", file: "meowscript-x86_64-apple-darwin.tar.gz" },
-  { id: "linux" as const, os: "Linux", chip: "x64", file: "meowscript-x86_64-unknown-linux-gnu.tar.gz" },
-  { id: "linux-arm" as const, os: "Linux", chip: "arm64", file: "meowscript-aarch64-unknown-linux-gnu.tar.gz" },
-].map((build) => ({ ...build, href: `${LATEST}/${build.file}` }));
+const build = (id: BuildId, chip: string, file: string) => ({ id, chip, file, href: `${LATEST}/${file}` });
+
+const systems: System[] = [
+  { name: "Windows", builds: [build("windows", "x64", "meowscript-x86_64-pc-windows-msvc.zip")] },
+  {
+    name: "macOS",
+    builds: [
+      build("mac-arm", "Apple silicon", "meowscript-aarch64-apple-darwin.tar.gz"),
+      build("mac-intel", "Intel", "meowscript-x86_64-apple-darwin.tar.gz"),
+    ],
+  },
+  {
+    name: "Linux",
+    builds: [
+      build("linux", "x64", "meowscript-x86_64-unknown-linux-gnu.tar.gz"),
+      build("linux-arm", "arm64", "meowscript-aarch64-unknown-linux-gnu.tar.gz"),
+    ],
+  },
+];
 
 export default function DownloadPage() {
   const version = `v${stdlib.version}`;
   return (
-    <div className="stockroom">
+    <>
       <SiteHeader />
-      <main id="main">
-        <div className="stock-intro">
-          <h1>Pick a box</h1>
+      <main id="main" tabIndex={-1} className="download">
+        <div className="download-intro" data-clear="16">
+          <h1>Download</h1>
           <p>
-            The cat in the box runs <code>.meow</code> files, has a REPL, and can read and write files, which the playground
-            can&apos;t. This is {version}. Every release, with checksums, is on the <a href={RELEASES}>releases page</a>.
+            Runs <code>.meow</code> files, has a REPL, and can read and write files, which the playground can&apos;t. This is{" "}
+            {version}. Every release, with checksums, is on the <a href={RELEASES}>releases page</a>.
           </p>
         </div>
 
-        <Boxes builds={builds} />
+        <Builds systems={systems} />
 
-        <div className="slips">
-          <section className="slip" aria-labelledby="unpacking">
+        <div className="after" data-clear="20">
+          <section aria-labelledby="unpacking">
             <h2 id="unpacking">Unpacking</h2>
             <p>
               The archive holds the <code>meowscript</code> program, the README, and the example programs. Unpack it anywhere and
@@ -49,7 +61,9 @@ export default function DownloadPage() {
             </p>
             <CommandLine label="Run a file:" code="meowscript examples/hello.meow" />
             <CommandLine label="Or start the REPL. Type scram to leave:" code="meowscript" />
-            <h3>If your computer is suspicious</h3>
+          </section>
+          <section aria-labelledby="warnings">
+            <h2 id="warnings">If your computer is suspicious</h2>
             <dl>
               <dt>Windows</dt>
               <dd>
@@ -66,7 +80,7 @@ export default function DownloadPage() {
               <dd>Nothing extra. The tarball keeps the executable bit.</dd>
             </dl>
           </section>
-          <section className="slip" aria-labelledby="from-source">
+          <section aria-labelledby="from-source">
             <h2 id="from-source">Build your own</h2>
             <p>With a Rust toolchain (1.88 or newer), cargo can build and install it:</p>
             <CommandLine
@@ -77,8 +91,11 @@ export default function DownloadPage() {
             </p>
           </section>
         </div>
+        <i className="spot after-spot" data-spot="sit" />
       </main>
-      <SiteFooter />
-    </div>
+      <div className="end" data-hem>
+        <SiteFooter />
+      </div>
+    </>
   );
 }

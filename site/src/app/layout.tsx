@@ -1,39 +1,29 @@
 import type { Metadata, Viewport } from "next";
-import { Bagel_Fat_One, Baloo_2 } from "next/font/google";
-import localFont from "next/font/local";
+import { Archivo, Fira_Code } from "next/font/google";
+import { Sheet } from "@/sheet/Sheet";
 import "./globals.css";
 
-const bagel = Bagel_Fat_One({
+const archivo = Archivo({
   subsets: ["latin"],
-  weight: "400",
-  variable: "--font-loaf",
+  axes: ["wdth"],
+  variable: "--font-archivo",
   display: "swap",
 });
 
-const baloo = Baloo_2({
+const fira = Fira_Code({
   subsets: ["latin"],
-  weight: ["500", "700"],
-  variable: "--font-baloo",
-  display: "swap",
-});
-
-const fira = localFont({
-  src: "../fonts/FiraCode-Regular.woff2",
-  weight: "400",
-  style: "normal",
   variable: "--font-fira",
   display: "swap",
 });
 
 const title = "MeowScript";
-const description =
-  "The purrfect programming language. You put a program in the cat, boop the nose, and read the output off the tongue.";
+const description = "A programming language for cats. It runs in your browser. There is one under this page.";
 
 const card = {
   url: "/og.png",
   width: 1200,
   height: 630,
-  alt: "A ginger cat's face filling the frame, with a MeowScript program in its mouth and the output on its tongue.",
+  alt: "The word MeowScript drawn in thin parallel lines, with the shape of a cat pushing them up from underneath.",
 };
 
 export const metadata: Metadata = {
@@ -60,18 +50,17 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#8fd3cb",
+  themeColor: "#f4f4f0",
   viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html
-      lang="en"
-      data-scroll-behavior="smooth"
-      className={`${bagel.variable} ${baloo.variable} ${fira.variable} antialiased`}
-    >
-      <body>{children}</body>
+    <html lang="en" data-scroll-behavior="smooth" className={`${archivo.variable} ${fira.variable} antialiased`}>
+      <body>
+        <Sheet />
+        {children}
+      </body>
     </html>
   );
 }

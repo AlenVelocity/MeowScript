@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SiteFooter } from "@/components/SiteFooter";
 import { SiteHeader } from "@/components/SiteHeader";
-import { SatOn } from "@/lost/SatOn";
-import "@/cat/body.css";
-import "@/lost/lost.css";
+import { Inked } from "@/sheet/Inked";
+import "./lost.css";
 
 export const metadata: Metadata = {
   title: "Not found",
@@ -14,17 +12,17 @@ export default function NotFound() {
   return (
     <div className="lost">
       <SiteHeader />
-      <main id="main">
-        <div className="lost-text">
-          <h1>The cat is on this page</h1>
-          <p>Nobody has seen what is at this address, because of the cat. It may be nothing.</p>
-          <Link href="/" className="chunky">
-            Back to the playground
+      <main id="main" tabIndex={-1}>
+        <Inked fit className="lost-number">404</Inked>
+        <div className="lost-text" data-clear="16">
+          <h1>The cat is lying on this page</h1>
+          <p>Nobody has seen what is under it. It may be nothing.</p>
+          <Link href="/" className="button">
+            Back to the start
           </Link>
         </div>
-        <SatOn />
+        <i className="spot lost-spot" data-spot="loaf" />
       </main>
-      <SiteFooter />
     </div>
   );
 }

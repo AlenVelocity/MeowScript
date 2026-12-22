@@ -193,75 +193,69 @@ const meowStream = StreamLanguage.define<TokenizerState>({
   },
 });
 
+// One ink, so the words the language owns are the heavy ones.
 export const meowHighlight = HighlightStyle.define([
-  { tag: t.keyword, color: "var(--color-code-keyword)" },
-  { tag: t.atom, color: "var(--color-code-value)" },
-  { tag: t.number, color: "var(--color-code-value)" },
-  { tag: t.string, color: "var(--color-code-string)" },
-  { tag: t.comment, color: "var(--color-code-comment)", fontStyle: "italic" },
-  { tag: t.operator, color: "var(--color-code-punct)" },
-  { tag: t.punctuation, color: "var(--color-code-punct)" },
-  { tag: t.function(t.variableName), color: "var(--color-bone)" },
-  { tag: t.propertyName, color: "var(--color-bone)" },
-  { tag: t.variableName, color: "var(--color-bone)" },
+  { tag: t.keyword, fontWeight: "700" },
+  { tag: t.atom, fontWeight: "700" },
+  { tag: t.comment, color: "var(--color-soft)", fontStyle: "italic" },
+  { tag: t.operator, color: "var(--color-soft)" },
+  { tag: t.punctuation, color: "var(--color-soft)" },
   { tag: t.invalid, textDecoration: "underline wavy" },
 ]);
 
-// Transparent, because the editor sits inside the cat's mouth.
-export const meowTheme = EditorView.theme(
-  {
-    "&": {
-      backgroundColor: "transparent",
-      color: "var(--color-bone)",
-      fontSize: "var(--editor-size, 14px)",
-      height: "100%",
-    },
-    ".cm-scroller": {
-      fontFamily: "var(--font-mono)",
-      lineHeight: "1.6",
-      scrollbarColor: "var(--color-gullet-line) transparent",
-    },
-    ".cm-content": {
-      padding: "4px 0 40px",
-      caretColor: "var(--color-iris)",
-    },
-    ".cm-line": {
-      padding: "0 16px 0 8px",
-    },
-    ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--color-iris)",
-      borderLeftWidth: "2.5px",
-    },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "color-mix(in oklab, var(--color-tongue) 38%, transparent)",
-    },
-    ".cm-activeLine": {
-      backgroundColor: "color-mix(in oklab, var(--color-bone) 7%, transparent)",
-    },
-    ".cm-gutters": {
-      backgroundColor: "transparent",
-      color: "var(--color-code-comment)",
-      border: "none",
-    },
-    // Lines never wrap, so a number is always as tall as its line. CodeMirror's own figure is off
-    // when it measures while the head is tilted. The first element is an empty spacer.
-    ".cm-lineNumbers .cm-gutterElement + .cm-gutterElement": {
-      height: "1.6em !important",
-    },
-    ".cm-activeLineGutter": {
-      backgroundColor: "transparent",
-      color: "var(--color-bone)",
-    },
-    ".cm-matchingBracket": {
-      backgroundColor: "color-mix(in oklab, var(--color-iris) 30%, transparent)",
-      outline: "none",
-    },
-    "&.cm-focused": {
-      outline: "none",
-    },
+export const meowTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "transparent",
+    color: "var(--color-ink)",
+    fontSize: "var(--editor-size, 16px)",
+    height: "100%",
   },
-  { dark: true },
-);
+  ".cm-scroller": {
+    fontFamily: "var(--font-mono)",
+    lineHeight: "1.6",
+    scrollbarColor: "var(--color-line) transparent",
+  },
+  ".cm-content": {
+    // The desk shows where the focus is.
+    boxShadow: "none",
+    padding: "4px 0 24px",
+    caretColor: "var(--color-ink)",
+  },
+  ".cm-line": {
+    padding: "0 16px 0 10px",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--color-ink)",
+    borderLeftWidth: "3px",
+  },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
+    backgroundColor: "var(--color-under) !important",
+  },
+  ".cm-activeLine, .cm-activeLineGutter": {
+    backgroundColor: "transparent",
+  },
+  // Long lines slide underneath.
+  ".cm-gutters": {
+    backgroundColor: "var(--color-paper)",
+    color: "#6b6b63",
+    border: "none",
+  },
+  "&.cm-focused .cm-activeLineGutter": {
+    color: "var(--color-ink)",
+    fontWeight: "700",
+  },
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: "0 6px 0 0",
+    minWidth: "22px",
+  },
+  ".cm-matchingBracket": {
+    backgroundColor: "var(--color-under) !important",
+    outline: "none",
+  },
+  "&.cm-focused": {
+    outline: "none",
+  },
+});
 
 export function meowscript(): LanguageSupport {
   return new LanguageSupport(meowStream, [syntaxHighlighting(meowHighlight)]);
