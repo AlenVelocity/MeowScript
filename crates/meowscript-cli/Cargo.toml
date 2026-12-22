@@ -24,3 +24,12 @@ clap = { version = "4", default-features = false, features = [
     "error-context",
     "suggestions",
 ] }
+
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider"] }
+rustls-native-certs = "0.8"
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+# Use Schannel and Security Framework to avoid extra build tools.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }

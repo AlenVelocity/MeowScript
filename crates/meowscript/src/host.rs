@@ -5,7 +5,25 @@ use crate::error::{Error, Result};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+pub struct HttpRequest {
+    pub url: String,
+    pub method: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<String>,
+    pub timeout_ms: u64,
+}
+
+pub struct HttpResponse {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
 pub trait Host {
+    fn fetch(&mut self, _request: HttpRequest) -> Result<HttpResponse> {
+        Err(Error::io("there's no internet here, try the command line"))
+    }
+
     /// `line` has no trailing newline.
     fn print(&mut self, line: &str);
 

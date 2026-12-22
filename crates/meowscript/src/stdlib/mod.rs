@@ -4,6 +4,7 @@
 mod array;
 mod date;
 mod fs;
+mod http;
 mod hunt;
 mod json;
 mod math;
@@ -46,6 +47,7 @@ pub static PACKAGES: &[&Package] = &[
     &hunt::PACKAGE,
     &json::PACKAGE,
     &date::PACKAGE,
+    &http::PACKAGE,
 ];
 
 pub fn package(short_name: &str) -> Option<&'static Package> {
