@@ -426,6 +426,10 @@ fn same_contents(a: &Value, b: &Value) -> bool {
 /// The most items that one step may put in a new furrball, which take a gigabyte.
 pub(crate) const MAX_ITEMS: usize = 1 << 26;
 
+/// The most values that a built-in may make in one go. These take a gigabyte too: a piece of
+/// whiskers needs about 100 bytes besides its text, and a browser has 4 GB in all.
+pub(crate) const MAX_NEW: usize = 10_000_000;
+
 pub(crate) fn check_item_count(count: usize) -> Result<()> {
     if count <= MAX_ITEMS {
         return Ok(());

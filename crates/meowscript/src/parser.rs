@@ -20,7 +20,7 @@ pub fn parse(source: &str) -> Result<Program> {
 
 /// The parser and the compiler recurse once per level, so a program can't be nested without limit.
 /// In a browser there is much less stack for that: a Safari worker's ends after 81 levels.
-const MAX_NESTING: usize = if cfg!(target_family = "wasm") {
+pub(crate) const MAX_NESTING: usize = if cfg!(target_family = "wasm") {
     60
 } else {
     200

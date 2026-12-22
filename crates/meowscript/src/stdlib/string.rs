@@ -3,7 +3,7 @@ use super::{Package, integer, string};
 use crate::error::{Error, Result};
 use crate::interpreter::{Interpreter, array_index};
 use crate::text::Str;
-use crate::value::{Arity, Builtin, MAX_ITEMS, Value, check_item_count, check_text_size};
+use crate::value::{Arity, Builtin, MAX_NEW, Value, check_text_size};
 
 pub static PACKAGE: Package = Package {
     name: "nya:whiskers",
@@ -123,9 +123,13 @@ fn pawrse(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     })
 }
 
-fn furrball(items: impl Iterator<Item = Value>) -> Result<Value> {
-    let items: Vec<Value> = items.take(MAX_ITEMS + 1).collect();
-    check_item_count(items.len())?;
+pub(super) fn furrball(items: impl Iterator<Item = Value>) -> Result<Value> {
+    let items: Vec<Value> = items.take(MAX_NEW + 1).collect();
+    if items.len() > MAX_NEW {
+        return Err(Error::runtime(format!(
+            "that would make more than {MAX_NEW} pieces, which is more than I'm willing to hold"
+        )));
+    }
     Ok(Value::array(items))
 }
 
@@ -159,11 +163,16 @@ fn split(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
 }
 
 fn upper(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
-    Ok(Value::from(string("upper", args, 0)?.to_uppercase()))
+    let changed = string("upper", args, 0)?.to_uppercase();
+    // Some letters become longer: `ß` turns into `SS`.
+    check_text_size(changed.len() as f64)?;
+    Ok(Value::from(changed))
 }
 
 fn lower(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
-    Ok(Value::from(string("lower", args, 0)?.to_lowercase()))
+    let changed = string("lower", args, 0)?.to_lowercase();
+    check_text_size(changed.len() as f64)?;
+    Ok(Value::from(changed))
 }
 
 fn trim(_: &mut Interpreter, args: &[Value]) -> Result<Value> {

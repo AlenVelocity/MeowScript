@@ -4,7 +4,9 @@
 use super::{Package, array, callable, number, slice_bound, wrong_type};
 use crate::error::{Error, Result};
 use crate::interpreter::Interpreter;
-use crate::value::{Arity, Builtin, Value, check_item_count, check_text_size, format_number};
+use crate::value::{
+    Arity, Builtin, MAX_NEW, Value, check_item_count, check_text_size, format_number,
+};
 use std::cmp::Ordering;
 
 pub const INCLUDES: Builtin = Builtin {
@@ -265,7 +267,7 @@ fn range(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
         ));
     }
     let count = ((end - start) / step).ceil().max(0.0);
-    if count > 10_000_000.0 {
+    if count > MAX_NEW as f64 {
         return Err(Error::runtime(format!(
             "`range` would make {} numbers, which is more than I'm willing to hold",
             format_number(count)
@@ -306,7 +308,10 @@ fn sort(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let all_strings = items.iter().all(|v| matches!(v, Value::Str(_)));
     if all_numbers {
         items.sort_by(|a, b| match (a, b) {
-            (Value::Number(x), Value::Number(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
+            // What isn't a number at all goes last.
+            (Value::Number(x), Value::Number(y)) => x
+                .partial_cmp(y)
+                .unwrap_or_else(|| x.is_nan().cmp(&y.is_nan())),
             _ => Ordering::Equal,
         });
     } else if all_strings {

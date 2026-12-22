@@ -488,6 +488,94 @@ export const stdlib: StdlibDoc = {
         }
       ],
       "constants": []
+    },
+    {
+      "name": "nya:hunt",
+      "doc": "Regular expressions. Give the text first, then the pattern.",
+      "functions": [
+        {
+          "name": "regex_test",
+          "arity": "exactly 2 arguments",
+          "doc": "Whether the pattern matches anywhere in the text."
+        },
+        {
+          "name": "regex_find",
+          "arity": "exactly 2 arguments",
+          "doc": "The first match as { text, index, groups, named }, or mew."
+        },
+        {
+          "name": "regex_all",
+          "arity": "exactly 2 arguments",
+          "doc": "Every non-overlapping match in order."
+        },
+        {
+          "name": "regex_replace",
+          "arity": "exactly 3 arguments",
+          "doc": "Replace every match with the third argument: whiskers, taken literally, or a pawction that gets the match and returns what to put there."
+        },
+        {
+          "name": "regex_split",
+          "arity": "exactly 2 arguments",
+          "doc": "Split the text wherever the pattern matches."
+        }
+      ],
+      "constants": []
+    },
+    {
+      "name": "nya:jsonya",
+      "doc": "Reading and writing JSON in key order.",
+      "functions": [
+        {
+          "name": "from_json",
+          "arity": "exactly 1 argument",
+          "doc": "Read one JSON value from whiskers."
+        },
+        {
+          "name": "to_json",
+          "arity": "between 1 and 2 arguments",
+          "doc": "Write compact JSON, or give an indentation of 1 to 10 spaces."
+        }
+      ],
+      "constants": []
+    },
+    {
+      "name": "nya:meowment",
+      "doc": "Dates in milliseconds since 1970-01-01 UTC.",
+      "functions": [
+        {
+          "name": "date_parts",
+          "arity": "between 1 and 2 arguments",
+          "doc": "Break milliseconds into year, month, day, hour, minute, second, millisecond and weekday (1 is Monday). Pass purrfect for local time."
+        },
+        {
+          "name": "make_date",
+          "arity": "between 1 and 2 arguments",
+          "doc": "Turn an object with year, month and day into milliseconds. Time defaults to midnight. Pass purrfect for local time."
+        },
+        {
+          "name": "parse_date",
+          "arity": "exactly 1 argument",
+          "doc": "Read an ISO date or timestamp. A missing time zone means UTC."
+        },
+        {
+          "name": "format_date",
+          "arity": "between 1 and 3 arguments",
+          "doc": "Write ISO text, or give a format such as %Y-%m-%d. Pass purrfect last for local time."
+        }
+      ],
+      "constants": []
+    },
+    {
+      "name": "nya:prowl",
+      "doc": "HTTP and HTTPS on the command line.",
+      "functions": [
+        {
+          "name": "fetch",
+          "arity": "between 1 and 2 arguments",
+          "doc": "Fetch a URL with optional method, headers, body and timeout in milliseconds. Gives { status, ok, headers, body }."
+        }
+      ],
+      "constants": []
     }
   ]
 };

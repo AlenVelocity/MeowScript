@@ -2,10 +2,35 @@
 //! crate run on the command line, in tests, and in a browser.
 
 use crate::error::{Error, Result};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::text::MAX_BYTES;
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// What a program asks of [`Host::fetch`].
+pub struct HttpRequest {
+    pub url: String,
+    pub method: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Option<String>,
+    pub timeout_ms: u64,
+}
+
+/// What came back, whatever its status is.
+pub struct HttpResponse {
+    pub status: u16,
+    /// In the order they came. A name may be there more than once.
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
 pub trait Host {
+    /// A 404 is a response like any other. It is an error if there is none, or if its body isn't
+    /// UTF-8 or is too long.
+    fn fetch(&mut self, _request: HttpRequest) -> Result<HttpResponse> {
+        Err(Error::io("there's no internet here, try the command line"))
+    }
+
     /// `line` has no trailing newline.
     fn print(&mut self, line: &str);
 
@@ -16,6 +41,11 @@ pub trait Host {
 
     fn sleep(&mut self, millis: f64) {
         let _ = millis;
+    }
+
+    /// Seconds east of UTC at this instant.
+    fn local_offset(&mut self, _millis: i64) -> Option<i32> {
+        None
     }
 
     fn now_millis(&mut self) -> f64 {
@@ -107,6 +137,15 @@ impl Host for BufferHost {
     }
 }
 
+/// What was read, up to one byte more than whiskers can hold.
+#[cfg(not(target_arch = "wasm32"))]
+fn text(bytes: Vec<u8>) -> std::result::Result<String, String> {
+    if bytes.len() > MAX_BYTES {
+        return Err("it is longer than whiskers can be, which is 256 MB".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "it isn't UTF-8 text".into())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub struct NativeHost {
@@ -127,15 +166,18 @@ impl Host for NativeHost {
     }
 
     fn read_line(&mut self, prompt: &str) -> Result<String> {
-        use std::io::{BufRead, Write};
+        use std::io::{BufRead, Read, Write};
         let mut stdout = std::io::stdout();
         let _ = write!(stdout, "{prompt}");
         let _ = stdout.flush();
-        let mut line = String::new();
+        let failed = |why: String| Error::io(format!("could not read input: {why}"));
+        let mut line = Vec::new();
         std::io::stdin()
             .lock()
-            .read_line(&mut line)
-            .map_err(|e| Error::io(format!("could not read input: {e}")))?;
+            .take(MAX_BYTES as u64 + 1)
+            .read_until(b'\n', &mut line)
+            .map_err(|e| failed(e.to_string()))?;
+        let mut line = text(line).map_err(failed)?;
         while line.ends_with(['\n', '\r']) {
             line.pop();
         }
@@ -149,6 +191,16 @@ impl Host for NativeHost {
         }
     }
 
+    fn local_offset(&mut self, millis: i64) -> Option<i32> {
+        let instant = chrono::DateTime::from_timestamp_millis(millis)?;
+        Some(
+            instant
+                .with_timezone(&chrono::Local)
+                .offset()
+                .local_minus_utc(),
+        )
+    }
+
     fn now_millis(&mut self) -> f64 {
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -157,8 +209,15 @@ impl Host for NativeHost {
     }
 
     fn read_file(&mut self, path: &str) -> Result<String> {
-        std::fs::read_to_string(path)
-            .map_err(|e| Error::io(format!("could not read `{path}`: {e}")))
+        use std::io::Read;
+        let failed = |why: String| Error::io(format!("could not read `{path}`: {why}"));
+        let file = std::fs::File::open(path).map_err(|e| failed(e.to_string()))?;
+        let size = file.metadata().map_or(0, |about| about.len());
+        let mut bytes = Vec::with_capacity(size.min(MAX_BYTES as u64) as usize + 1);
+        file.take(MAX_BYTES as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| failed(e.to_string()))?;
+        text(bytes).map_err(failed)
     }
 
     fn write_file(&mut self, path: &str, contents: &str, append: bool) -> Result<()> {

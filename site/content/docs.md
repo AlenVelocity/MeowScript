@@ -295,6 +295,105 @@ purr(lives_left(2));
 
 File pawckages need a filesystem, so they work from the command line but not in the browser playground.
 
+## JSON, HTTP, patterns and dates
+
+### JSON with nya:jsonya
+
+`from_json(text)` reads one JSON value. Objects keep their key order, and a repeated key keeps its last value. Numbers have the same precision as any number in MeowScript, so keep long IDs in quotes. Between backticks, JSON needs no `\"`.
+
+```meow
+pawckage "nya:jsonya";
+
+scratch bowl = from_json(`{ "flavour": "tuna", "full": false }`);
+amew bowl's full = purrfect;
+purr(to_json(bowl));       // {"flavour":"tuna","full":true}
+purr(to_json(bowl, 2));    // the same over several lines, indented by 2
+```
+
+JSON has no pawctions, no infinity, and no way for a furrball to hold itself, so writing one of those is an error.
+
+### HTTP with nya:prowl
+
+`fetch(url)` gets a page over HTTP or HTTPS and waits for it. It works on the command line. The playground has no network access.
+
+```meow
+pawckage "nya:prowl";
+pawckage "nya:jsonya";
+
+curious {
+    scratch reply = fetch("https://api.github.com/repos/rust-lang/rust");
+    scratch repo = from_json(reply's body);
+    purr(`${repo's full_name} has ${repo's stargazers_count} stars`);
+} caught err {
+    purr("No luck:", err's message);
+}
+```
+
+What comes back has a `status`, `ok` (whether the status is 200 to 299), `headers` and a `body` of UTF-8 text. Header names are in lowercase, as in `reply's headers["content-type"]`. If a header came more than once, its values are joined with commas.
+
+A second argument says more about the request:
+
+| Key | What it does |
+| --- | --- |
+| `method` | `"GET"` unless you say otherwise, or `"POST"` if there is a body |
+| `headers` | an object of whiskers |
+| `body` | whiskers, sent as they are, or an object or furrball, sent as JSON |
+| `timeout` | how many milliseconds to wait, 30,000 by default |
+
+A 404 is an answer like any other, so check `ok`. These are errors of the kind `"io"`: no connection, too slow, more than five redirects, or a body that isn't UTF-8.
+
+Redirects work as in a browser. After a 307 or 308, the next request is the same as yours. After a 303 it is a `GET` without the body, unless yours was a `HEAD`. A `POST` also becomes a `GET` after a 301 or 302. Another site doesn't get your `authorization` and `cookie` headers.
+
+### Regular expressions with nya:hunt
+
+Give the text first and the pattern second. `regex_test` says whether it matches, `regex_find` gives the first match or `mew`, and `regex_all` gives a furrball of all of them.
+
+```meow
+pawckage "nya:hunt";
+
+scratch hit = regex_find("🐾 cat 12", "cat (?<id>\\d+)");
+purr(hit's text, hit's index);                // cat 12 2
+purr(hit's named's id, hit's groups[1]);      // 12 12
+purr(regex_split("a, b;c", "[,;] *"));        // ["a", "b", "c"]
+```
+
+`index` counts characters. `groups[0]` is the whole match, `groups[1]` the first group, and so on. A group that took no part is `mew`.
+
+`regex_replace` puts whiskers in place of every match, exactly as they are. Give it a pawction instead to build them from the match:
+
+```meow
+pawckage "nya:hunt";
+
+purr(regex_replace("a1b2", "\\d", "#"));     // a#b#
+purr(regex_replace("Tom Cat", "(\\w+) (\\w+)", pawction(m) {
+    `${m's groups[2]}, ${m's groups[1]}`
+}));                                         // Cat, Tom
+```
+
+Write each backslash twice in whiskers. Patterns use the [regex-lite syntax](https://docs.rs/regex-lite/latest/regex_lite/#syntax): `\w`, `\d` and `(?i)` only know ASCII letters and digits, and there are no backreferences or lookarounds.
+
+### Dates with nya:meowment
+
+A date is a number: the milliseconds since the start of 1970 in UTC, as `now()` in `nya:clawtility` gives them.
+
+```meow
+pawckage "nya:meowment";
+
+scratch t = parse_date("2024-02-29T23:30:00-02:00");
+purr(format_date(t));                       // 2024-03-01T01:30:00.000Z
+purr(format_date(t, "%A %d %B, %H:%M"));    // Friday 01 March, 01:30
+
+scratch parts = date_parts(t);
+amew parts's hour = 9;
+purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));    // 2024-03-01 09:30
+```
+
+`parse_date` reads ISO dates, with or without a time. Without a time zone, they are in UTC. `date_parts` gives `year`, `month`, `day`, `hour`, `minute`, `second`, `millisecond` and `weekday`. Months start at 1, and so does the week, with Monday. `make_date` goes the other way. It needs the year, month and day, and takes the rest as zero. Years go from 0 to 9999.
+
+`format_date` writes ISO text, or follows a format: `%Y`, `%m`, `%d`, `%H`, `%M` and `%S` for the numbers, `%A` and `%B` for the names of the day and month, and [more](https://docs.rs/chrono/latest/chrono/format/strftime/).
+
+Pass `purrfect` as the last argument of `date_parts`, `make_date` or `format_date` to use the time zone of the computer. When the clocks go back, an hour happens twice, and `make_date` picks the first. When they go forward, the hour that is skipped is an error.
+
 ## Errors
 
 Every error says what went wrong and points at where:
@@ -362,7 +461,7 @@ curious {
 }
 ```
 
-Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
+If yours has a `message` too, one `caught` can treat both alike. Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
 
 ```meow
 pawction share(food, cats) { food / cats }
@@ -399,7 +498,10 @@ A program that asks for too much gets an error instead of taking the computer do
 | --- | --- |
 | Calls inside calls | 10,000 |
 | Brackets, blocks and other parts inside each other | about 200, or 60 in the playground |
+| JSON inside JSON | the same |
+| Values that `from_json` reads from one text | 10 million |
+| Matches from one `regex_all` | 1 million, or fewer if the pattern has more than nine groups |
 | Pawckages importing pawckages | 32 |
-| Whiskers | 256 MB |
-| Numbers from one `range` | 10 million |
+| Whiskers, and so a page from `fetch` | 256 MB |
+| Numbers from one `range`, or pieces from one `split`, `chars` or `regex_split` | 10 million |
 | Built-ins calling pawctions that call built-ins, such as `map` in `map` | the stack there is; 40 in the playground |

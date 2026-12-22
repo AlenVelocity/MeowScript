@@ -1,3 +1,5 @@
+mod http;
+
 use clap::{Parser, Subcommand};
 use meowscript::host::NativeHost;
 use meowscript::{Interpreter, Value};
@@ -84,7 +86,7 @@ fn main() -> ExitCode {
 }
 
 fn interpreter(args: Vec<String>) -> Interpreter {
-    let mut interp = Interpreter::new(NativeHost { args });
+    let mut interp = Interpreter::new(http::CliHost::new(NativeHost { args }));
     interp.set_stack_budget(STACK_BUDGET);
     interp
 }

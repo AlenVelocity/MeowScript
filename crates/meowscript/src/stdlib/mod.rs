@@ -2,7 +2,11 @@
 //! Every function is a plain Rust `fn` in a static table, so adding one means adding a row.
 
 mod array;
+mod date;
 mod fs;
+mod http;
+mod hunt;
+mod json;
 mod math;
 mod random;
 mod string;
@@ -40,6 +44,10 @@ pub static PACKAGES: &[&Package] = &[
     &math::PACKAGE,
     &random::PACKAGE,
     &fs::PACKAGE,
+    &hunt::PACKAGE,
+    &json::PACKAGE,
+    &date::PACKAGE,
+    &http::PACKAGE,
 ];
 
 pub fn package(short_name: &str) -> Option<&'static Package> {
