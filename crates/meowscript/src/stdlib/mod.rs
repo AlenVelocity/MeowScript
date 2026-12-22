@@ -4,6 +4,7 @@
 mod array;
 mod fs;
 mod hunt;
+mod json;
 mod math;
 mod random;
 mod string;
@@ -42,6 +43,7 @@ pub static PACKAGES: &[&Package] = &[
     &random::PACKAGE,
     &fs::PACKAGE,
     &hunt::PACKAGE,
+    &json::PACKAGE,
 ];
 
 pub fn package(short_name: &str) -> Option<&'static Package> {
