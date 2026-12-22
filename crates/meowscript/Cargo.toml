@@ -9,5 +9,6 @@ rust-version.workspace = true
 
 [dependencies]
 indexmap.workspace = true
+regex-lite = "0.1"
 
 [dev-dependencies]
