@@ -24,6 +24,11 @@ impl Host for JsHost {
         }
     }
 
+    fn local_offset(&mut self, millis: i64) -> Option<i32> {
+        let minutes = js_sys::Date::new(&JsValue::from_f64(millis as f64)).get_timezone_offset();
+        minutes.is_finite().then_some((-60.0 * minutes) as i32)
+    }
+
     fn now_millis(&mut self) -> f64 {
         js_sys::Date::now()
     }

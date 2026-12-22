@@ -18,6 +18,11 @@ pub trait Host {
         let _ = millis;
     }
 
+    /// Seconds east of UTC at this instant.
+    fn local_offset(&mut self, _millis: i64) -> Option<i32> {
+        None
+    }
+
     fn now_millis(&mut self) -> f64 {
         0.0
     }
@@ -147,6 +152,16 @@ impl Host for NativeHost {
             let nap = std::time::Duration::try_from_secs_f64(millis / 1000.0);
             std::thread::sleep(nap.unwrap_or(std::time::Duration::MAX));
         }
+    }
+
+    fn local_offset(&mut self, millis: i64) -> Option<i32> {
+        let instant = chrono::DateTime::from_timestamp_millis(millis)?;
+        Some(
+            instant
+                .with_timezone(&chrono::Local)
+                .offset()
+                .local_minus_utc(),
+        )
     }
 
     fn now_millis(&mut self) -> f64 {
