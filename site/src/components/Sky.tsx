@@ -1,11 +1,17 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Fall } from "@/fall/fall";
-import { askEarly } from "@/lib/early";
+import { askEarly, at, plateFile } from "@/lib/early";
 import { connectSky } from "@/lib/sky";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
+
+// Use the same URLs for the loading screen and the first WebGL frame.
+const dawn = {
+  "--dawn": `url("${at(plateFile("dawn", false))}")`,
+  "--dawn-small": `url("${at(plateFile("dawn", true))}")`,
+} as CSSProperties;
 
 /** Whether this is likely a device that would rather draw less. */
 const isSmall = () => window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 560;
@@ -122,7 +128,7 @@ export function Sky() {
 
   return (
     <>
-      <div className="sky" data-state={state} aria-hidden>
+      <div className="sky" data-state={state} style={dawn} aria-hidden>
         <canvas ref={canvas} />
       </div>
       <div className="sky-foot" aria-hidden />

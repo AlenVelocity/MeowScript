@@ -9,7 +9,19 @@
   height: 275lvh;
 }
 .packages {
-  height: 240lvh;
+  height: 222lvh;
+}
+/* The same cloud bank as the opening shot, until the canvas has faded in. */
+:root:not([data-sky]):has(.dawn) .sky {
+  background: var(--opening, var(--dawn)) center bottom / max(100%, 80lvh) 56lvh no-repeat, var(--backdrop);
+}
+@media (pointer: coarse), (width < 560px), (height < 560px) {
+  :root:not([data-sky]):has(.dawn) .sky {
+    --opening: var(--dawn-small);
+  }
+}
+:root:not(:has(.sky[data-state="on"])) .let-go {
+  color: #352575;
 }
 /* It is letters, and they stand where this is. */
 .let-go {
@@ -92,9 +104,12 @@
 /* ————— the roof ————— */
 
 /* It stays where it is while the camera comes down to it. */
+.night {
+  --pin: 120lvh;
+}
 .night::after {
   display: block;
-  height: 120lvh;
+  height: var(--pin);
   content: "";
 }
 /* The television is where the page ends. It only looks as if it was somewhere before that. */
@@ -153,6 +168,7 @@
   color: var(--color-ink);
 }
 .tv-glass {
+  container-type: inline-size;
   position: absolute;
   inset: 13.1% 30.2% 27% 9.9%;
   overflow: hidden;
@@ -333,41 +349,51 @@
   aspect-ratio: 1.5 / 1.26;
 }
 
-@media (max-aspect-ratio: 1) {
-  .roof {
-    --tv: min(100vw, 600px, 50svh);
-    --shelf: max(66svh, 430px);
-    /* As big as it can be with the whole cat over it and the button under it still on the screen. */
-    --box: clamp(112px, calc((100svh - var(--tv) * 1.26 - 20px) / 1.88), min(50vw, 26svh));
-    height: auto;
-    min-height: 0;
-    padding-top: var(--shelf);
-    padding-bottom: max(22px, env(safe-area-inset-bottom));
-  }
-  .lands {
-    top: calc(var(--shelf) - 34px - var(--box) * 0.84);
-    bottom: auto;
-    left: calc(50% - var(--box) / 2);
-    width: var(--box);
-  }
+@media (aspect-ratio < 1), (pointer: coarse) {
   /* The box is small here, and a thumb isn't. */
   .free {
     gap: 12px;
   }
   .stamp {
     position: relative;
-    padding: 19px 30px 22px;
-    font-size: 46px;
+    padding: 19px 22px 22px;
+    font-size: 54px;
   }
   .stamp::after {
     position: absolute;
-    inset: -24px;
+    inset: -52px -24px;
     content: "";
+  }
+}
+
+@media (aspect-ratio < 1) {
+  .night {
+    --tv: min(100vw, 600px, 46svh);
+    --shelf: 64svh;
+  }
+  /* As in restAt(), leave 12px below Run. Its lower edge is (1.374 × 79.1% + 23% / 2) TV widths down. */
+  #playground {
+    top: calc(var(--pin) + max(0px, var(--shelf) + var(--tv) * 1.202 + 12px - 100dvh));
+    bottom: auto;
+  }
+  .roof {
+    /* Leave the upper half of the shelf for the neon, even with Run in reach. */
+    --box: min(44vw, 15.4svh);
+    height: auto;
+    min-height: 0;
+    padding-top: var(--shelf);
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+  .lands {
+    top: calc(var(--shelf) - 24px - var(--box) * 0.84);
+    bottom: auto;
+    left: calc(50% - var(--box) / 2);
+    width: var(--box);
   }
   /* The same television with its controls underneath, where there is room for them. */
   .tv {
     --wide: var(--tv);
-    --tube: max(17px, calc(var(--wide) * 0.0513));
+    --tube: max(16px, calc(var(--wide) * 0.0513));
     position: relative;
     left: calc(50% - var(--wide) / 2);
     bottom: auto;
@@ -409,18 +435,57 @@
   }
 }
 
+/* Give the code more of the glass on the smallest tubes. */
+@container (width < 260px) {
+  .tv .cm-gutters {
+    display: none;
+  }
+  .tv-code {
+    padding-inline: 0.3em;
+  }
+}
+@container (width < 224px) {
+  .tv .cm-content {
+    letter-spacing: -0.04em;
+  }
+}
+
 /* A phone on its side. */
-@media (min-aspect-ratio: 1) and (max-height: 520px) {
+@media (min-aspect-ratio: 1) and (max-height: 599px) {
   .let-go {
     top: calc(100svh - 47px);
     height: 46px;
   }
+  #playground {
+    top: var(--pin);
+    bottom: auto;
+  }
   .roof {
-    min-height: 640px;
+    height: auto;
+    min-height: 0;
+    padding-top: 100svh;
+  }
+  .roof .site-footer {
+    position: static;
+    padding: 16px var(--edge) max(16px, env(safe-area-inset-bottom));
+  }
+  .lands {
+    top: calc(94svh - min(23vw, 36svh) * 0.84);
+    bottom: auto;
   }
   .tv {
-    --wide: min(58vw, 560px);
-    left: 4vw;
+    --wide: min(56vw, 90svh);
+    --tube: max(16px, calc(var(--wide) * 0.0319));
+    top: calc(98svh - var(--wide) * 0.7613);
+    bottom: auto;
+    left: max(4vw, env(safe-area-inset-left));
+  }
+  .tv-run,
+  .tv-dial {
+    min-width: 44px;
+  }
+  .tv-run {
+    font-size: max(14px, calc(var(--wide) * 0.0345));
   }
 }
 
@@ -476,6 +541,10 @@
   width: 300px;
   padding: 34px 20px;
   background: #d29a63;
+}
+[data-sky="off"] #playground {
+  top: 0;
+  bottom: auto;
 }
 [data-sky="off"] .night::after {
   content: none;

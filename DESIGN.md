@@ -17,7 +17,7 @@ These notes say what the site at `site/` is made of, and which rules keep it fro
 | Credits | The strip again | Who made the things in the sky |
 | 404 | Space. The cat is the zero | A way home |
 
-The four words are the ones in the program that is on the television, so by the time you get there you can read it.
+The four words are the ones in the program that is on the television, so by the time you get there you can read it. The words start in indigo and turn coral as the cat goes through them. On a phone the cat moves to the other side as each package passes.
 
 What the interpreter does happens to the roof:
 
@@ -146,6 +146,8 @@ The page is there before the sky is, so what you see first is plain: a backdrop,
 
 `lib/use-playground.ts` is all of it, and `components/Playground.tsx` has the parts. `Television.tsx` puts them on the roof and `Dock.tsx` puts them at the foot of the docs. The program is kept when you follow a link from one to the other.
 
+On a phone the sign sits above the cat’s ears. Both the link in the header and “Let go” stop with Run in reach. The footer is further down.
+
 The interpreter runs in a Web Worker (`lib/meow.worker.ts`), and stopping a program ends that worker and starts another. Things start to shake when a program has run for 0.7 seconds. That is only a guess that it might not end, so the page never says it won't.
 
 A channel is a program's place in `programs`, so the numbers move by themselves when programs are added. The dial has ten places and points at the last digit.
@@ -175,7 +177,7 @@ The cat's voice is recordings of real cats, cut down by `art/sounds.sh`: four me
 - Whatever the keyboard gets to is brought into view (`bringIntoView` in `components/Sky.tsx`). A crate says itself where the page has to be for that (`best` in `trip.ts`). Tab goes straight through the editor until something has been typed. After that it indents, and Escape then Tab leaves.
 - Controls are 44px on touch screens, and the editor is 16px there so Safari doesn't zoom.
 - Escape stops a running program. Ctrl or Cmd with Enter runs one.
-- Until the sky has loaded, each light has a plain backdrop, text is on paper, and after a second the headings are plain ones. Nothing moves when the real thing arrives.
+- While the sky loads, the opening uses the same cloud bank as the first frame. The headings stand where the letters will be, and the labels have paper under them.
 - Without WebGL the clouds are a background, the letters are ordinary type, the boxes and the television are plain rectangles, and everything still works.
 - The keyword list lives in `lib/meowscript-language.ts`. Don't write how many keywords, functions or packages there are. The generated files know.
 

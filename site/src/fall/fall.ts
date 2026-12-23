@@ -185,7 +185,8 @@ export class Fall {
     this.home();
     // It drops in from above, on its back.
     if (!this.still && window.scrollY < 40) {
-      this.push.set(0, 6.5, 0);
+      // On a phone the wordmark and links fill the top edge. Tumble in below them.
+      this.push.set(0, this.portrait && document.querySelector(".dawn") ? 0.45 : 6.5, 0);
       this.pushed.copy(this.push);
       this.short = 3.4;
     }

@@ -23,6 +23,24 @@ const DUCK = 0.62;
 /** How far over the box the cords come together. */
 const HANG = 2.9;
 
+/** Where the boxes come down: how far across, when they pass the middle, how fast, and how far away. */
+const drops: Record<"wide" | "tall", { x: number; at: number; speed: number; deep: number }[]> = {
+  wide: [
+    { x: 0.17, at: 0.9, speed: 1.05, deep: 9.6 },
+    { x: 0.84, at: 1.04, speed: 0.95, deep: 9.2 },
+    { x: 0.33, at: 1.28, speed: 0.82, deep: 13.5 },
+    { x: 0.7, at: 1.42, speed: 0.86, deep: 12.6 },
+    { x: 0.13, at: 1.56, speed: 1.0, deep: 10.4 },
+  ],
+  tall: [
+    { x: 0.22, at: 0.66, speed: 1.0, deep: 11.4 },
+    { x: 0.78, at: 0.92, speed: 0.98, deep: 11.0 },
+    { x: 0.22, at: 1.18, speed: 1.0, deep: 11.4 },
+    { x: 0.78, at: 1.42, speed: 1.0, deep: 11.2 },
+    { x: 0.22, at: 1.7, speed: 1.05, deep: 11.4 },
+  ],
+};
+
 /** Each of these is in screens since the last change of sky. */
 const paths: Record<"wide" | "tall", { dawn: Key[]; sky: Key[]; dusk: Key[] }> = {
   wide: {
@@ -48,7 +66,7 @@ const paths: Record<"wide" | "tall", { dawn: Key[]; sky: Key[]; dusk: Key[] }> =
       { at: 0.36, x: 0.5, y: 0.37, pose: "reach", heading: -0.35, tilt: 0.15, roll: 12.57 },
       { at: 0.62, x: 0.5, y: 0.5, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
       { at: 0.82, x: 0.5, y: 0.47, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 2.4, x: 0.5, y: 0.5, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 2.22, x: 0.5, y: 0.5, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
     ],
   },
   tall: {
@@ -72,32 +90,17 @@ const paths: Record<"wide" | "tall", { dawn: Key[]; sky: Key[]; dusk: Key[] }> =
     dusk: [
       { at: 0, x: 0.5, y: 0.36, size: 0.96, pose: "spread", heading: -0.2, tilt: 0.3, roll: 12.7 },
       { at: 0.36, x: 0.5, y: 0.32, size: 0.9, pose: "reach", heading: -0.35, tilt: 0.15, roll: 12.57 },
-      { at: 0.62, x: 0.5, y: 0.46, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 0.82, x: 0.5, y: 0.42, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 2.4, x: 0.5, y: 0.45, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      // Drift to the other side as each package comes past.
+      ...drops.tall.map(({ at, x }) => ({
+        at, x: x < 0.5 ? 0.64 : 0.36, y: 0.44, size: 0.8, pose: "perch" as const, heading: -0.35, tilt: 0, roll: 12.57,
+      })),
+      { at: 2.22, x: 0.5, y: 0.45, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
     ],
   },
 };
 /** When each word is in the middle of the screen. */
 const wordAt = (i: number) => 0.52 + i * 0.54;
 
-/** Where the boxes come down: how far across, when they pass the middle, how fast, and how far away. */
-const drops: Record<"wide" | "tall", { x: number; at: number; speed: number; deep: number }[]> = {
-  wide: [
-    { x: 0.17, at: 0.9, speed: 1.05, deep: 9.6 },
-    { x: 0.84, at: 1.04, speed: 0.95, deep: 9.2 },
-    { x: 0.33, at: 1.28, speed: 0.82, deep: 13.5 },
-    { x: 0.7, at: 1.42, speed: 0.86, deep: 12.6 },
-    { x: 0.13, at: 1.56, speed: 1.0, deep: 10.4 },
-  ],
-  tall: [
-    { x: 0.2, at: 0.66, speed: 1.0, deep: 11.4 },
-    { x: 0.82, at: 0.92, speed: 0.98, deep: 11.0 },
-    { x: 0.19, at: 1.18, speed: 1.0, deep: 11.4 },
-    { x: 0.82, at: 1.42, speed: 1.0, deep: 11.2 },
-    { x: 0.21, at: 1.7, speed: 1.05, deep: 11.4 },
-  ],
-};
 /** How big a crate's label is on the page, before it goes on the crate. */
 const LABEL = { w: 300, h: 200 };
 const HOME = { w: 360, h: 302 };
@@ -142,6 +145,8 @@ export class Trip implements Act {
   /** How far it is out of sight in the box. */
   private duck = 0;
   private pinned = 0;
+  /** The shelf as a fraction of the full sky, including what is behind a phone's browser bars. */
+  private shelf = 0;
   private state: "air" | "drop" | "down" = "air";
   private high = 9;
   private fell = 0;
@@ -226,6 +231,7 @@ export class Trip implements Act {
     };
     const pitch = (DOWN * Math.PI) / 180;
     const tv = on(document.querySelector("[data-tv]")!), stand = this.ground(fall, tv.x, tv.bottom, this.to);
+    this.shelf = (tv.bottom - tv.h) / h;
     const wide = tv.w * fall.unit(stand);
     this.tv.place(this.to, wide, pitch, fall.portrait);
     this.glass.copy(this.to).add(new Vector3(-0.1 * wide, 0.45 * wide, 0.4 * wide));
@@ -248,15 +254,19 @@ export class Trip implements Act {
   }
 
   write(fall: Fall, text: string, now: number, quick: boolean) {
+    // A program may still be talking after the visitor has scrolled away.
+    if (fall.scene !== "night" && fall.scene !== "dawn") return;
     const { letters, stage, portrait } = fall, night = fall.scene === "night", depth = night ? 42 : 60;
     const wide = 2 * depth * Math.tan((fall.lens * Math.PI) / 360) * stage.camera.aspect;
     letters.neon = night;
     if (night) {
       // On the frame, on the roof across the street.
-      letters.group.position.set(0, 2.5, -depth);
-      letters.write(text, Math.min(wide * 0.86, 29), 5, 2, now, quick);
+      // In portrait the bottom of the letters sits halfway down to the TV, above the ears.
+      const angle = (DOWN * Math.PI) / 180 + Math.atan((1 - this.shelf * 0.96) * Math.tan((fall.lens * Math.PI) / 360));
+      letters.group.position.set(0, portrait ? depth * Math.tan(angle) : 2.5, -depth);
+      letters.write(text, Math.min(wide * 0.86, 29), portrait ? this.shelf * 5 : 5, 2, now, quick);
     } else {
-      letters.write(text === NAME && portrait ? "Meow\nScript" : text, wide * (portrait ? 0.88 : 0.86), portrait ? 30 : 21, 2, now, quick);
+      letters.write(portrait ? "Meow\nScript" : NAME, wide * (portrait ? 0.88 : 0.86), portrait ? 30 : 21, 2, now, quick);
       // Anything low has to come further up to be seen over the cloud in front.
       letters.group.position.set(0, -15.4 + Math.max(0, 13 - letters.high) * 0.62, -depth);
     }
@@ -300,7 +310,7 @@ export class Trip implements Act {
     this.dropCrates(fall, dusk, dt, t);
 
     tv.group.visible = night > -0.1;
-    tv.update(fall, night > 1.3, dt, t);
+    tv.update(fall, night > 1.15, dt, t);
     this.roof?.toggleAttribute("data-on", tv.on > 0.55);
   }
 
@@ -368,7 +378,7 @@ export class Trip implements Act {
     const caught = smoothstep(dusk, 0.44, 0.62), open = clamp((dusk - 0.68) / 0.2, 0, 1);
     this.swinging.v += (-this.swinging.x * 9 - this.swinging.v * (down ? 6 : 1.1)) * dt;
     this.swinging.x += this.swinging.v * dt;
-    const angle = (Math.sin(t * 0.8) * 0.09 * sway * open + this.swinging.x) * (down ? 0.35 : 1);
+    const angle = (Math.sin(t * 0.8) * (portrait ? 0.045 : 0.09) * sway * open + this.swinging.x) * (down ? 0.35 : 1);
     group.scale.setScalar(cat.size);
     group.position.copy(cat.at);
     if (caught < 1) {
@@ -431,7 +441,7 @@ export class Trip implements Act {
     this.crates.forEach((crate, i) => {
       const { el, group, swing, load, chute } = crate;
       const { x, at, speed, deep } = places[i % places.length], y = 0.5 - (dusk - at) * speed;
-      const near = wide ? 9.2 : 10.2, w = (wide ? clamp(width * 0.205, 240, 340) : width * 0.43) * fall.unit(near), tall = w / 1.5, back = w * 0.72;
+      const near = wide ? 9.2 : 10.2, w = (wide ? clamp(width * 0.205, 240, 340) : width * 0.39) * fall.unit(near), tall = w / 1.5, back = w * 0.72;
       // A box that is further away is the same box.
       group.visible = dusk > -0.1 && dusk < 2.2 && y > -0.35 && y < 2.1;
       const px = (w / fall.unit(deep) / height) * 0.5;

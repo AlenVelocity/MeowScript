@@ -375,11 +375,11 @@
   font: 20px/1 var(--font-display);
 }
 @media (max-width: 519px) {
-  .site-header a:is(.site-source, .site-try) {
+  .site-header a.site-source {
     display: none;
   }
 }
-@media (max-width: 359px) {
+@media (max-width: 419px) {
   .site-header {
     gap: 8px;
   }
@@ -389,6 +389,26 @@
   }
   .site-header .site-name {
     font-size: 18px;
+  }
+}
+@media (max-width: 386px) {
+  .site-try span {
+    display: none;
+  }
+  .site-try {
+    text-transform: capitalize;
+  }
+}
+@media (max-width: 359px) {
+  .site-header {
+    padding-inline: 12px;
+  }
+  .site-header nav {
+    gap: 8px;
+    font-size: 14px;
+  }
+  .site-header .site-name {
+    font-size: 16px;
   }
 }
 
@@ -899,7 +919,7 @@
   color: var(--color-coral);
   font: var(--big) / var(--row) var(--font-display);
   text-align: center;
-  animation: late 500ms 500ms backwards;
+  animation: late 300ms 120ms backwards;
 }
 :root:not([data-sky]) .download > .sign {
   --big: min(21.4svh, 19.2vw);
