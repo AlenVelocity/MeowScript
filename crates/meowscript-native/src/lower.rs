@@ -395,7 +395,11 @@ impl Lowerer<'_> {
         let scope = self.scope();
         let var = scope.names[&*name.name];
         scope.declared.insert(name.name.to_string());
+        let steady = !self.changed.contains(&*name.name);
         let about = &mut self.program.vars[var];
+        if steady && about.declarations == 1 && about.ty.is_none() {
+            about.constant = Constant::of(&value);
+        }
         if let ExprKind::Pawction(func) = value.kind
             && about.ty.is_none_or(|ty| ty.kind == Kind::Pawction)
         {
@@ -719,7 +723,10 @@ impl Lowerer<'_> {
             ast::ExprKind::Str(s) => ExprKind::Text(self.program.texts.get(s)),
             ast::ExprKind::Template(parts) => ExprKind::Template(self.exprs(parts)?),
             ast::ExprKind::Ident(name) => match self.resolve(name, span)? {
-                Some(Binding::Var(var)) => ExprKind::Var(var),
+                Some(Binding::Var(var)) => match self.program.vars[var].constant {
+                    Some(constant) => constant.kind(),
+                    None => ExprKind::Var(var),
+                },
                 Some(Binding::Builtin(name)) => ExprKind::Pawction(self.wrapper(name)),
                 Some(Binding::Constant(value)) => ExprKind::Number(value),
                 None => ExprKind::Unknown(format!("`{name}` hasn't been `scratch`ed yet")),

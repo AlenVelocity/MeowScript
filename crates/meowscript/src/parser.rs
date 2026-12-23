@@ -708,9 +708,10 @@ impl Parser {
             (None, TokenKind::Purrfect) => ExprKind::Bool(true),
             (None, TokenKind::Clawful) => ExprKind::Bool(false),
             (None, TokenKind::Mew) => ExprKind::Null,
+            (None, TokenKind::Ident(name)) => ExprKind::Ident(name.into()),
             (_, other) => {
                 return Err(self.error_here(format!(
-                    "`sniff` compares with plain values, such as \"tuna\" or 9, found {other}"
+                    "`sniff` compares with plain values, such as \"tuna\" or 9, or with names, found {other}"
                 )));
             }
         };
@@ -1167,7 +1168,7 @@ mod tests {
     }
 
     #[test]
-    fn sniff_takes_plain_values_once_each() {
+    fn sniff_takes_each_label_once() {
         let e = parse_expr("sniff x { 1, -2 { a } \"b\", mew { c } meowtually { d } }");
         let ExprKind::Switch {
             arms, otherwise, ..
@@ -1180,7 +1181,9 @@ mod tests {
         let message = |src: &str| parse(src).unwrap_err().message;
         assert!(message("sniff x { 1 {} 1.0 {} }").contains("already"));
         assert!(message("sniff x { 0 {} -0 {} }").contains("already"));
-        assert!(message("sniff x { y {} }").contains("plain values"));
+        assert!(parse("sniff x { y, z {} }").is_ok());
+        assert!(message("sniff x { y {} y {} }").contains("already"));
+        assert!(message("sniff x { [] {} }").contains("plain values"));
         assert!(message("sniff x { meowtually {} 1 {} }").contains("last"));
         assert!(parse("sniff x { 1 { a }").unwrap_err().incomplete);
         assert!(parse("sniff x {} meow(1);").is_ok());

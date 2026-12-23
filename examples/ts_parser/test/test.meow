@@ -1,0 +1,29 @@
+// Compares the parser with tsrs. See from_tsrs.meow.
+//
+//     meowscript examples/ts_parser/test/test.meow
+pawckage "nya:catculator";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "../parser";
+pawckage "./from_tsrs";
+pawckage "./print";
+
+scratch checked = 0;
+scratch wrong = 0;
+fur file ~ FILES {
+    scratch p = parse_source_file(file's text, ends_with(file's name, "x"), ends_with(file's name, ".d.ts"));
+    scratch got = split(dump(p), "\n");
+    scratch want = split(file's tree, "\n");
+    fur i ~ max(length(got), length(want)) {
+        scratch here = purrhaps i < length(got) { got[i] } meowtually { "nothing" };
+        scratch there = purrhaps i < length(want) { want[i] } meowtually { "nothing" };
+        amew checked += 1;
+        purrhaps here != there {
+            amew wrong += 1;
+            purr(`${file's name}, line ${i + 1}\n  want ${there}\n  got  ${here}`);
+        }
+    }
+}
+
+purrhaps wrong > 0 { yowl `${wrong} of ${checked} lines are wrong`; }
+purr(`${checked} lines, all the same as tsrs`);

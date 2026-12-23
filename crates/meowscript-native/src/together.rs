@@ -124,8 +124,10 @@ fn problem(program: &Program, inferred: &Inferred, items: NodeId, f: NodeId) -> 
                         let given = |i: usize| args.get(i).and_then(|arg| inferred.exprs[arg.id]);
                         match callee.kind {
                             ExprKind::Builtin(name) => {
-                                if matches!(name, "push" | "pounce" | "shuffle" | "remove")
-                                    && let Some(node) = given(0)
+                                if matches!(
+                                    name,
+                                    "push" | "make_room" | "pounce" | "shuffle" | "remove"
+                                ) && let Some(node) = given(0)
                                 {
                                     changes.push((Change::Inside(node), expr.at));
                                 }

@@ -18,7 +18,10 @@ pub enum Fact {
     /// The sum or difference, with the id of the expression.
     Sum(NodeId, NodeId, NodeId, usize),
     Product(NodeId, NodeId, NodeId),
+    /// `&` or `^`.
     Bits(NodeId, NodeId, NodeId),
+    /// `|`.
+    Or(NodeId, NodeId, NodeId),
     /// Times two to the power of this.
     Scaled(NodeId, f64, NodeId),
 }
@@ -58,6 +61,7 @@ pub fn judge(types: &Types, facts: Vec<Fact>, flows: Vec<(NodeId, NodeId)>) -> J
             Fact::Sum(a, b, to, id) => (Fact::Sum(find(&a), find(&b), find(&to), id), to),
             Fact::Product(a, b, to) => (Fact::Product(find(&a), find(&b), find(&to)), to),
             Fact::Bits(a, b, to) => (Fact::Bits(find(&a), find(&b), find(&to)), to),
+            Fact::Or(a, b, to) => (Fact::Or(find(&a), find(&b), find(&to)), to),
             Fact::Scaled(a, by, to) => (Fact::Scaled(find(&a), by, find(&to)), to),
         };
         about.entry(find(&to)).or_default().push(fact);
@@ -80,7 +84,7 @@ pub fn judge(types: &Types, facts: Vec<Fact>, flows: Vec<(NodeId, NodeId)>) -> J
         let own = |node: &NodeId| inside.contains(node);
         let facts = group.iter().filter_map(|node| about.get(node)).flatten();
         let mut limit: f64 = 0.0;
-        let (mut counts, mut rounds, mut waits) = (false, false, false);
+        let (mut counts, mut rounds, mut spare, mut waits) = (false, false, 1.0, false);
         let mut worked_out = Vec::new();
         let mut failed = Vec::new();
         let mut checked = Vec::new();
@@ -91,6 +95,7 @@ pub fn judge(types: &Types, facts: Vec<Fact>, flows: Vec<(NodeId, NodeId)>) -> J
             if let Fact::Sum(.., to, _)
             | Fact::Product(.., to)
             | Fact::Bits(.., to)
+            | Fact::Or(.., to)
             | Fact::Scaled(.., to)
             | Fact::Same(_, to) = fact
             {
@@ -129,8 +134,11 @@ pub fn judge(types: &Types, facts: Vec<Fact>, flows: Vec<(NodeId, NodeId)>) -> J
                     true => failed.push(*to),
                     false => limit = limit.max(size(*a) * by.exp2()),
                 },
-                Fact::Bits(a, b, _) => {
+                Fact::Bits(a, b, _) | Fact::Or(a, b, _) => {
                     rounds = true;
+                    if matches!(fact, Fact::Bits(..)) {
+                        spare = 0.0;
+                    }
                     for node in [a, b] {
                         if !own(node) {
                             limit = limit.max(size(*node));
@@ -144,8 +152,9 @@ pub fn judge(types: &Types, facts: Vec<Fact>, flows: Vec<(NodeId, NodeId)>) -> J
             continue;
         }
         if rounds && limit.is_finite() {
-            // `|` sets bits up to the highest one that either has.
-            limit = (limit + 1.0).log2().ceil().exp2();
+            // These set bits up to the highest one that either has. Below 0, `&` and `^` can get to
+            // one more than that: -3 & -2 is -4.
+            limit = (limit + 1.0).log2().ceil().exp2() - spare;
         }
         if counts {
             limit = limit.max(COUNTED);
@@ -169,7 +178,9 @@ fn depends_on(fact: &Fact) -> impl Iterator<Item = NodeId> {
     let (a, b) = match fact {
         Fact::AtMost(..) | Fact::Counter(_) => (None, None),
         Fact::Same(a, _) | Fact::Below(a, _) | Fact::Scaled(a, ..) => (Some(*a), None),
-        Fact::Sum(a, b, ..) | Fact::Product(a, b, _) | Fact::Bits(a, b, _) => (Some(*a), Some(*b)),
+        Fact::Sum(a, b, ..) | Fact::Product(a, b, _) | Fact::Bits(a, b, _) | Fact::Or(a, b, _) => {
+            (Some(*a), Some(*b))
+        }
     };
     a.into_iter().chain(b)
 }

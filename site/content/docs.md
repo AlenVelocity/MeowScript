@@ -168,7 +168,7 @@ scratch mood = purrhaps fed { "purring" } meowtually { "plotting" };
 
 ### Sniffing
 
-`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
+`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. A name works too, and stands for the value that it holds. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
 
 ```meow
 pawction sound(animal) {

@@ -1,0 +1,30 @@
+// Prints what the parser makes of the files that a list names, for a comparison with other
+// parsers: `dump.meow tree LIST` for everything, `dump.meow hash LIST` for a number per file.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:clawtility";
+pawckage "nya:rundamn";
+pawckage "nya:scratchpad";
+pawckage "../parser";
+pawckage "./print";
+
+pawction hash(text) {
+    scratch h = 7;
+    fur i ~ length(text) { amew h = (h * 31 + code_at(text, i)) % 1000000007; }
+    h
+}
+
+pawction count_lines(text) {
+    scratch lines = 0;
+    fur i ~ length(text) { purrhaps code_at(text, i) == 10 { amew lines += 1; } }
+    lines
+}
+
+scratch mode = args()[0];
+fur path ~ split(read_file(args()[1]), "\n") {
+    purrhaps path == "" { continue; }
+    scratch text = read_file(path);
+    scratch p = parse_source_file(text, slice(path, -1) == "x", slice(path, -5) == ".d.ts");
+    scratch out = dump(p);
+    purrhaps mode == "tree" { purr(out); } meowtually { purr(`${hash(out)} ${count_lines(out)} ${path}`); }
+}

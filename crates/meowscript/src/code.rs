@@ -97,6 +97,8 @@ pub(crate) enum Op {
     /// For `||`: jumps if it *is* truthy, and leaves the value there if so.
     IfKeep(u32),
     Switch(u32),
+    /// Takes a value, and if it equals the one below, takes that too and jumps.
+    IfSame(u32),
     /// Turns the value on top into a [`Walk`](crate::interpreter::Walk) over it.
     Walk,
     /// Pushes the walk's next item, or ends the walk and jumps.
@@ -120,6 +122,7 @@ impl Op {
             | Op::Unless(to)
             | Op::UnlessKeep(to)
             | Op::IfKeep(to)
+            | Op::IfSame(to)
             | Op::Step(to)
             | Op::IfGiven { to, .. }
             | Op::UnlessWhiskers { to, .. } => Some(to),

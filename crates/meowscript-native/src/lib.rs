@@ -124,7 +124,15 @@ pub fn build(c: &str, out: &Path) -> std::result::Result<(), String> {
     };
     for name in compilers {
         let started = Command::new(name)
-            .args(["-std=gnu11", "-O3", "-w", "-x", "c", "-o"])
+            .args([
+                "-std=gnu11",
+                "-O3",
+                "-fno-stack-protector",
+                "-w",
+                "-x",
+                "c",
+                "-o",
+            ])
             .arg(out)
             .args(["-", "-lm", "-lpthread"])
             .stdin(Stdio::piped())

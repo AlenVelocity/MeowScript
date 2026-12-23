@@ -117,6 +117,11 @@ export const stdlib: StdlibDoc = {
           "doc": "Add items to the end of a furrball. Changes it in place and returns it."
         },
         {
+          "name": "make_room",
+          "arity": "exactly 2 arguments",
+          "doc": "Get a furrball ready to hold that many items, which saves time when you're about to add a lot of them. Nothing else about it changes. Returns it."
+        },
+        {
           "name": "pounce",
           "arity": "exactly 1 argument",
           "doc": "Remove and return the last item, or mew if the furrball is empty."
@@ -277,6 +282,16 @@ export const stdlib: StdlibDoc = {
           "name": "from_code",
           "arity": "exactly 1 argument",
           "doc": "The character with that Unicode number, or mew if there isn't one."
+        },
+        {
+          "name": "skip_to",
+          "arity": "between 2 and 3 arguments",
+          "doc": "The index of the first character that is one of the given letters, from the start or an index on, or the length if there isn't one."
+        },
+        {
+          "name": "skip_past",
+          "arity": "between 2 and 3 arguments",
+          "doc": "The same for the first character that isn't one of the letters."
         },
         {
           "name": "repeat",

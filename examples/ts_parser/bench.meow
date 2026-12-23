@@ -1,0 +1,37 @@
+// Times the parser on the files that a list names: `bench.meow LIST [together]`.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:clawtility";
+pawckage "nya:clowder";
+pawckage "nya:rundamn";
+pawckage "nya:scratchpad";
+pawckage "nya:catculator";
+pawckage "./parser";
+
+// Gives how many nodes there are, so that nothing can be left out.
+pawction parse(file) {
+    parse_source_file(file's text, file's is_jsx, file's is_declaration)'s node_count
+}
+
+pawction total(counts) {
+    scratch sum = 0;
+    fur count ~ counts { amew sum += count; }
+    sum
+}
+
+scratch files = [];
+fur path ~ split(read_file(args()[0]), "\n") {
+    purrhaps path != "" {
+        push(files, { text: read_file(path), is_jsx: slice(path, -1) == "x", is_declaration: slice(path, -5) == ".d.ts" });
+    }
+}
+
+scratch start = now();
+scratch nodes = purrhaps length(args()) > 1 {
+    total(map_together(files, parse))
+} meowtually {
+    scratch sum = 0;
+    fur file ~ files { amew sum += parse(file); }
+    sum
+};
+purr(`${length(files)} files, ${nodes} nodes, ${round(now() - start)} ms`);

@@ -7,14 +7,20 @@ Each release has a section here. The release workflow uses the matching section 
 ### Language
 
 - New: types that you can leave out, as in `scratch lives: whole = 9;` and `pawction feed(name: whiskers, grams: number = 40): whiskers?`. They are checked while the program runs.
+- `sniff` takes names as labels, as in `sniff token { OPEN, CLOSE { "bracket" } }`.
 
 ### Standard library
 
 - New: `map_together` in `nya:clowder` is a `map` that compiled programs run on every core, if that can't change what comes out.
+- New: `skip_to` and `skip_past` in `nya:whiskers` find the next character that is one of some letters, or isn't. `make_room` in `nya:furrball` gets a furrball ready for a lot of items.
 
 ### Command line
 
 - New: `meowscript build FILE` compiles a program into one that runs on its own, on macOS and Linux with a C compiler. TypeScript's scanner in `examples/ts_scanner` runs about 30 times faster that way, and faster than the original does in Node. Programs that use JSON, HTTP, regular expressions or dates can't be compiled yet.
+
+### Examples
+
+- `examples/ts_parser` is TypeScript's parser in MeowScript. Compiled, it reads the 11,948 TypeScript files of VS Code in 0.1 seconds, about four times faster than TypeScript 7 and 9% slower than tsrs, a port to Rust. [How that was measured](examples/ts_parser/README.md#how-fast-it-is).
 
 ## 0.2.0 (2026-12-23)
 

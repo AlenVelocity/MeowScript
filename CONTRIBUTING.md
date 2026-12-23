@@ -33,6 +33,7 @@ cargo test --workspace
 | `crates/meowscript/tests/hardening.rs` | programs that ask for too much, and random ones: none may crash |
 | `examples/` | programs run by the test suite; a `.out` file is a snapshot |
 | `examples/ts_scanner/` | a port of TypeScript's scanner, with its own checks |
+| `examples/ts_parser/` | a port of TypeScript's parser, which shows how fast a compiled program is |
 | `site/` | the Next.js playground and docs |
 
 ## Making changes

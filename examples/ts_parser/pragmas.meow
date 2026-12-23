@@ -1,0 +1,87 @@
+// The comments at the start of a file that say something to TypeScript.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "./messages";
+pawckage "./scanner";
+
+pawction skip_blanks(p, from: whole32): whole32 {
+    scratch at: whole32 = from;
+    furrever peek(p, at) == 32 || peek(p, at) == 9 { amew at += 1; }
+    at
+}
+
+// A name of letters and `-`, in lower case.
+pawction pragma_name(p, from: whole32) {
+    scratch at: whole32 = from;
+    furrever {
+        scratch c = peek(p, at);
+        purrhaps !(c >= 97 && c <= 122 || c >= 65 && c <= 90 || c == 45) { hiss; }
+        amew at += 1;
+    }
+    lower(slice(p's text, from, at))
+}
+
+// Reads `/// <reference types="node" />` and notes what it refers to.
+pawction read_reference(p, start: whole32, from: whole32, end: whole32) {
+    scratch at: whole32 = from;
+    scratch values = {};
+    scratch mode_at = 0;
+    furrever {
+        amew at = skip_blanks(p, at);
+        purrhaps at >= end || peek(p, at) == 47 && peek(p, at + 1) == 62 { hiss; }
+        scratch name = pragma_name(p, at);
+        purrhaps name == "" { hiss; }
+        amew at = skip_blanks(p, at + length(name));
+        purrhaps peek(p, at) != 61 { hiss; }
+        amew at = skip_blanks(p, at + 1);
+        scratch quote = peek(p, at);
+        purrhaps at >= end || quote != 39 && quote != 34 { hiss; }
+        scratch close: whole32 = at + 1;
+        furrever close < end && peek(p, close) != quote { amew close += 1; }
+        purrhaps close >= end { hiss; }
+        amew values[name] = { text: slice(p's text, at + 1, close), start: at + 1, end: close };
+        amew at = close + 1;
+    }
+    scratch no_library = values["no-default-lib"];
+    purrhaps no_library != mew && no_library's text == "true" { tail mew; }
+    fur kind ~ ["types", "lib", "path"] {
+        scratch value = values[kind];
+        purrhaps value == mew { continue; }
+        scratch mode = values["resolution-mode"];
+        purrhaps kind == "types" && mode != mew && mode's text != "import" && mode's text != "require" {
+            fail(p, X_resolution_mode_should_be_either_require_or_import, mode's start, mode's end - mode's start, "");
+        }
+        push(p's references, { kind, text: value's text, start: value's start, end: value's end });
+        tail mew;
+    }
+    fail(p, Invalid_reference_directive_syntax, start, end - start, "");
+}
+
+pawction read_pragmas(p) {
+    scratch at: whole32 = 0;
+    purrhaps peek(p, 0) == 35 && peek(p, 1) == 33 { amew at = line_end(p, 0); }
+    furrever {
+        scratch c = peek(p, at);
+        purrhaps is_line_break(c) || is_blank(c) {
+            amew at += 1;
+            continue;
+        }
+        purrhaps c != 47 { hiss; }
+        scratch after = peek(p, at + 1);
+        purrhaps after == 42 {
+            amew at += 2;
+            furrever peek(p, at) >= 0 && !(peek(p, at) == 42 && peek(p, at + 1) == 47) { amew at += 1; }
+            amew at += 2;
+            continue;
+        }
+        purrhaps after != 47 { hiss; }
+        scratch end: whole32 = line_end(p, at);
+        purrhaps peek(p, at + 2) == 47 {
+            scratch tag = skip_blanks(p, at + 3);
+            purrhaps peek(p, tag) == 60 && pragma_name(p, tag + 1) == "reference" {
+                read_reference(p, at, tag + 10, end);
+            }
+        }
+        amew at = end;
+    }
+}

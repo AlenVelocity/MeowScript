@@ -92,6 +92,7 @@ crates/meowscript-native the native compiler behind `meowscript build`
 crates/meowscript-wasm   the wasm-bindgen entry point for the browser
 examples/                programs; those with a .out file are snapshot-tested
 examples/ts_scanner/     TypeScript's scanner, ported to MeowScript and checked against the original
+examples/ts_parser/      TypeScript's parser, the same way and made for speed
 site/                    the playground and docs (Next.js)
 ```
 
@@ -116,4 +117,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Cat puns welcome.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `examples/ts_scanner` has [its own notices](examples/ts_scanner/NOTICE.md).
+MIT, see [LICENSE](LICENSE). `examples/ts_scanner` and `examples/ts_parser` have [their](examples/ts_scanner/NOTICE.md) [own notices](examples/ts_parser/NOTICE.md).

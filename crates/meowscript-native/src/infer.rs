@@ -765,7 +765,8 @@ impl Infer<'_> {
                         (Mul, ..) => self.fact(Fact::Product(l, r, own)),
                         (Rem, ..) => self.fact(Fact::Below(r, own)),
                         (BitAnd, Some(mask), _) => self.fact(Fact::AtMost(own, mask)),
-                        (BitAnd | BitOr | BitXor, ..) => self.fact(Fact::Bits(l, r, own)),
+                        (BitOr, ..) => self.fact(Fact::Or(l, r, own)),
+                        (BitAnd | BitXor, ..) => self.fact(Fact::Bits(l, r, own)),
                         (Shr, ..) => self.fact(Fact::Same(l, own)),
                         (Shl, _, by) => self.fact(Fact::Scaled(l, by.unwrap_or(63.0), own)),
                         _ => {}

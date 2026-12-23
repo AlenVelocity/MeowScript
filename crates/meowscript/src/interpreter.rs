@@ -672,6 +672,14 @@ impl Interpreter {
                         let to = switch.cases.find(&self.pop());
                         call.at = to.unwrap_or(switch.otherwise) as usize;
                     }
+                    Op::IfSame(to) => {
+                        let label = self.pop();
+                        if matches!(self.stack.last(), Some(Slot::Value(value)) if *value == label)
+                        {
+                            self.stack.pop();
+                            call.at = to as usize;
+                        }
+                    }
                     Op::Walk => {
                         let walk = Walk::over(self.pop())?;
                         self.stack.push(Slot::Walk(Box::new(walk)));

@@ -55,3 +55,8 @@ fur i ~ 12 { amew gone[`key ${i}`] = i; }
 fur c ~ "abc" { purr(c, gone[c], c ~ gone); }
 amew gone["b"] = 5;
 fur c ~ "abc" { purr(c, gone[c], c ~ gone); }
+
+// Keys that C has no name for.
+scratch odd = { "é🐱": 1, "a \"b\"\\": "two", "*/": 3.5, "line\nbreak": mew, "": purrfect };
+amew odd["é🐱"] = odd["é🐱"] + 1;
+purr(odd, odd["é🐱"], odd["a \"b\"\\"], odd["*/"], odd["line\nbreak"], odd[""]);

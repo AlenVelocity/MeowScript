@@ -85,10 +85,21 @@ pub struct Emit<'a> {
     names: usize,
     envs: Vec<EnvId>,
     handlers: Vec<String>,
-    /// How many handlers there were around each loop.
-    loops: Vec<usize>,
+    loops: Vec<Loop>,
     /// Where the value of the current pawction goes first, if anything looks at it.
     result: Option<NodeId>,
+    /// The `slice` whose whiskers are only compared, so that they needn't be made.
+    pub compared: Option<usize>,
+}
+
+/// One that the code being written is in.
+struct Loop {
+    /// How many handlers there were around it.
+    handlers: usize,
+    /// How many of C's switches there are around the code, which take a `break` for theirs.
+    switches: usize,
+    /// Where such a `break` goes instead.
+    end: Option<String>,
 }
 
 macro_rules! put {
@@ -147,6 +158,7 @@ pub fn emit(program: &Program, mut inferred: Inferred, together: HashSet<usize>)
         handlers: Vec::new(),
         loops: Vec::new(),
         result: None,
+        compared: None,
     };
     for func in emit.inferred.valued.clone() {
         let mut env = emit.nearest(program.fns[func].outside);
@@ -331,6 +343,28 @@ impl Emit<'_> {
         }
     }
 
+    /// The C for a `Set` of letters, which is worked out here if the program says what they are.
+    pub fn letter_set(&mut self, letters: &Expr, c: &str) -> String {
+        let ExprKind::Text(text) = &letters.kind else {
+            let set = self.keep_as("Set ", &format!("mw_letter_set({c})"));
+            return format!("&{set}");
+        };
+        let text = &self.program.texts.all[*text];
+        let mut low = [0u8; 16];
+        for letter in text.bytes().filter(u8::is_ascii) {
+            low[usize::from(letter & 15)] |= 1 << (letter >> 4);
+        }
+        let low = low.map(|bits| bits.to_string()).join(", ");
+        let wide = !text.is_ascii();
+        let number = self.data_count;
+        self.data_count += 1;
+        let _ = writeln!(
+            self.data,
+            "static const Set D{number} = {{{{{low}}}, {wide}}};"
+        );
+        format!("&D{number}")
+    }
+
     /// The same for a constant, in a table that C can't call anything for.
     fn stored_constant(&self, node: NodeId, c: &str) -> String {
         match self.int_bytes(node) {
@@ -451,7 +485,7 @@ impl Emit<'_> {
 
     // ---- Writing ----------------------------------------------------------------------------
 
-    fn name(&mut self) -> String {
+    pub fn name(&mut self) -> String {
         self.names += 1;
         format!("t{}", self.names)
     }
@@ -834,18 +868,23 @@ impl Emit<'_> {
                 put!(self, "return {result};");
             }
             StmtKind::Break | StmtKind::Continue => {
-                let around = *self.loops.last().expect("it is in a loop");
-                if let Some(outer) = self.handlers.get(around) {
+                let around = self.loops.last().expect("it is in a loop");
+                let is_break = matches!(stmt.kind, StmtKind::Break);
+                let jumps = is_break && around.switches > 0;
+                if let Some(outer) = self.handlers.get(around.handlers) {
                     put!(self, "mw_me()->handler = {outer}.outer;");
                 }
-                let word = match stmt.kind {
-                    StmtKind::Break => "break",
-                    _ => "continue",
-                };
-                put!(self, "{word};");
+                if jumps {
+                    let name = self.name();
+                    let around = self.loops.last_mut().expect("it is in a loop");
+                    let end = around.end.get_or_insert(name).clone();
+                    put!(self, "goto {end};");
+                } else {
+                    put!(self, "{};", if is_break { "break" } else { "continue" });
+                }
             }
             StmtKind::Loop { cond, body } => {
-                self.loops.push(self.handlers.len());
+                self.enter_loop();
                 put!(self, "for (;;) {{");
                 if let Some(cond) = cond {
                     let cond = self.cond(cond);
@@ -853,7 +892,7 @@ impl Emit<'_> {
                 }
                 self.block(body, &To::Nowhere);
                 put!(self, "}}");
-                self.loops.pop();
+                self.leave_loop();
             }
             StmtKind::ForIn {
                 var,
@@ -958,7 +997,7 @@ impl Emit<'_> {
                 self.nothing(self.null)
             }
         };
-        self.loops.push(self.handlers.len());
+        self.enter_loop();
         let opened = self.open_env(Some(env));
         if !self.program.vars[var].captured {
             self.declare(var);
@@ -970,9 +1009,23 @@ impl Emit<'_> {
         if opened {
             self.envs.pop();
         }
-        self.loops.pop();
         put!(self, "{after}}}");
+        self.leave_loop();
         put!(self, "}}");
+    }
+
+    fn enter_loop(&mut self) {
+        self.loops.push(Loop {
+            handlers: self.handlers.len(),
+            switches: 0,
+            end: None,
+        });
+    }
+
+    fn leave_loop(&mut self) {
+        if let Some(end) = self.loops.pop().and_then(|left| left.end) {
+            put!(self, "{end}:;");
+        }
     }
 
     /// `amew object[index] = value`, with an operator or without.
@@ -1169,6 +1222,66 @@ impl Emit<'_> {
         }
     }
 
+    /// The labels of each arm for a `switch` in C, if they are all numbers or letters that are
+    /// known. C compilers make more of one than of a row of `if`s.
+    fn cases(&self, subject: &Val, arms: &[(Vec<Expr>, Block)]) -> Option<Vec<Vec<i64>>> {
+        let rep = self.rep(subject.node);
+        let mut seen = HashSet::new();
+        let mut case = |label: &Expr| match (Constant::of(label)?, rep) {
+            (Constant::Number(n), Rep::Int) if n.fract() == 0.0 && n.abs() < 9e15 => Some(n as i64),
+            (Constant::Text(text), Rep::Letter) => {
+                let mut letters = self.program.texts.all[text].chars();
+                let letter = letters.next()?;
+                letters.next().is_none().then_some(i64::from(letter as u32))
+            }
+            _ => None,
+        };
+        let arms = arms.iter().map(|(labels, _)| {
+            let cases = labels.iter().map(&mut case).collect::<Option<Vec<i64>>>()?;
+            // The first one counts.
+            Some(
+                cases
+                    .into_iter()
+                    .filter(|case| seen.insert(*case))
+                    .collect(),
+            )
+        });
+        arms.collect()
+    }
+
+    fn switch(
+        &mut self,
+        subject: &str,
+        cases: Vec<Vec<i64>>,
+        arms: &[(Vec<Expr>, Block)],
+        otherwise: Option<&Block>,
+        to: &To,
+    ) {
+        if let Some(around) = self.loops.last_mut() {
+            around.switches += 1;
+        }
+        put!(self, "switch ({subject}) {{");
+        for (cases, (_, body)) in cases.iter().zip(arms) {
+            if cases.is_empty() {
+                continue;
+            }
+            for case in cases {
+                put!(self, "case {case}:");
+            }
+            self.block(body, to);
+            put!(self, "break;");
+        }
+        put!(self, "default: {{");
+        match otherwise {
+            Some(otherwise) => self.block(otherwise, to),
+            None => self.give_null(to),
+        }
+        put!(self, "}}\n}}");
+        if let Some(around) = self.loops.last_mut() {
+            around.switches -= 1;
+        }
+    }
+
     fn branches(&mut self, expr: &Expr, to: &To) {
         match &expr.kind {
             ExprKind::If {
@@ -1192,10 +1305,27 @@ impl Emit<'_> {
                 otherwise,
             } => {
                 let subject = self.expr(subject, Want::Value);
+                if let Some(cases) = self.cases(&subject, arms) {
+                    self.switch(&subject.c, cases, arms, otherwise.as_ref(), to);
+                    return;
+                }
                 for (labels, body) in arms {
-                    let mut tests = Vec::new();
+                    let mut tests: Vec<String> = Vec::new();
                     for label in labels {
+                        let before = std::mem::take(&mut self.out);
                         let label = self.expr(label, Want::Value);
+                        let steps = std::mem::replace(&mut self.out, before);
+                        // Looking at a name can fail, so it has to wait for its turn.
+                        if !steps.is_empty() && !tests.is_empty() {
+                            let found = self.name();
+                            put!(self, "bool {found} = {};", tests.join(" || "));
+                            put!(self, "if (!{found}) {{ {steps}");
+                            let same = self.equal(&subject, &label);
+                            put!(self, "{found} = {same}; }}");
+                            tests = vec![found];
+                            continue;
+                        }
+                        self.out.push_str(&steps);
                         tests.push(self.equal(&subject, &label));
                     }
                     put!(self, "if ({})", tests.join(" || "));
@@ -1390,8 +1520,14 @@ impl Emit<'_> {
                 return self.join(expr, at);
             }
             ExprKind::Binary(op, left, right) => {
-                let l = self.expr(left, Want::Value);
-                let r = self.expr(right, Want::Value);
+                let is_test = matches!(op, BinaryOp::Eq | BinaryOp::NotEq);
+                let mut side = |expr: &Expr| {
+                    if is_test {
+                        self.compared = Some(expr.id);
+                    }
+                    self.expr(expr, Want::Value)
+                };
+                let (l, r) = (side(left), side(right));
                 return self.operate(*op, &l, &r, node, expr.id, at);
             }
             ExprKind::If { .. } | ExprKind::Switch { .. } | ExprKind::Try { .. } => {
@@ -2464,7 +2600,8 @@ impl Emit<'_> {
             params.push("int given".to_string());
         }
         let ret = self.ret_type(fun);
-        format!("static {ret}f{func}({})", params.join(", "))
+        // It is up to the C compiler, but this makes it keener.
+        format!("static inline {ret}f{func}({})", params.join(", "))
     }
 
     /// Writes the body of a pawction.
@@ -2601,23 +2738,20 @@ impl Emit<'_> {
         for &func in &reached {
             let header = self.header(func);
             let body = self.function(func);
-            let _ = writeln!(headers, "{header};");
+            let name = self.program.fns[func].name.as_deref().unwrap_or("no name");
+            let _ = writeln!(headers, "{header}; // {name}");
             bodies.push((func, header, body));
         }
         let calls = std::mem::take(&mut self.calls);
-        let groups = crate::groups(&reached, |f| calls.get(&f).map_or(&[], |c| c.as_slice()));
-        let mut recursive = HashSet::new();
-        for group in groups {
-            let first = group[0];
-            let itself = || calls.get(&first).is_some_and(|c| c.contains(&first));
-            if group.len() > 1 || itself() {
-                recursive.extend(group);
-            }
-        }
+        // One with many variables may take a lot of the stack, so it looks how much is left itself.
+        let is_large = |body: &str| body.lines().count() > 500 || body.contains("_setjmp");
+        let large = bodies.iter().filter(|(.., body)| is_large(body));
+        let large: HashSet<FnId> = large.map(|(func, ..)| *func).collect();
+        let checked = stack_checks(&reached, &calls, &large);
         let mut code = std::mem::take(&mut self.jobs);
         for (func, header, body) in bodies {
             let _ = writeln!(code, "{header} {{");
-            if recursive.contains(&func) {
+            if checked.contains(&func) {
                 let at = self.place(self.program.fns[func].at);
                 let _ = writeln!(code, "CHECK_STACK({at});");
             }
@@ -2911,6 +3045,54 @@ fn case_tables(needed: bool) -> String {
 }
 
 /// The letters outside ASCII that a key can have without needing quotes.
+/// The pawctions that have to look how much of the stack is left, so that one of them comes by in
+/// every circle of calls. The ones in `large` always do if they are in one.
+fn stack_checks(
+    all: &[FnId],
+    calls: &HashMap<FnId, Vec<FnId>>,
+    large: &HashSet<FnId>,
+) -> HashSet<FnId> {
+    // Trying to leave out as many as possible takes too long for more than this.
+    const MOST: usize = 4000;
+    let mut checked = HashSet::new();
+    let mut waiting = vec![all.to_vec()];
+    while let Some(nodes) = waiting.pop() {
+        let inside: HashSet<FnId> = nodes.iter().copied().collect();
+        let mut next: HashMap<FnId, Vec<FnId>> = HashMap::new();
+        for node in &nodes {
+            let to = calls.get(node).into_iter().flatten().copied();
+            let to: BTreeSet<FnId> = to.filter(|to| inside.contains(to)).collect();
+            next.insert(*node, to.into_iter().collect());
+        }
+        for group in crate::groups(&nodes, |node| &next[&node]) {
+            let calls_itself = |node: &FnId| next[node].contains(node);
+            if group.len() == 1 && !calls_itself(&group[0]) {
+                continue;
+            }
+            if group.len() > MOST {
+                checked.extend(group);
+                continue;
+            }
+            let has_to = |node: &FnId| large.contains(node) || calls_itself(node);
+            let (mut now, mut rest): (Vec<FnId>, Vec<FnId>) = group.iter().partition(|n| has_to(n));
+            if now.is_empty() {
+                // The one that most ways lead through.
+                let mut into: HashMap<FnId, usize> = HashMap::new();
+                for to in group.iter().flat_map(|node| &next[node]) {
+                    *into.entry(*to).or_default() += 1;
+                }
+                let ways = |node: &FnId| into.get(node).unwrap_or(&0) * next[node].len();
+                let most = group.iter().max_by_key(|node| (ways(node), **node));
+                now.extend(most);
+                rest.retain(|node| !now.contains(node));
+            }
+            checked.extend(now);
+            waiting.push(rest);
+        }
+    }
+    checked
+}
+
 fn name_tables() -> String {
     ranges("alphabetic", '\u{80}', char::is_alphabetic)
         + &ranges("numeric", '\u{80}', char::is_numeric)

@@ -119,7 +119,7 @@ pub enum ExprKind {
         then: Block,
         otherwise: Option<Box<Else>>,
     },
-    /// `sniff`. The labels are literals; the parser checks.
+    /// `sniff`. The labels are literals and names; the parser checks.
     Switch {
         subject: Box<Expr>,
         arms: Vec<SwitchArm>,

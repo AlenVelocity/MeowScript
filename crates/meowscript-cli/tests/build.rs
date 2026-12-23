@@ -159,6 +159,17 @@ fn the_typescript_scanner_agrees_with_typescript() {
 }
 
 #[test]
+fn the_typescript_parser_agrees_with_tsrs() {
+    let out = compiled(&examples().join("ts_parser/test/test.meow"), &[]);
+    let printed = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        printed.ends_with("all the same as tsrs\n"),
+        "{}",
+        said(&out)
+    );
+}
+
+#[test]
 fn values() {
     check("values", include_str!("build/values.meow"));
 }
@@ -166,6 +177,16 @@ fn values() {
 #[test]
 fn whiskers() {
     check("whiskers", include_str!("build/whiskers.meow"));
+}
+
+#[test]
+fn skipping() {
+    check("skipping", include_str!("build/skipping.meow"));
+}
+
+#[test]
+fn sniffing() {
+    check("sniffing", include_str!("build/sniffing.meow"));
 }
 
 #[test]

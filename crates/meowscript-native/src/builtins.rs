@@ -128,6 +128,7 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
             }
             return nodes[0];
         }
+        "make_room" => return nodes[0],
         "pounce" | "top" | "last" | "choice" => {
             if name == "pounce" {
                 infer.types.change_items(nodes[0]);
@@ -228,6 +229,10 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
         "replace" | "upper" | "lower" | "trim" | "repeat" | "pad_start" | "pad_end"
         | "read_file" => infer.types.add(own, STR),
         "starts_with" | "ends_with" | "exists" => infer.types.add(own, BOOL),
+        "skip_to" | "skip_past" => {
+            infer.types.add(own, INT);
+            infer.fact(Fact::AtMost(own, MOST_CHARS));
+        }
         "code_at" => {
             infer.types.add(own, INT | NULL);
             infer.fact(Fact::AtMost(own, f64::from(u32::from(char::MAX))));
@@ -295,6 +300,7 @@ struct Items {
 struct Args<'e, 'a> {
     emit: &'e mut Emit<'a>,
     name: &'static str,
+    exprs: &'e [Expr],
     vals: Vec<Val>,
     at: Spot,
 }
@@ -338,6 +344,7 @@ pub fn emit(
     let args = Args {
         emit,
         name,
+        exprs: args,
         vals,
         at,
     };
@@ -794,10 +801,33 @@ impl Args<'_, '_> {
             }
             "push" => {
                 if let Some(items) = self.items(0) {
-                    for i in 1..self.vals.len() {
-                        let val = self.vals[i].clone();
-                        self.push(&items.c, items.node, &val);
+                    let count = self.vals.len() - 1;
+                    if count > 1 {
+                        let sizes = self.sizes(items.node);
+                        put!(self.emit, "mw_arr_room({}, {count}, {sizes});", items.c);
                     }
+                    for i in 1..=count {
+                        let val = self.vals[i].clone();
+                        if count == 1 {
+                            self.push(&items.c, items.node, &val);
+                            continue;
+                        }
+                        let c = self.emit.convert(&val, items.node);
+                        let c = self.emit.stored(items.node, &c);
+                        let ctype = self.emit.cell_type(items.node);
+                        put!(
+                            self.emit,
+                            "(({ctype}*){0}->data)[{0}->len++] = {c};",
+                            items.c
+                        );
+                    }
+                }
+                self.vals[0].clone()
+            }
+            "make_room" => {
+                if let Some(items) = self.items(0) {
+                    let (count, sizes) = (self.bound(1), self.sizes(items.node));
+                    put!(self.emit, "mw_make_room({}, {count}, {sizes});", items.c);
                 }
                 self.vals[0].clone()
             }
@@ -860,6 +890,12 @@ impl Args<'_, '_> {
                 if self.is(0, |rep| matches!(rep, Rep::Str | Rep::Letter)) {
                     self.guard(0, "a furrball or whiskers");
                     let text = self.text(0);
+                    if self.emit.compared == Some(call) {
+                        let part = self.emit.name();
+                        put!(self.emit, "Str {part};");
+                        let c = format!("mw_part(&{part}, {text}, {from}, {to})");
+                        return self.give(str, &c, own);
+                    }
                     return self.give(str, &format!("mw_slice({text}, {from}, {to})"), own);
                 }
                 if !self.is(0, |rep| matches!(rep, Rep::Arr(_))) {
@@ -1125,6 +1161,17 @@ impl Args<'_, '_> {
                 let (text, part) = (self.text(0), self.text(1));
                 let name = self.name;
                 self.give(bool, &format!("(Bool)mw_{name}({text}, {part})"), own)
+            }
+            "skip_to" | "skip_past" => {
+                let (text, letters) = (self.text(0), self.text(1));
+                let from = match self.vals.len() {
+                    3 => self.bound(2),
+                    _ => "0".to_string(),
+                };
+                let set = self.emit.letter_set(&self.exprs[1], &letters);
+                let past = self.name == "skip_past";
+                let c = format!("mw_skip({text}, {letters}, {set}, {from}, {past})");
+                self.give(self.emit.int, &c, own)
             }
             "code_at" => {
                 let (text, i) = (self.text(0), self.integer(1));

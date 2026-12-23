@@ -170,6 +170,7 @@ impl FnScope {
             Op::UpdateMember(..) => (3, 0),
             Op::Binary(_) | Op::Index => (2, 1),
             Op::Pop | Op::Return | Op::Unless(_) | Op::UnlessKeep(_) | Op::IfKeep(_) => (1, 0),
+            Op::IfSame(_) => (1, 0),
             Op::Define(_) | Op::DefineEach(_) | Op::Assign(_) | Op::Switch(_) => (1, 0),
             Op::Throw => (1, 0),
             Op::AssignIndex => (3, 0),
@@ -332,6 +333,9 @@ impl FnScope {
                 } => {
                     for block in arms.iter().map(|arm| &arm.body).chain(otherwise) {
                         self.note_block(block, inner);
+                    }
+                    for label in arms.iter().flat_map(|arm| &arm.labels) {
+                        self.note(label, inner);
                     }
                     subject
                 }
@@ -1177,6 +1181,10 @@ impl Compiler<'_> {
             unreachable!("the callers check")
         };
         self.expr(subject);
+        let is_name = |label: &Expr| matches!(label.kind, ExprKind::Ident(_));
+        if arms.iter().flat_map(|arm| &arm.labels).any(is_name) {
+            return self.sniff_names(expr.span, arms, otherwise.as_ref(), wanted);
+        }
         let at = add(&mut self.call().tables.switches, Switch::default());
         self.emit(Op::Switch(at), expr.span);
         let depth = self.call().depth;
@@ -1209,6 +1217,37 @@ impl Compiler<'_> {
         for end in ends {
             call.land(end);
         }
+    }
+
+    /// A `sniff` with names among its labels compares with one after the other.
+    fn sniff_names(
+        &mut self,
+        span: Span,
+        arms: &[ast::SwitchArm],
+        otherwise: Option<&ast::Block>,
+        wanted: bool,
+    ) {
+        let mut jumps = Vec::with_capacity(arms.len());
+        for arm in arms {
+            let labels = arm.labels.iter().map(|label| {
+                self.expr(label);
+                self.emit(Op::IfSame(0), label.span)
+            });
+            jumps.push(labels.collect::<Vec<_>>());
+        }
+        self.emit(Op::Pop, span);
+        let depth = self.call().depth;
+        self.otherwise(otherwise, wanted, span);
+        let mut ends = vec![self.emit(Op::Jump(0), span)];
+        for (arm, jumps) in arms.iter().zip(jumps) {
+            let call = self.call();
+            jumps.into_iter().for_each(|jump| call.land(jump));
+            call.depth = depth;
+            self.block(&arm.body, wanted);
+            ends.push(self.emit(Op::Jump(0), span));
+        }
+        let call = self.call();
+        ends.into_iter().for_each(|end| call.land(end));
     }
 
     fn purrhaps(&mut self, mut expr: &Expr, wanted: bool) {

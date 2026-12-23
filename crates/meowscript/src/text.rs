@@ -110,6 +110,11 @@ impl Str {
         self.0.text[self.byte_of(at)..].chars().next()
     }
 
+    /// What there is from a character on.
+    pub fn rest(&self, at: usize) -> &str {
+        &self.0.text[self.byte_of(at)..]
+    }
+
     /// Characters `lo..hi`. Bounds past the end are cut off there.
     pub fn slice(&self, lo: usize, hi: usize) -> Str {
         if lo >= hi {

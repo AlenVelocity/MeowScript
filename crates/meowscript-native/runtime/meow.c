@@ -17,6 +17,9 @@
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
 
 #define LIKELY(x) __builtin_expect(!!(x), 1)
 #define UNLIKELY(x) __builtin_expect(!!(x), 0)
@@ -68,7 +71,7 @@ typedef struct Str {
     uint32_t hash, flags;
 } Str;
 
-// `more` is the Buf that the text ends in, or where its characters start, with 1 added.
+// `more` is the Buf that the text ends in, or 1 more than what `mw_make_letters` made.
 typedef struct LongStr {
     Str str;
     uintptr_t more;
@@ -199,7 +202,11 @@ INLINE V V_ptr(Tag tag, void *p) { V v; v.tag = p ? tag : T_MEW; v.p = p; return
 #define SMALL_LIMIT 1024
 #define SMALL_CLASSES (SMALL_LIMIT / 8 + 1)
 #define STACK_SIZE (512ull << 20)
+// What is left of it when a program is told that it has run out. Not every pawction looks, and
+// neither does the C library.
+#define STACK_SPARE (32ull << 20)
 #define MAX_THREADS 64
+#define RUN_LISTS 32
 // The most threads that mark.
 #define MARKERS 8
 #ifndef CORES
@@ -221,6 +228,16 @@ typedef struct Pool {
     // The block being filled, if it still had things in it at the last collection.
     uint32_t block;
 } Pool;
+
+// Free blocks in a row.
+typedef struct Run {
+    uint32_t first, count;
+} Run;
+
+typedef struct RunList {
+    Run *items;
+    uint32_t len, cap;
+} RunList;
 
 typedef struct List {
     uint32_t *items;
@@ -249,8 +266,9 @@ typedef struct Handler {
 // multiple of its size.
 typedef struct Me {
     Pool pools[2][SMALL_CLASSES];
-    // Empty blocks that only this thread takes.
+    // Empty blocks that only this thread takes, and whether there has been something in them.
     uint32_t spare, spares;
+    bool spares_used;
     uint32_t id;
     // Whether it is running a pawction of `map_together`.
     bool shares;
@@ -265,7 +283,9 @@ typedef struct Me {
 static char *mw_heap;
 static Block *mw_blocks;
 static uint32_t mw_block_count;
-static List mw_free, mw_partial[2][SMALL_CLASSES];
+// List `i` is for runs of 2^i blocks and more, but fewer than twice that.
+static RunList mw_free[RUN_LISTS];
+static List mw_partial[2][SMALL_CLASSES];
 static uint64_t mw_since, mw_first, mw_limit;
 static void *mw_roots;
 static size_t mw_roots_size;
@@ -318,25 +338,35 @@ static void mw_list_add(List *list, uint32_t item) {
     list->items[list->len++] = item;
 }
 
-static uint32_t mw_take_blocks(uint32_t count) {
-    if (count == 1 && mw_free.len) return mw_free.items[--mw_free.len];
-    if (count > 1 && mw_free.len >= count) {
-        // The list is in order after a collection, so neighbours are next to each other.
-        uint32_t run = 1;
-        for (uint32_t i = 1; i < mw_free.len; i++) {
-            run = mw_free.items[i] == mw_free.items[i - 1] - 1 ? run + 1 : 1;
-            if (run == count) {
-                uint32_t first = mw_free.items[i];
-                memmove(mw_free.items + i + 1 - count, mw_free.items + i + 1,
-                        (mw_free.len - i - 1) * sizeof(uint32_t));
-                mw_free.len -= count;
-                return first;
-            }
-        }
+static void mw_free_run(uint32_t first, uint32_t count) {
+    RunList *list = &mw_free[31 - __builtin_clz(count)];
+    if (list->len == list->cap) {
+        list->cap = list->cap ? list->cap * 2 : 64;
+        list->items = realloc(list->items, list->cap * sizeof(Run));
+        if (!list->items) mw_no_memory();
+    }
+    list->items[list->len++] = (Run){first, count};
+}
+
+// Gives `*count` blocks in a row, or fewer that are free if there are some and `fewer` will do.
+static uint32_t mw_take_blocks(uint32_t *count, bool fewer) {
+    int least = *count == 1 || fewer ? 0 : 32 - __builtin_clz(*count - 1);
+    // Runs in the list before that may be long enough too.
+    RunList *list = &mw_free[least ? least - 1 : 0];
+    if (!list->len || (!fewer && list->items[list->len - 1].count < *count)) {
+        int i = least;
+        while (i < RUN_LISTS && !mw_free[i].len) i++;
+        list = i < RUN_LISTS ? &mw_free[i] : 0;
+    }
+    if (list) {
+        Run run = list->items[--list->len];
+        if (run.count < *count) *count = run.count;
+        if (run.count > *count) mw_free_run(run.first + *count, run.count - *count);
+        return run.first;
     }
     uint32_t first = mw_block_count;
-    if (((uint64_t)first + count) << BLOCK_SHIFT > HEAP_SIZE) mw_no_memory();
-    mw_block_count += count;
+    if (((uint64_t)first + *count) << BLOCK_SHIFT > HEAP_SIZE) mw_no_memory();
+    mw_block_count += *count;
     return first;
 }
 
@@ -366,27 +396,29 @@ static void mw_lock_heap(void) {
     if (UNLIKELY(mw_since > mw_limit || mw_stopping)) mw_collect_or_wait();
 }
 
-COLD static void *mw_alloc_slow(size_t size, bool plain) {
-    Me *me = mw_me();
-    if (size > SMALL_LIMIT) {
-        uint64_t blocks = (size + BLOCK_SIZE - 1) >> BLOCK_SHIFT;
-        if (blocks << BLOCK_SHIFT > HEAP_SIZE) mw_no_memory();
-        mw_lock_heap();
-        uint32_t before = mw_block_count;
-        uint32_t first = mw_take_blocks((uint32_t)blocks);
-        mw_since += blocks << BLOCK_SHIFT;
-        pthread_mutex_unlock(&mw_lock);
-        mw_blocks[first] = (Block){.size = UINT32_MAX, .blocks = (uint32_t)blocks, .plain = plain};
-        for (uint32_t i = 1; i < blocks; i++) {
-            mw_blocks[first + i] = (Block){.size = 1, .blocks = i};
-        }
-        char *p = mw_heap + ((size_t)first << BLOCK_SHIFT);
-        if (first < before) memset(p, 0, size);
-        return p;
+// Memory of whole blocks, which may have anything in it unless `clean`.
+COLD static void *mw_alloc_large(size_t size, bool plain, bool clean) {
+    uint64_t blocks = (size + BLOCK_SIZE - 1) >> BLOCK_SHIFT;
+    if (blocks << BLOCK_SHIFT > HEAP_SIZE) mw_no_memory();
+    mw_lock_heap();
+    uint32_t before = mw_block_count, count = (uint32_t)blocks;
+    uint32_t first = mw_take_blocks(&count, false);
+    mw_since += blocks << BLOCK_SHIFT;
+    pthread_mutex_unlock(&mw_lock);
+    mw_blocks[first] = (Block){.size = UINT32_MAX, .blocks = (uint32_t)blocks, .plain = plain};
+    for (uint32_t i = 1; i < blocks; i++) {
+        mw_blocks[first + i] = (Block){.size = 1, .blocks = i};
     }
+    char *p = mw_heap + ((size_t)first << BLOCK_SHIFT);
+    if (clean && first < before) memset(p, 0, size);
+    return p;
+}
+
+COLD static void *mw_alloc_slow(size_t size, bool plain) {
+    if (size > SMALL_LIMIT) return mw_alloc_large(size, plain, true);
+    Me *me = mw_me();
     Pool *pool = &me->pools[plain][size / 8];
     while (!mw_next_gap(pool, (uint32_t)size)) {
-        bool used = false;
         if (!me->spares) {
             mw_lock_heap();
             List *partial = &mw_partial[plain][size / 8];
@@ -398,10 +430,10 @@ COLD static void *mw_alloc_slow(size_t size, bool plain) {
                 continue;
             }
             // Threads that all want blocks take several at a time.
-            uint32_t before = mw_block_count, count = mw_running > 1 && !mw_free.len ? 16 : 1;
-            me->spare = mw_take_blocks(count);
+            uint32_t before = mw_block_count, count = mw_running > 1 ? 16 : 1;
+            me->spare = mw_take_blocks(&count, true);
             me->spares = count;
-            used = me->spare < before;
+            me->spares_used = me->spare < before;
             mw_since += (uint64_t)count << BLOCK_SHIFT;
             pthread_mutex_unlock(&mw_lock);
         }
@@ -411,7 +443,7 @@ COLD static void *mw_alloc_slow(size_t size, bool plain) {
         pool->at = mw_heap + ((size_t)b << BLOCK_SHIFT);
         pool->end = pool->at + BLOCK_SIZE / size * size;
         pool->block = 0;
-        if (used) memset(pool->at, 0, BLOCK_SIZE);
+        if (me->spares_used) memset(pool->at, 0, BLOCK_SIZE);
         break;
     }
     void *p = pool->at;
@@ -600,8 +632,9 @@ static void mw_collect(void) {
     for (int plain = 0; plain < 2; plain++) {
         for (int i = 0; i < SMALL_CLASSES; i++) mw_partial[plain][i].len = 0;
     }
-    mw_free.len = 0;
+    for (int i = 0; i < RUN_LISTS; i++) mw_free[i].len = 0;
     uint64_t live = 0;
+    Run run = {0};
     // Block 0 is never handed out.
     for (uint32_t b = mw_block_count; b-- > 1;) {
         Block *block = &mw_blocks[b];
@@ -625,14 +658,23 @@ static void mw_collect(void) {
             if (block->size == 1 || block->size > SMALL_LIMIT) live += BLOCK_SIZE;
             continue;
         }
-        mw_list_add(&mw_free, b);
+        if (run.count && run.first != b + 1) {
+            mw_free_run(run.first, run.count);
+            run.count = 0;
+        }
+        run = (Run){b, run.count + 1};
     }
+    if (run.count) mw_free_run(run.first, run.count);
     // A large thing's first block tells the others whether it is still there, so they are only
     // let go of now.
-    for (uint32_t i = 0; i < mw_free.len; i++) {
-        Block *block = &mw_blocks[mw_free.items[i]];
-        free(block->marks);
-        *block = (Block){0};
+    for (int i = 0; i < RUN_LISTS; i++) {
+        for (uint32_t k = 0; k < mw_free[i].len; k++) {
+            Run free_run = mw_free[i].items[k];
+            for (uint32_t b = free_run.first; b < free_run.first + free_run.count; b++) {
+                free(mw_blocks[b].marks);
+                mw_blocks[b] = (Block){0};
+            }
+        }
     }
     mw_since = 0;
     mw_limit = live > mw_first ? live : mw_first;
@@ -1181,30 +1223,48 @@ INLINE Str *mw_letter_str(Letter c) {
     return mw_wide_letter(c);
 }
 
-// Where every 32nd character starts. `PLAIN` is added if it and the 31 after it take a byte each.
+// Texts that aren't all ASCII have a byte for each character, which is `NOT_ASCII` or the character,
+// and after those the places where every 32nd character starts. `PLAIN` is added to such a place if
+// the character there and the 31 after it take a byte each.
 #define PLAIN (1u << 31)
+#define NOT_ASCII 0xFF
 
-COLD static uint32_t *mw_make_marks(Str *s) {
-    // Collections don't look into the texts that are part of the program.
-    size_t size = (s->chars / 32 + 1) * sizeof(uint32_t);
-    uint32_t *marks = s->flags & CONSTANT ? malloc(size) : mw_alloc(size, true);
-    if (!marks) mw_no_memory();
-    uint32_t count = 0;
-    for (uint32_t i = 0; i < s->len; i++) {
-        if ((s->p[i] & 0xC0) == 0x80) continue;
-        if (count % 32 == 0) {
-            marks[count / 32] = i;
-            if (i + 32 <= s->len && mw_is_ascii(s->p + i, 32)) marks[count / 32] |= PLAIN;
-        }
-        count++;
-    }
-    __atomic_store_n(&((LongStr *)s)->more, (uintptr_t)marks | 1, __ATOMIC_RELEASE);
-    return marks;
+INLINE uint32_t *mw_marks_after(const Str *s, uint8_t *letters) {
+    return (uint32_t *)(letters + ((size_t)s->chars + 3) / 4 * 4);
 }
 
-INLINE uint32_t *mw_marks(Str *s) {
+COLD static uint8_t *mw_make_letters(Str *s) {
+    // Collections don't look into the texts that are part of the program.
+    size_t size = ((size_t)s->chars + 3) / 4 * 4 + (s->chars / 32 + 1) * sizeof(uint32_t);
+    uint8_t *letters = s->flags & CONSTANT ? malloc(size) : mw_alloc(size, true);
+    if (!letters) mw_no_memory();
+    uint32_t *marks = mw_marks_after(s, letters);
+    uint32_t at = 0, count = 0;
+    while (at < s->len) {
+        if (at + 32 <= s->len && mw_is_ascii(s->p + at, 32)) {
+            memcpy(letters + count, s->p + at, 32);
+            uint32_t next = (count + 31) / 32;
+            marks[next] = at + next * 32 - count;
+            at += 32, count += 32;
+            continue;
+        }
+        for (uint32_t end = s->len - at > 32 ? at + 32 : s->len; at < end; at++) {
+            uint8_t byte = s->p[at];
+            if ((byte & 0xC0) == 0x80) continue;
+            if (count % 32 == 0) marks[count / 32] = at;
+            letters[count++] = byte < 0x80 ? byte : NOT_ASCII;
+        }
+    }
+    for (uint32_t i = 0; i < s->chars / 32; i++) {
+        if (mw_is_ascii(letters + i * 32, 32)) marks[i] |= PLAIN;
+    }
+    __atomic_store_n(&((LongStr *)s)->more, (uintptr_t)letters | 1, __ATOMIC_RELEASE);
+    return letters;
+}
+
+INLINE uint8_t *mw_letters_of(Str *s) {
     uintptr_t more = __atomic_load_n(&((LongStr *)s)->more, __ATOMIC_ACQUIRE);
-    return LIKELY(more & 1) ? (uint32_t *)(more - 1) : mw_make_marks(s);
+    return LIKELY(more & 1) ? (uint8_t *)(more - 1) : mw_make_letters(s);
 }
 
 static uint32_t mw_byte_far(const Str *s, uint32_t byte, uint32_t chars) {
@@ -1218,14 +1278,14 @@ static uint32_t mw_byte_far(const Str *s, uint32_t byte, uint32_t chars) {
 INLINE uint32_t mw_byte_of(Str *s, uint32_t at) {
     if (LIKELY(s->flags & ASCII)) return at < s->len ? at : s->len;
     if (UNLIKELY(at >= s->chars)) return s->len;
-    uint32_t mark = mw_marks(s)[at / 32];
+    uint32_t mark = mw_marks_after(s, mw_letters_of(s))[at / 32];
     if (LIKELY(mark & PLAIN)) return (mark & ~PLAIN) + at % 32;
     return mw_byte_far(s, mark, at % 32);
 }
 
 static int64_t mw_char_of(Str *s, uint32_t byte) {
     if (s->flags & ASCII) return byte;
-    uint32_t *marks = mw_marks(s), lo = 0, hi = (s->chars + 31) / 32;
+    uint32_t *marks = mw_marks_after(s, mw_letters_of(s)), lo = 0, hi = (s->chars + 31) / 32;
     while (hi - lo > 1) {
         uint32_t mid = (lo + hi) / 2;
         if ((marks[mid] & ~PLAIN) <= byte) lo = mid;
@@ -1235,26 +1295,99 @@ static int64_t mw_char_of(Str *s, uint32_t byte) {
     return lo * 32 + mw_utf8_count(s->p + start, byte - start);
 }
 
-INLINE Letter mw_letter_at(Str *s, uint32_t at) {
-    if (LIKELY(s->flags & ASCII)) return s->p[at];
+COLD static Letter mw_far_letter(Str *s, uint32_t at) {
     int len;
     return mw_decode(s->p + mw_byte_of(s, at), &len);
 }
 
-// The number of a character, or mew if it isn't there.
-INLINE int64_t mw_code_at(Str *s, int64_t i) {
+INLINE Letter mw_letter_at(Str *s, uint32_t at) {
+    uint8_t c = (LIKELY(s->flags & ASCII) ? s->p : mw_letters_of(s))[at];
+    return LIKELY(c != NOT_ASCII) ? c : mw_far_letter(s, at);
+}
+
+__attribute__((noinline)) static int64_t mw_code_from_end(Str *s, int64_t i) {
     if (i < 0) i += s->chars;
     return (uint64_t)i < s->chars ? mw_letter_at(s, (uint32_t)i) : INT_MEW;
 }
 
-INLINE Letter mw_from_code(int64_t code) {
-    bool is_letter = (uint64_t)code < 0xD800 || (code >= 0xE000 && code < 0x110000);
-    return is_letter ? (Letter)code : LETTER_MEW;
+// The number of a character, or mew if it isn't there.
+INLINE int64_t mw_code_at(Str *s, int64_t i) {
+    return LIKELY((uint64_t)i < s->chars) ? mw_letter_at(s, (uint32_t)i) : mw_code_from_end(s, i);
 }
 
 INLINE uint32_t mw_bound(int64_t i, uint32_t len) {
     if (i < 0) i += len;
     return i < 0 ? 0 : i > len ? len : (uint32_t)i;
+}
+
+// The ASCII letters that `skip_to` and `skip_past` look for: bit `c / 16` of `low[c % 16]`. `wide` is
+// for one that has others too.
+typedef struct Set {
+    uint8_t low[16];
+    bool wide;
+} Set;
+
+static Set mw_letter_set(const Str *letters) {
+    Set set = {.wide = !(letters->flags & ASCII)};
+    for (uint32_t i = 0; i < letters->len; i++) {
+        uint8_t c = letters->p[i];
+        if (c < 0x80) set.low[c & 15] |= 1 << (c >> 4);
+    }
+    return set;
+}
+
+#ifdef __ARM_NEON
+// Looks at 16 letters, and gives 4 bits for each where `mw_skip` may have to stop.
+INLINE uint64_t mw_stops(const uint8_t *p, const Set *set, bool past) {
+    static const uint8_t bits[16] = {1, 2, 4, 8, 16, 32, 64, 128};
+    uint8x16_t letters = vld1q_u8(p);
+    uint8x16_t low = vqtbl1q_u8(vld1q_u8(set->low), vandq_u8(letters, vdupq_n_u8(15)));
+    uint8x16_t stops = vtstq_u8(low, vqtbl1q_u8(vld1q_u8(bits), vshrq_n_u8(letters, 4)));
+    if (past) stops = vmvnq_u8(stops);
+    else if (set->wide) stops = vorrq_u8(stops, vceqq_u8(letters, vdupq_n_u8(NOT_ASCII)));
+    return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(stops), 4)), 0);
+}
+#endif
+
+static int64_t mw_skip_far(Str *s, const Str *letters, const Set *set, uint32_t at, bool past) {
+    const uint8_t *p = s->flags & ASCII ? s->p : mw_letters_of(s);
+    for (; at < s->chars; at++) {
+#ifdef __ARM_NEON
+        while (s->chars - at >= 16) {
+            uint64_t stops = mw_stops(p + at, set, past);
+            at += stops ? __builtin_ctzll(stops) / 4 : 16;
+            if (stops) break;
+        }
+        if (at == s->chars) break;
+#endif
+        uint8_t c = p[at];
+        bool is_letter = c < 0x80 && set->low[c & 15] >> (c >> 4) & 1;
+        if (UNLIKELY(c == NOT_ASCII && set->wide)) {
+            uint8_t bytes[4];
+            is_letter = memmem(letters->p, letters->len, bytes, mw_encode(mw_far_letter(s, at), bytes));
+        }
+        if (is_letter != past) break;
+    }
+    return at;
+}
+
+// Where the first character from `from` on is that is one of the letters, or isn't if `past`.
+INLINE int64_t mw_skip(Str *s, const Str *letters, const Set *set, int64_t from, bool past) {
+    uint32_t at = mw_bound(from, s->chars);
+#ifdef __ARM_NEON
+    if (LIKELY(s->chars - at >= 16 && !set->wide)) {
+        const uint8_t *p = LIKELY(s->flags & ASCII) ? s->p : mw_letters_of(s);
+        uint64_t stops = mw_stops(p + at, set, past);
+        if (LIKELY(stops)) return at + __builtin_ctzll(stops) / 4;
+        at += 16;
+    }
+#endif
+    return mw_skip_far(s, letters, set, at, past);
+}
+
+INLINE Letter mw_from_code(int64_t code) {
+    bool is_letter = (uint64_t)code < 0xD800 || (code >= 0xE000 && code < 0x110000);
+    return is_letter ? (Letter)code : LETTER_MEW;
 }
 
 INLINE int64_t mw_to_int(double n) {
@@ -1274,9 +1407,42 @@ INLINE Str *mw_slice(Str *s, int64_t from, int64_t to) {
     return mw_str(s->p + a, b - a, hi - lo, b - a == hi - lo);
 }
 
+// The same in `part`, for whiskers that nothing keeps.
+INLINE Str *mw_part(Str *part, Str *s, int64_t from, int64_t to) {
+    uint32_t lo = mw_bound(from, s->chars), hi = mw_bound(to, s->chars);
+    if (lo > hi) lo = hi;
+    uint32_t a = mw_byte_of(s, lo), b = mw_byte_of(s, hi);
+    *part = (Str){.p = s->p + a, .len = b - a, .chars = hi - lo};
+    return part;
+}
+
+// Reading a little more than there is saves time. It is safe, but a sanitizer would object.
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+#define EXACT_READS
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer) || __has_feature(memory_sanitizer) || __has_feature(thread_sanitizer)
+#define EXACT_READS
+#endif
+#endif
+
+#if defined(__ARM_NEON) && !defined(EXACT_READS)
+// What comes after a text can be read, unless that's on another page.
+#define CAN_READ_16(p) (((uintptr_t)(p) & 4095) <= 4080)
+
+// 4 bits for each of 16 bytes, which are set where they are equal.
+INLINE uint64_t mw_same_16(const uint8_t *a, const uint8_t *b) {
+    uint8x16_t same = vceqq_u8(vld1q_u8(a), vld1q_u8(b));
+    return vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(same), 4)), 0);
+}
+#endif
+
 // Most texts that are compared are short, and a call for each would take longer than comparing them.
 INLINE bool mw_same_bytes(const uint8_t *a, const uint8_t *b, uint32_t len) {
     if (__builtin_constant_p(len) || UNLIKELY(len > 16)) return !memcmp(a, b, len);
+#if defined(__ARM_NEON) && !defined(EXACT_READS)
+    // Takes the same steps for all of these lengths.
+    if (LIKELY(len && CAN_READ_16(a) && CAN_READ_16(b))) return !(~mw_same_16(a, b) << (64 - 4 * len));
+#endif
     uint64_t x, y, v, w;
     if (len >= 8) {
         memcpy(&x, a, 8), memcpy(&y, b, 8);
@@ -1674,15 +1840,28 @@ __attribute__((noinline)) MAYBE_UNUSED static Arr *mw_arr_new_far(uint64_t cap, 
     return mw_arr_new(cap, size, plain);
 }
 
+#define MOST_ROOM (1 << 26)
+
 COLD static void mw_arr_grow(Arr *a, uint64_t needed, uint32_t size, bool plain) {
     uint64_t cap = a->cap < 4 ? 4 : (uint64_t)a->cap * 2;
     if (cap < needed) cap = needed;
     if (cap > INT32_MAX) cap = INT32_MAX;
     if (cap < needed) mw_no_memory();
-    void *data = mw_alloc(cap * size, plain);
+    // Nothing looks behind the last item, except that a collection takes it for pointers.
+    void *data = plain && cap * size > SMALL_LIMIT ? mw_alloc_large(cap * size, true, false)
+                                                   : mw_alloc(cap * size, plain);
     if (a->len) memcpy(data, a->data, (size_t)a->len * size);
     a->data = data;
     a->cap = (uint32_t)cap;
+}
+
+INLINE MAYBE_UNUSED void mw_arr_room(Arr *a, uint32_t count, uint32_t size, bool plain) {
+    if (UNLIKELY(a->cap - a->len < count)) mw_arr_grow(a, (uint64_t)a->len + count, size, plain);
+}
+
+// It is only a hint, so asking for far too much does nothing.
+MAYBE_UNUSED static void mw_make_room(Arr *a, int64_t count, uint32_t size, bool plain) {
+    if (count > a->cap && count <= MOST_ROOM) mw_arr_grow(a, (uint64_t)count, size, plain);
 }
 
 INLINE int64_t mw_num_int(double n) { return mw_num_is_mew(n) ? INT_MEW : (int64_t)n; }
@@ -2966,7 +3145,7 @@ static bool mw_start(void *(*run)(void *), pthread_t *thread) {
     char *stack = mw_new_stack();
     Me *me = (Me *)stack;
     me->id = mw_thread_count;
-    me->stack_limit = stack + (1 << 20);
+    me->stack_limit = stack + STACK_SPARE;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setstack(&attr, stack, STACK_SIZE);

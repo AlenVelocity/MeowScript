@@ -53,3 +53,11 @@ pawction ended() { 3; }
 purr(nothing(), last_line(), ended());
 scratch size = pawction(x) { sniff x { 1, 2 { "small" } "cat" { "a cat" } mew { "nothing" } meowtually { "else" } } };
 purr(size(1), size(2), size("cat"), size(mew), size([]));
+
+// Labels that are names, one of which may not be there yet.
+scratch CAT = "cat"; scratch BIG = 100 | 1; scratch PAIR = [1, 2];
+scratch named = pawction(x) { sniff x { CAT, 7 { "a cat" } BIG { "big" } PAIR { "a pair" } 8, LATER { "later" } } };
+purr(named("cat"), named(7), named(101), named([1, 2]), named(8));
+curious { named(9); } caught e { purr(e's message); }
+scratch LATER = 9;
+purr(named(9), named(10));

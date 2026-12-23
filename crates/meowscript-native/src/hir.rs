@@ -129,6 +129,63 @@ pub struct Var {
     pub init: Option<FnId>,
     /// What it was said to hold.
     pub ty: Option<Type>,
+    /// The one plain value that it ever has.
+    pub constant: Option<Constant>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Constant {
+    Null,
+    Bool(bool),
+    Number(f64),
+    Text(Text),
+}
+
+impl Constant {
+    /// What an expression always comes to, if that's a plain value that is easy to see.
+    pub fn of(expr: &Expr) -> Option<Constant> {
+        Some(match &expr.kind {
+            ExprKind::Null => Constant::Null,
+            ExprKind::Bool(b) => Constant::Bool(*b),
+            ExprKind::Number(n) => Constant::Number(*n),
+            ExprKind::Text(text) => Constant::Text(*text),
+            ExprKind::Unary(UnaryOp::Neg, inner) => match Constant::of(inner)? {
+                Constant::Number(n) if n != 0.0 => Constant::Number(-n),
+                _ => return None,
+            },
+            ExprKind::Binary(op, a, b) => {
+                let (a, b) = (Constant::small(a)?, Constant::small(b)?);
+                let value = match op {
+                    BinaryOp::Add => a + b,
+                    BinaryOp::Sub => a - b,
+                    BinaryOp::BitAnd => a & b,
+                    BinaryOp::BitOr => a | b,
+                    BinaryOp::Shl if b < 20 => a << b,
+                    _ => return None,
+                };
+                Constant::Number(value as f64)
+            }
+            _ => return None,
+        })
+    }
+
+    fn small(expr: &Expr) -> Option<i64> {
+        match Constant::of(expr)? {
+            Constant::Number(n) if n.fract() == 0.0 && (0.0..2147483648.0).contains(&n) => {
+                Some(n as i64)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn kind(self) -> ExprKind {
+        match self {
+            Constant::Null => ExprKind::Null,
+            Constant::Bool(b) => ExprKind::Bool(b),
+            Constant::Number(n) => ExprKind::Number(n),
+            Constant::Text(text) => ExprKind::Text(text),
+        }
+    }
 }
 
 impl Program {
@@ -144,6 +201,7 @@ impl Program {
             maybe_unset: false,
             init: None,
             ty: None,
+            constant: None,
         });
         self.vars.len() - 1
     }

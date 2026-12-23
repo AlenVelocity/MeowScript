@@ -1,0 +1,4591 @@
+// TypeScript's parser, for `.ts`, `.tsx` and `.d.ts` files. See README.md for what is left out.
+//
+// Every pawction gets the parser `p`, a plain object with the whole state in it. The ones that
+// read something from the source return the node for it: see `tree.meow`.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:catculator";
+pawckage "./kinds";
+pawckage "./messages";
+pawckage "./pragmas";
+pawckage "./scanner";
+pawckage "./tree";
+
+// The lists that the parser can be inside of. After a mistake, it skips what fits none of them.
+scratch SOURCE_ELEMENTS = 0;
+scratch BLOCK_STATEMENTS = 1;
+scratch SWITCH_CLAUSES = 2;
+scratch SWITCH_CLAUSE_STATEMENTS = 3;
+scratch TYPE_MEMBERS = 4;
+scratch CLASS_MEMBERS = 5;
+scratch ENUM_MEMBERS = 6;
+scratch HERITAGE_CLAUSE_ELEMENTS = 7;
+scratch VARIABLE_DECLARATIONS = 8;
+scratch OBJECT_BINDING_ELEMENTS = 9;
+scratch ARRAY_BINDING_ELEMENTS = 10;
+scratch ARGUMENTS = 11;
+scratch OBJECT_MEMBERS = 12;
+scratch JSX_ATTRIBUTES = 13;
+scratch JSX_CHILDREN = 14;
+scratch ARRAY_MEMBERS = 15;
+scratch PARAMETERS = 16;
+scratch REST_PROPERTIES = 17;
+scratch TYPE_PARAMETERS = 18;
+scratch TYPE_ARGUMENTS = 19;
+scratch TUPLE_ELEMENTS = 20;
+scratch HERITAGE_CLAUSES = 21;
+scratch IMPORT_OR_EXPORT_SPECIFIERS = 22;
+scratch IMPORT_ATTRIBUTES = 23;
+scratch LIST_KINDS = 24;
+
+// What a signature allows in its parameters and body.
+scratch SIGNATURE_YIELD = 1;
+scratch SIGNATURE_AWAIT = 2;
+scratch SIGNATURE_TYPE = 4;
+scratch SIGNATURE_IGNORE_MISSING_BRACE = 16;
+
+// ---- Errors -----------------------------------------------------------------------------------
+
+pawction error_at(p, start, end, message, detail) {
+    fail(p, message, start, end - start, detail);
+}
+
+pawction error_here(p, message, detail) {
+    fail(p, message, p's start, p's pos - p's start, detail);
+}
+
+// ---- Tokens -----------------------------------------------------------------------------------
+
+pawction next(p) {
+    purrhaps p's token >= BreakKeyword && p's token_flags & ANY_UNICODE_ESCAPE != 0 {
+        error_here(p, Keywords_cannot_contain_escape_characters, "");
+    }
+    scan(p)
+}
+
+pawction line_break_before(p) {
+    p's token_flags & PRECEDING_LINE_BREAK != 0
+}
+
+// The flags for a node that starts here, if there is a JSDoc comment before it.
+pawction jsdoc_here(p) {
+    scratch flags = p's token_flags;
+    purrhaps flags & PRECEDING_JSDOC == 0 { tail 0; }
+    purrhaps flags & PRECEDING_JSDOC_WITH_DEPRECATED == 0 { tail NODE_HAS_JSDOC; }
+    tail NODE_HAS_JSDOC | NODE_POSSIBLY_DEPRECATED;
+}
+
+scratch MARK_SIZE = 11;
+
+// Remembers this place. `rewind` comes back to it when a guess turns out wrong, `forget` doesn't.
+pawction mark(p) {
+    scratch saved = p's saved;
+    scratch at = p's depth;
+    furrever length(saved) < at + MARK_SIZE { push(saved, 0); }
+    amew saved[at] = p's full_start;
+    amew saved[at + 1] = p's start;
+    amew saved[at + 2] = p's pos;
+    amew saved[at + 3] = p's token;
+    amew saved[at + 4] = p's token_flags;
+    amew saved[at + 5] = p's value;
+    amew saved[at + 6] = p's context;
+    amew saved[at + 7] = purrhaps p's has_error { 1 } meowtually { 0 };
+    amew saved[at + 8] = purrhaps p's has_await_name { 1 } meowtually { 0 };
+    amew saved[at + 9] = length(p's errors);
+    amew saved[at + 10] = length(p's directives);
+    scratch depth: whole32 = at + MARK_SIZE;
+    amew p's depth = depth;
+}
+
+pawction rewind(p) {
+    scratch saved = p's saved;
+    scratch at: whole32 = p's depth - MARK_SIZE;
+    amew p's full_start = saved[at];
+    amew p's start = saved[at + 1];
+    amew p's pos = saved[at + 2];
+    amew p's token = saved[at + 3];
+    amew p's token_flags = saved[at + 4];
+    amew p's value = saved[at + 5];
+    amew p's context = saved[at + 6];
+    amew p's has_error = saved[at + 7] == 1;
+    amew p's has_await_name = saved[at + 8] == 1;
+    furrever length(p's errors) > saved[at + 9] { pounce(p's errors); }
+    furrever length(p's directives) > saved[at + 10] { pounce(p's directives); }
+    amew p's depth = at;
+}
+
+pawction forget(p) {
+    scratch depth: whole32 = p's depth - MARK_SIZE;
+    amew p's depth = depth;
+}
+
+// What a test says about the tokens that come next, without going past them.
+pawction look_ahead(p, test): boolean {
+    mark(p);
+    scratch result = test(p);
+    rewind(p);
+    result
+}
+
+// Goes past a token if it is the next one.
+pawction optional(p, kind) {
+    purrhaps p's token != kind { tail clawful; }
+    next(p);
+    tail purrfect;
+}
+
+pawction expect(p, kind) {
+    purrhaps p's token == kind {
+        next(p);
+        tail purrfect;
+    }
+    error_here(p, X_0_expected, token_text(kind));
+    tail clawful;
+}
+
+// `message` is for when saying what is expected isn't good enough. 0 if it is.
+pawction expect_or(p, kind, message) {
+    purrhaps message == 0 { tail expect(p, kind); }
+    purrhaps p's token == kind {
+        next(p);
+        tail purrfect;
+    }
+    error_here(p, message, "");
+    tail clawful;
+}
+
+// The bracket that ends something. If the first one wasn't there, no wonder.
+pawction expect_closing(p, kind) {
+    purrhaps p's token == kind { next(p); } meowtually {
+        error_here(p, X_0_expected, token_text(kind));
+    }
+}
+
+pawction token_node(p) {
+    scratch start = p's full_start;
+    scratch kind = p's token;
+    next(p);
+    node0(p, kind, start)
+}
+
+pawction optional_token(p, kind) {
+    purrhaps p's token == kind { token_node(p) } meowtually { 0 }
+}
+
+pawction expected_token(p, kind) {
+    purrhaps p's token == kind { tail token_node(p); }
+    error_here(p, X_0_expected, token_text(kind));
+    node0(p, kind, p's full_start)
+}
+
+pawction with_flag(flags: whole32, flag: whole32, on): whole32 {
+    purrhaps on { flags | flag } meowtually { flags - (flags & flag) }
+}
+
+pawction set_context(p, flag, on) {
+    amew p's context = with_flag(p's context, flag, on);
+}
+
+// ---- Lists ------------------------------------------------------------------------------------
+
+pawction with_list(lists: whole32, kind: whole32): whole32 {
+    lists | 1 << kind
+}
+
+pawction parse_list(p, kind, parse_element) {
+    scratch start = p's full_start;
+    scratch lists = p's lists;
+    scratch base = p's pile_size;
+    amew p's lists = with_list(lists, kind);
+    furrever !is_list_terminator(p, kind) {
+        purrhaps is_list_element(p, kind, clawful) {
+            pile_up(p, parse_element(p));
+        } meowtually purrhaps abort_list_or_skip(p, kind) {
+            hiss;
+        }
+    }
+    amew p's lists = lists;
+    list_since(p, base, start)
+}
+
+// Elements with commas between them. 0 if one of them couldn't be read.
+pawction parse_delimited_list(p, kind, parse_element) {
+    scratch start = p's full_start;
+    scratch lists = p's lists;
+    scratch base = p's pile_size;
+    amew p's lists = with_list(lists, kind);
+    furrever {
+        purrhaps is_list_element(p, kind, clawful) {
+            scratch from = p's full_start;
+            scratch element = parse_element(p);
+            purrhaps element == 0 {
+                amew p's lists = lists;
+                amew p's pile_size = base;
+                tail 0;
+            }
+            pile_up(p, element);
+            purrhaps optional(p, CommaToken) { continue; }
+            purrhaps is_list_terminator(p, kind) { hiss; }
+            purrhaps kind == ENUM_MEMBERS {
+                error_here(p, An_enum_member_name_must_be_followed_by_a_or, "");
+            } meowtually {
+                expect(p, CommaToken);
+            }
+            // Semicolons are often used in place of commas, so one doesn't derail the rest.
+            purrhaps (kind == OBJECT_MEMBERS || kind == IMPORT_ATTRIBUTES)
+                && p's token == SemicolonToken && !line_break_before(p)
+            {
+                next(p);
+            }
+            // Always go on, or this would never end.
+            purrhaps from == p's full_start { next(p); }
+            continue;
+        }
+        purrhaps is_list_terminator(p, kind) { hiss; }
+        purrhaps abort_list_or_skip(p, kind) { hiss; }
+    }
+    amew p's lists = lists;
+    list_since(p, base, start)
+}
+
+pawction parse_bracketed_list(p, kind, parse_element, opening, closing) {
+    purrhaps !expect(p, opening) { tail missing_list(p); }
+    scratch list = parse_delimited_list(p, kind, parse_element);
+    expect(p, closing);
+    list
+}
+
+// Whether to stop here. If not, this went past a token that has no place in any list.
+pawction abort_list_or_skip(p, kind) {
+    list_error(p, kind);
+    purrhaps is_in_some_list(p) { tail purrfect; }
+    next(p);
+    tail clawful;
+}
+
+pawction is_in_some_list(p) {
+    scratch kind = 0;
+    furrever kind < LIST_KINDS {
+        purrhaps p's lists & 1 << kind != 0
+            && (is_list_element(p, kind, purrfect) || is_list_terminator(p, kind))
+        {
+            tail purrfect;
+        }
+        amew kind += 1;
+    }
+    tail clawful;
+}
+
+pawction list_error(p, kind) {
+    scratch detail = "";
+    scratch message = sniff kind {
+        SOURCE_ELEMENTS {
+            purrhaps p's token == DefaultKeyword {
+                amew detail = "export";
+                X_0_expected
+            } meowtually {
+                Declaration_or_statement_expected
+            }
+        }
+        BLOCK_STATEMENTS { Declaration_or_statement_expected }
+        SWITCH_CLAUSES { X_case_or_default_expected }
+        SWITCH_CLAUSE_STATEMENTS { Statement_expected }
+        TYPE_MEMBERS, REST_PROPERTIES { Property_or_signature_expected }
+        CLASS_MEMBERS { Unexpected_token_A_constructor_method_accessor_or_property_was_expected }
+        ENUM_MEMBERS { Enum_member_expected }
+        HERITAGE_CLAUSE_ELEMENTS { Expression_expected }
+        VARIABLE_DECLARATIONS {
+            purrhaps is_keyword(p's token) {
+                amew detail = token_text(p's token);
+                X_0_is_not_allowed_as_a_variable_declaration_name
+            } meowtually {
+                Variable_declaration_expected
+            }
+        }
+        OBJECT_BINDING_ELEMENTS { Property_destructuring_pattern_expected }
+        ARRAY_BINDING_ELEMENTS { Array_element_destructuring_pattern_expected }
+        ARGUMENTS { Argument_expression_expected }
+        OBJECT_MEMBERS { Property_assignment_expected }
+        ARRAY_MEMBERS { Expression_or_comma_expected }
+        PARAMETERS {
+            purrhaps is_keyword(p's token) {
+                amew detail = token_text(p's token);
+                X_0_is_not_allowed_as_a_parameter_name
+            } meowtually {
+                Parameter_declaration_expected
+            }
+        }
+        TYPE_PARAMETERS { Type_parameter_declaration_expected }
+        TYPE_ARGUMENTS { Type_argument_expected }
+        TUPLE_ELEMENTS { Type_expected }
+        HERITAGE_CLAUSES { Unexpected_token_expected }
+        IMPORT_OR_EXPORT_SPECIFIERS {
+            purrhaps p's token == FromKeyword {
+                amew detail = "}";
+                X_0_expected
+            } meowtually {
+                Identifier_expected
+            }
+        }
+        IMPORT_ATTRIBUTES { Identifier_or_string_literal_expected }
+        meowtually { Identifier_expected }
+    };
+    error_here(p, message, detail);
+}
+
+pawction is_list_element(p, kind, recovering): boolean {
+    scratch token = p's token;
+    sniff kind {
+        SOURCE_ELEMENTS, BLOCK_STATEMENTS, SWITCH_CLAUSE_STATEMENTS {
+            // A `;` can be in far too many places to say that there is a statement here.
+            !(token == SemicolonToken && recovering) && is_start_of_statement(p)
+        }
+        SWITCH_CLAUSES { token == CaseKeyword || token == DefaultKeyword }
+        TYPE_MEMBERS { is_start_of_type_member(p) }
+        CLASS_MEMBERS { is_start_of_class_member(p) || token == SemicolonToken && !recovering }
+        ENUM_MEMBERS { token == OpenBracketToken || is_literal_property_name(p) }
+        OBJECT_MEMBERS {
+            // A `.` can't be there, but it doesn't end the object either.
+            is_literal_property_name(p) || token == OpenBracketToken || token == AsteriskToken
+                || token == DotDotDotToken || token == DotToken
+        }
+        REST_PROPERTIES { is_literal_property_name(p) }
+        OBJECT_BINDING_ELEMENTS {
+            token == OpenBracketToken || token == DotDotDotToken || is_literal_property_name(p)
+        }
+        IMPORT_ATTRIBUTES { is_import_attribute_name(p) }
+        HERITAGE_CLAUSE_ELEMENTS {
+            // `{ ... }` is an expression only if a `,` or a `{` follows. Otherwise it's the body.
+            purrhaps token == OpenBraceToken { tail look_ahead(p, is_heritage_object); }
+            purrhaps !recovering {
+                tail is_start_of_left_hand_side_expression(p) && !is_heritage_keyword_here(p);
+            }
+            is_identifier(p) && !is_heritage_keyword_here(p)
+        }
+        VARIABLE_DECLARATIONS { is_binding_name_or_pattern(p) }
+        ARRAY_BINDING_ELEMENTS {
+            token == CommaToken || token == DotDotDotToken || is_binding_name_or_pattern(p)
+        }
+        TYPE_PARAMETERS { token == InKeyword || token == ConstKeyword || is_identifier(p) }
+        ARRAY_MEMBERS {
+            token == CommaToken || token == DotToken || token == DotDotDotToken || is_start_of_expression(p)
+        }
+        ARGUMENTS { token == DotDotDotToken || is_start_of_expression(p) }
+        PARAMETERS { is_start_of_parameter(p) }
+        TYPE_ARGUMENTS, TUPLE_ELEMENTS { token == CommaToken || is_start_of_type(p, clawful) }
+        HERITAGE_CLAUSES { is_heritage_clause(p) }
+        IMPORT_OR_EXPORT_SPECIFIERS {
+            // In `import { from "mod"`, stopping here gives a better error.
+            purrhaps token == FromKeyword && look_ahead(p, next_is_string) { tail clawful; }
+            token == StringLiteral || token >= Identifier
+        }
+        JSX_ATTRIBUTES { token >= Identifier || token == OpenBraceToken }
+        meowtually { purrfect }
+    }
+}
+
+pawction is_list_terminator(p, kind): boolean {
+    scratch token = p's token;
+    purrhaps token == EndOfFile { tail purrfect; }
+    sniff kind {
+        BLOCK_STATEMENTS, SWITCH_CLAUSES, TYPE_MEMBERS, CLASS_MEMBERS, ENUM_MEMBERS, OBJECT_MEMBERS, OBJECT_BINDING_ELEMENTS, IMPORT_OR_EXPORT_SPECIFIERS, IMPORT_ATTRIBUTES { token == CloseBraceToken }
+        SWITCH_CLAUSE_STATEMENTS { token == CloseBraceToken || token == CaseKeyword || token == DefaultKeyword }
+        HERITAGE_CLAUSE_ELEMENTS { token == OpenBraceToken || token == ExtendsKeyword || token == ImplementsKeyword }
+        // An `=>` can't be here, but it won't get better after one.
+        VARIABLE_DECLARATIONS {
+            can_parse_semicolon(p) || token == InKeyword || token == OfKeyword
+                || token == EqualsGreaterThanToken
+        }
+        TYPE_PARAMETERS {
+            token == GreaterThanToken || token == OpenParenToken || token == OpenBraceToken
+                || token == ExtendsKeyword || token == ImplementsKeyword
+        }
+        ARGUMENTS { token == CloseParenToken || token == SemicolonToken }
+        ARRAY_MEMBERS, TUPLE_ELEMENTS, ARRAY_BINDING_ELEMENTS { token == CloseBracketToken }
+        PARAMETERS, REST_PROPERTIES { token == CloseParenToken || token == CloseBracketToken }
+        TYPE_ARGUMENTS { token != CommaToken }
+        HERITAGE_CLAUSES { token == OpenBraceToken || token == CloseBraceToken }
+        JSX_ATTRIBUTES { token == GreaterThanToken || token == SlashToken }
+        JSX_CHILDREN { token == LessThanToken && look_ahead(p, next_is_slash) }
+        meowtually { clawful }
+    }
+}
+
+// ---- Statements -------------------------------------------------------------------------------
+
+pawction parse_statement(p) {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail parse_expression_or_labeled_statement(p); }
+    sniff token {
+        SemicolonToken { tail parse_empty_statement(p); }
+        OpenBraceToken { tail parse_plain_block(p); }
+        VarKeyword { tail parse_variable_statement(p, p's full_start, jsdoc_here(p), 0); }
+        LetKeyword {
+            purrhaps look_ahead(p, next_is_binding_name_or_pattern) {
+                tail parse_variable_statement(p, p's full_start, jsdoc_here(p), 0);
+            }
+        }
+        AwaitKeyword {
+            purrhaps is_await_using_declaration(p) {
+                tail parse_variable_statement(p, p's full_start, jsdoc_here(p), 0);
+            }
+        }
+        UsingKeyword {
+            purrhaps is_using_declaration(p) {
+                tail parse_variable_statement(p, p's full_start, jsdoc_here(p), 0);
+            }
+        }
+        FunctionKeyword { tail parse_function_declaration(p, p's full_start, jsdoc_here(p), 0); }
+        ClassKeyword { tail parse_class(p, p's full_start, jsdoc_here(p), 0, ClassDeclaration); }
+        IfKeyword { tail parse_if_statement(p); }
+        DoKeyword { tail parse_do_statement(p); }
+        WhileKeyword { tail parse_while_statement(p); }
+        ForKeyword { tail parse_for_statement(p); }
+        ContinueKeyword { tail parse_break_or_continue(p, ContinueStatement); }
+        BreakKeyword { tail parse_break_or_continue(p, BreakStatement); }
+        ReturnKeyword { tail parse_return_statement(p); }
+        WithKeyword { tail parse_with_statement(p); }
+        SwitchKeyword { tail parse_switch_statement(p); }
+        ThrowKeyword { tail parse_throw_statement(p); }
+        TryKeyword, CatchKeyword, FinallyKeyword { tail parse_try_statement(p); }
+        DebuggerKeyword { tail parse_debugger_statement(p); }
+        AtToken { tail parse_declaration(p); }
+        AsyncKeyword, InterfaceKeyword, TypeKeyword, ModuleKeyword, NamespaceKeyword, DeclareKeyword,
+        ConstKeyword, EnumKeyword, ExportKeyword, ImportKeyword, PrivateKeyword, ProtectedKeyword,
+        PublicKeyword, AbstractKeyword, AccessorKeyword, StaticKeyword, ReadonlyKeyword, GlobalKeyword {
+            purrhaps is_start_of_declaration(p) { tail parse_declaration(p); }
+        }
+    }
+    tail parse_expression_or_labeled_statement(p);
+}
+
+pawction parse_declaration(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = parse_modifiers(p, purrfect, clawful, clawful);
+    purrhaps list_has(p, modifiers, DeclareKeyword) {
+        mark_ambient(p, modifiers);
+        scratch context = p's context;
+        amew p's context = context | NODE_AMBIENT;
+        scratch result = parse_declaration_worker(p, start, jsdoc, modifiers);
+        amew p's context = context;
+        tail result;
+    }
+    tail parse_declaration_worker(p, start, jsdoc, modifiers);
+}
+
+pawction mark_ambient(p, modifiers) {
+    scratch i = 0;
+    furrever i < list_size(p's tree, modifiers) {
+        add_node_flags(p, list_item(p's tree, modifiers, i), NODE_AMBIENT);
+        amew i += 1;
+    }
+}
+
+pawction parse_declaration_worker(p, start, jsdoc, modifiers) {
+    scratch token = p's token;
+    purrhaps token == VarKeyword || token == LetKeyword || token == ConstKeyword || token == UsingKeyword
+        || token == AwaitKeyword && is_await_using_declaration(p)
+    {
+        tail parse_variable_statement(p, start, jsdoc, modifiers);
+    }
+    purrhaps token == FunctionKeyword { tail parse_function_declaration(p, start, jsdoc, modifiers); }
+    purrhaps token == ClassKeyword { tail parse_class(p, start, jsdoc, modifiers, ClassDeclaration); }
+    purrhaps token == InterfaceKeyword { tail parse_interface_declaration(p, start, jsdoc, modifiers); }
+    purrhaps token == TypeKeyword { tail parse_type_alias_declaration(p, start, jsdoc, modifiers); }
+    purrhaps token == EnumKeyword { tail parse_enum_declaration(p, start, jsdoc, modifiers); }
+    purrhaps token == GlobalKeyword || token == ModuleKeyword || token == NamespaceKeyword {
+        tail parse_module_declaration(p, start, jsdoc, modifiers);
+    }
+    purrhaps token == ImportKeyword { tail parse_import_declaration(p, start, jsdoc, modifiers); }
+    purrhaps token == ExportKeyword {
+        next(p);
+        purrhaps p's token == DefaultKeyword || p's token == EqualsToken {
+            tail parse_export_assignment(p, start, jsdoc, modifiers);
+        }
+        purrhaps p's token == AsKeyword {
+            tail parse_namespace_export_declaration(p, start, jsdoc, modifiers);
+        }
+        tail parse_export_declaration(p, start, jsdoc, modifiers);
+    }
+    // Decorators or modifiers with nothing after them.
+    error_at(p, p's full_start, p's full_start, Declaration_expected, "");
+    node1(p, MissingDeclaration, start, modifiers)
+}
+
+pawction next_is_binding_name_or_pattern(p) {
+    next(p);
+    is_binding_identifier(p) || p's token == OpenBraceToken || p's token == OpenBracketToken
+}
+
+pawction parse_block(p, ignore_missing_brace, message) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch opened = expect_or(p, OpenBraceToken, message);
+    purrhaps !opened && !ignore_missing_brace {
+        scratch none = missing_list(p);
+        scratch missing = add_node_flags(p, node1(p, Block, start, none), jsdoc);
+        note(p, 0);
+        tail missing;
+    }
+    scratch multiline = line_break_before(p);
+    scratch statements = parse_list(p, BLOCK_STATEMENTS, parse_statement);
+    expect_closing(p, CloseBraceToken);
+    scratch result = add_node_flags(p, node1(p, Block, start, statements), jsdoc);
+    note(p, purrhaps multiline { 1 } meowtually { 0 });
+    purrhaps p's token == EqualsToken {
+        error_here(p, Declaration_or_statement_expected_This_follows_a_block_of_statements_so_if_you_intended_to_write_a_destructuring_assignment_you_might_need_to_wrap_the_whole_assignment_in_parentheses, "");
+        next(p);
+    }
+    result
+}
+
+pawction parse_plain_block(p) {
+    parse_block(p, clawful, 0)
+}
+
+pawction parse_empty_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    add_node_flags(p, node0(p, EmptyStatement, start), jsdoc)
+}
+
+// An expression in parentheses that belong to a statement.
+pawction parse_condition(p) {
+    expect(p, OpenParenToken);
+    scratch expression = parse_expression_allow_in(p);
+    expect_closing(p, CloseParenToken);
+    expression
+}
+
+pawction parse_if_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch condition = parse_condition(p);
+    scratch then = parse_statement(p);
+    scratch otherwise = purrhaps optional(p, ElseKeyword) { parse_statement(p) } meowtually { 0 };
+    add_node_flags(p, node3(p, IfStatement, start, condition, then, otherwise), jsdoc)
+}
+
+pawction parse_do_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch body = parse_statement(p);
+    expect(p, WhileKeyword);
+    scratch condition = parse_condition(p);
+    // `do;while(0)x` has always been allowed, though the language doesn't.
+    optional(p, SemicolonToken);
+    add_node_flags(p, node2(p, DoStatement, start, body, condition), jsdoc)
+}
+
+pawction parse_while_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch condition = parse_condition(p);
+    scratch body = parse_statement(p);
+    add_node_flags(p, node2(p, WhileStatement, start, condition, body), jsdoc)
+}
+
+pawction parse_for_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch await_token = optional_token(p, AwaitKeyword);
+    expect(p, OpenParenToken);
+    scratch initializer = 0;
+    scratch token = p's token;
+    purrhaps token != SemicolonToken {
+        purrhaps token == VarKeyword || token == LetKeyword || token == ConstKeyword
+            || token == UsingKeyword
+                && look_ahead(p, next_is_binding_name_or_pattern_on_same_line_disallow_of)
+            // This one is meant to allow `of`.
+            || token == AwaitKeyword && look_ahead(p, next_is_using_then_binding_name)
+        {
+            amew initializer = parse_variable_declaration_list(p, purrfect);
+        } meowtually {
+            scratch context = p's context;
+            amew p's context = context | NODE_DISALLOW_IN;
+            amew initializer = parse_expression(p);
+            amew p's context = context;
+        }
+    }
+    scratch result = 0;
+    purrhaps (purrhaps await_token != 0 { expect(p, OfKeyword) } meowtually { optional(p, OfKeyword) }) {
+        scratch context = p's context;
+        set_context(p, NODE_DISALLOW_IN, clawful);
+        scratch expression = parse_assignment_expression(p);
+        amew p's context = context;
+        expect(p, CloseParenToken);
+        scratch body = parse_statement(p);
+        amew result = node4(p, ForOfStatement, start, await_token, initializer, expression, body);
+    } meowtually purrhaps optional(p, InKeyword) {
+        scratch expression = parse_expression_allow_in(p);
+        expect(p, CloseParenToken);
+        scratch body = parse_statement(p);
+        amew result = node4(p, ForInStatement, start, 0, initializer, expression, body);
+    } meowtually {
+        expect(p, SemicolonToken);
+        scratch condition = 0;
+        purrhaps p's token != SemicolonToken && p's token != CloseParenToken {
+            amew condition = parse_expression_allow_in(p);
+        }
+        expect(p, SemicolonToken);
+        scratch step = 0;
+        purrhaps p's token != CloseParenToken { amew step = parse_expression_allow_in(p); }
+        expect(p, CloseParenToken);
+        scratch body = parse_statement(p);
+        amew result = node4(p, ForStatement, start, initializer, condition, step, body);
+    }
+    add_node_flags(p, result, jsdoc)
+}
+
+pawction parse_break_or_continue(p, kind) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch label = purrhaps can_parse_semicolon(p) { 0 } meowtually { parse_identifier(p) };
+    parse_semicolon(p);
+    add_node_flags(p, node1(p, kind, start, label), jsdoc)
+}
+
+pawction parse_return_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch expression = purrhaps can_parse_semicolon(p) { 0 } meowtually { parse_expression_allow_in(p) };
+    parse_semicolon(p);
+    add_node_flags(p, node1(p, ReturnStatement, start, expression), jsdoc)
+}
+
+pawction parse_with_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch object = parse_condition(p);
+    scratch context = p's context;
+    amew p's context = context | NODE_IN_WITH;
+    scratch body = parse_statement(p);
+    amew p's context = context;
+    add_node_flags(p, node2(p, WithStatement, start, object, body), jsdoc)
+}
+
+pawction parse_switch_clause(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch is_case = p's token == CaseKeyword;
+    next(p);
+    scratch expression = purrhaps is_case { parse_expression_allow_in(p) } meowtually { 0 };
+    expect(p, ColonToken);
+    scratch statements = parse_list(p, SWITCH_CLAUSE_STATEMENTS, parse_statement);
+    purrhaps is_case {
+        tail add_node_flags(p, node2(p, CaseClause, start, expression, statements), jsdoc);
+    }
+    add_node_flags(p, node1(p, DefaultClause, start, statements), jsdoc)
+}
+
+pawction parse_case_block(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    expect(p, OpenBraceToken);
+    scratch clauses = parse_list(p, SWITCH_CLAUSES, parse_switch_clause);
+    expect(p, CloseBraceToken);
+    add_node_flags(p, node1(p, CaseBlock, start, clauses), jsdoc)
+}
+
+pawction parse_switch_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    expect(p, OpenParenToken);
+    scratch expression = parse_expression_allow_in(p);
+    expect(p, CloseParenToken);
+    scratch cases = parse_case_block(p);
+    add_node_flags(p, node2(p, SwitchStatement, start, expression, cases), jsdoc)
+}
+
+pawction parse_throw_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    // An expression on the next line doesn't belong to this. That's for the checker to report.
+    scratch expression = purrhaps line_break_before(p) {
+        missing_identifier(p)
+    } meowtually {
+        parse_expression_allow_in(p)
+    };
+    purrhaps !try_parse_semicolon(p) { error_for_missing_semicolon(p, expression); }
+    add_node_flags(p, node1(p, ThrowStatement, start, expression), jsdoc)
+}
+
+pawction parse_try_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    expect(p, TryKeyword);
+    scratch body = parse_plain_block(p);
+    scratch catcher = purrhaps p's token == CatchKeyword { parse_catch_clause(p) } meowtually { 0 };
+    scratch finisher = 0;
+    purrhaps catcher == 0 || p's token == FinallyKeyword {
+        expect_or(p, FinallyKeyword, X_catch_or_finally_expected);
+        amew finisher = parse_plain_block(p);
+    }
+    add_node_flags(p, node3(p, TryStatement, start, body, catcher, finisher), jsdoc)
+}
+
+pawction parse_catch_clause(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch variable = 0;
+    purrhaps optional(p, OpenParenToken) {
+        amew variable = parse_variable_declaration(p);
+        expect(p, CloseParenToken);
+    }
+    scratch body = parse_plain_block(p);
+    node2(p, CatchClause, start, variable, body)
+}
+
+pawction parse_debugger_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    parse_semicolon(p);
+    add_node_flags(p, node0(p, DebuggerStatement, start), jsdoc)
+}
+
+pawction parse_expression_or_labeled_statement(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch has_paren = p's token == OpenParenToken;
+    scratch expression = parse_expression(p);
+    purrhaps p's token == ColonToken && kind_of(p, expression) == Identifier {
+        next(p);
+        scratch body = parse_statement(p);
+        tail add_node_flags(p, node2(p, LabeledStatement, start, expression, body), jsdoc);
+    }
+    purrhaps !try_parse_semicolon(p) { error_for_missing_semicolon(p, expression); }
+    // With a parenthesis, the comment belongs to that.
+    scratch result = node1(p, ExpressionStatement, start, expression);
+    purrhaps has_paren { result } meowtually { add_node_flags(p, result, jsdoc) }
+}
+
+// ---- Variables --------------------------------------------------------------------------------
+
+pawction parse_variable_statement(p, start, jsdoc, modifiers) {
+    scratch declarations = parse_variable_declaration_list(p, clawful);
+    parse_semicolon(p);
+    add_node_flags(p, node2(p, VariableStatement, start, modifiers, declarations), jsdoc)
+}
+
+pawction next_is_identifier_and_close_paren(p) {
+    next_is_identifier(p) && next(p) == CloseParenToken
+}
+
+pawction next_is_identifier(p) {
+    next(p);
+    is_identifier(p)
+}
+
+pawction parse_variable_declaration_list(p, in_for) {
+    scratch start = p's full_start;
+    scratch token = p's token;
+    scratch flags = 0;
+    purrhaps token == LetKeyword {
+        amew flags = NODE_LET;
+    } meowtually purrhaps token == ConstKeyword {
+        amew flags = NODE_CONST;
+    } meowtually purrhaps token == UsingKeyword {
+        amew flags = NODE_USING;
+    } meowtually purrhaps token == AwaitKeyword && is_await_using_declaration(p) {
+        amew flags = NODE_AWAIT_USING;
+        next(p);
+    }
+    next(p);
+    // In `for (let of X) { }`, `of` could be a name, but a list without names is what's meant.
+    scratch declarations = 0;
+    purrhaps p's token == OfKeyword && look_ahead(p, next_is_identifier_and_close_paren) {
+        amew declarations = missing_list(p);
+    } meowtually {
+        scratch context = p's context;
+        set_context(p, NODE_DISALLOW_IN, in_for);
+        scratch parse = purrhaps in_for {
+            parse_variable_declaration
+        } meowtually {
+            parse_variable_declaration_allow_exclamation
+        };
+        amew declarations = parse_delimited_list(p, VARIABLE_DECLARATIONS, parse);
+        amew p's context = context;
+    }
+    add_node_flags(p, node1(p, VariableDeclarationList, start, declarations), flags)
+}
+
+pawction parse_variable_declaration(p) {
+    parse_variable_declaration_worker(p, clawful)
+}
+
+pawction parse_variable_declaration_allow_exclamation(p) {
+    parse_variable_declaration_worker(p, purrfect)
+}
+
+pawction parse_variable_declaration_worker(p, allow_exclamation) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch name = parse_name_or_pattern(p, Private_identifiers_are_not_allowed_in_variable_declarations);
+    scratch exclamation = 0;
+    purrhaps p's token == ExclamationToken && allow_exclamation && kind_of(p, name) == Identifier
+        && !line_break_before(p)
+    {
+        amew exclamation = token_node(p);
+    }
+    scratch type = parse_type_annotation(p);
+    scratch initializer = purrhaps p's token == EqualsToken { parse_initializer(p) } meowtually { 0 };
+    add_node_flags(p, node4(p, VariableDeclaration, start, name, exclamation, type, initializer), jsdoc)
+}
+
+pawction parse_name_or_pattern(p, private_name_message) {
+    purrhaps p's token == OpenBracketToken { tail parse_array_binding_pattern(p); }
+    purrhaps p's token == OpenBraceToken { tail parse_object_binding_pattern(p); }
+    parse_binding_identifier(p, private_name_message)
+}
+
+pawction parse_array_binding_pattern(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch context = p's context;
+    set_context(p, NODE_DISALLOW_IN, clawful);
+    scratch elements = parse_delimited_list(p, ARRAY_BINDING_ELEMENTS, parse_array_binding_element);
+    amew p's context = context;
+    expect(p, CloseBracketToken);
+    node1(p, ArrayBindingPattern, start, elements)
+}
+
+pawction parse_array_binding_element(p) {
+    scratch start = p's full_start;
+    // Nothing at all between two commas is fine.
+    purrhaps p's token == CommaToken { tail node4(p, BindingElement, start, 0, 0, 0, 0); }
+    scratch rest = optional_token(p, DotDotDotToken);
+    scratch name = parse_name_or_pattern(p, 0);
+    scratch initializer = parse_initializer(p);
+    node4(p, BindingElement, start, rest, 0, name, initializer)
+}
+
+pawction parse_object_binding_pattern(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch context = p's context;
+    set_context(p, NODE_DISALLOW_IN, clawful);
+    scratch elements = parse_delimited_list(p, OBJECT_BINDING_ELEMENTS, parse_object_binding_element);
+    amew p's context = context;
+    expect(p, CloseBraceToken);
+    node1(p, ObjectBindingPattern, start, elements)
+}
+
+pawction parse_object_binding_element(p) {
+    scratch start = p's full_start;
+    scratch rest = optional_token(p, DotDotDotToken);
+    scratch can_be_name = is_binding_identifier(p);
+    scratch property_name = parse_property_name(p);
+    scratch name = 0;
+    purrhaps can_be_name && p's token != ColonToken {
+        amew name = property_name;
+        amew property_name = 0;
+    } meowtually {
+        expect(p, ColonToken);
+        amew name = parse_name_or_pattern(p, 0);
+    }
+    scratch initializer = parse_initializer(p);
+    node4(p, BindingElement, start, rest, property_name, name, initializer)
+}
+
+pawction parse_initializer(p) {
+    purrhaps optional(p, EqualsToken) { parse_assignment_expression(p) } meowtually { 0 }
+}
+
+pawction parse_type_annotation(p) {
+    purrhaps optional(p, ColonToken) { parse_type(p) } meowtually { 0 }
+}
+
+// ---- Functions and classes --------------------------------------------------------------------
+
+pawction parse_function_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    scratch asterisk = optional_token(p, AsteriskToken);
+    scratch name = 0;
+    purrhaps !list_has(p, modifiers, DefaultKeyword) || is_binding_identifier(p) {
+        amew name = parse_binding_identifier(p, 0);
+    }
+    scratch flags = purrhaps asterisk != 0 { SIGNATURE_YIELD } meowtually { 0 };
+    purrhaps list_has(p, modifiers, AsyncKeyword) { amew flags = flags | SIGNATURE_AWAIT; }
+    scratch type_parameters = parse_type_parameters(p);
+    scratch context = p's context;
+    purrhaps list_has(p, modifiers, ExportKeyword) { amew p's context = context | NODE_AWAIT; }
+    scratch parameters = parse_parameters(p, flags);
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    scratch body = parse_function_block_or_semicolon(p, flags, X_or_expected);
+    amew p's context = context;
+    add_node_flags(p, node7(p, FunctionDeclaration, start, modifiers, asterisk, name, type_parameters,
+        parameters, type, body), jsdoc)
+}
+
+pawction parse_class_expression(p) {
+    parse_class(p, p's full_start, jsdoc_here(p), 0, ClassExpression)
+}
+
+pawction parse_class(p, start, jsdoc, modifiers, kind) {
+    scratch context = p's context;
+    scratch has_await_name = p's has_await_name;
+    expect(p, ClassKeyword);
+    // `implements` can be the name, or it starts what the class implements.
+    scratch name = 0;
+    purrhaps is_binding_identifier(p) && !is_implements_clause(p) {
+        scratch before = p's has_await_name;
+        amew name = create_identifier(p, purrfect, 0, 0);
+        amew p's has_await_name = before;
+    }
+    scratch type_parameters = parse_type_parameters(p);
+    purrhaps p's lists & 1 << SOURCE_ELEMENTS != 0
+        && p's lists & (1 << BLOCK_STATEMENTS | 1 << SWITCH_CLAUSE_STATEMENTS) == 0
+        && list_has(p, modifiers, ExportKeyword)
+    {
+        amew p's context = p's context | NODE_AWAIT;
+    }
+    scratch heritage = parse_heritage_clauses(p, clawful);
+    scratch members = 0;
+    purrhaps expect(p, OpenBraceToken) {
+        amew members = parse_list(p, CLASS_MEMBERS, parse_class_element);
+        expect(p, CloseBraceToken);
+    } meowtually {
+        amew members = missing_list(p);
+    }
+    amew p's context = context;
+    purrhaps list_has(p, modifiers, DeclareKeyword) { amew p's has_await_name = has_await_name; }
+    add_node_flags(p, node5(p, kind, start, modifiers, name, type_parameters, heritage, members), jsdoc)
+}
+
+pawction next_is_identifier_or_keyword(p) {
+    next(p) >= Identifier
+}
+
+pawction is_implements_clause(p) {
+    p's token == ImplementsKeyword && look_ahead(p, next_is_identifier_or_keyword)
+}
+
+pawction parse_heritage_clauses(p, is_interface) {
+    purrhaps !is_heritage_clause(p) { tail 0; }
+    scratch parse = purrhaps is_interface { parse_interface_heritage } meowtually { parse_class_heritage };
+    parse_list(p, HERITAGE_CLAUSES, parse)
+}
+
+pawction parse_interface_heritage(p) {
+    parse_heritage_clause(p, p's token == ExtendsKeyword)
+}
+
+pawction parse_class_heritage(p) {
+    parse_heritage_clause(p, p's token == ImplementsKeyword)
+}
+
+pawction parse_heritage_clause(p, has_types) {
+    scratch start = p's full_start;
+    scratch token = p's token;
+    next(p);
+    scratch parse = purrhaps has_types { parse_type_heritage_element } meowtually { parse_expression_with_type_arguments };
+    scratch types = parse_delimited_list(p, HERITAGE_CLAUSE_ELEMENTS, parse);
+    scratch result = node1(p, HeritageClause, start, types);
+    note(p, token);
+    result
+}
+
+pawction parse_type_heritage_element(p) {
+    scratch start = p's full_start;
+    scratch element = parse_expression_with_type_arguments(p);
+    scratch expression = child(p, element, 0);
+    purrhaps !is_entity_name(p, expression) { tail element; }
+    scratch name = to_entity_name(p, expression);
+    node2(p, TypeReference, start, name, child(p, element, 1))
+}
+
+// Whether an expression is a name, or names with dots between them.
+pawction is_entity_name(p, node): boolean {
+    purrhaps kind_of(p, node) == Identifier { tail !is_missing(p, node); }
+    kind_of(p, node) == PropertyAccessExpression && p's tree[node + FLAGS] & NODE_OPTIONAL_CHAIN == 0
+        && !is_missing(p, child(p, node, 2)) && is_entity_name(p, child(p, node, 0))
+}
+
+pawction to_entity_name(p, node): whole32 {
+    purrhaps kind_of(p, node) == Identifier { tail node; }
+    scratch left = to_entity_name(p, child(p, node, 0));
+    scratch result = node2(p, QualifiedName, start_of(p, node), left, child(p, node, 2));
+    amew p's tree[result + END] = end_of(p, node);
+    result
+}
+
+pawction parse_expression_with_type_arguments(p) {
+    scratch start = p's full_start;
+    scratch expression = parse_left_hand_side_expression(p);
+    purrhaps kind_of(p, expression) == ExpressionWithTypeArguments { tail expression; }
+    scratch type_arguments = parse_type_arguments(p);
+    node2(p, ExpressionWithTypeArguments, start, expression, type_arguments)
+}
+
+pawction parse_class_element(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    purrhaps p's token == SemicolonToken {
+        next(p);
+        tail add_node_flags(p, node0(p, SemicolonClassElement, start), jsdoc);
+    }
+    scratch modifiers = parse_modifiers(p, purrfect, purrfect, purrfect);
+    purrhaps p's token == StaticKeyword && look_ahead(p, next_is_open_brace) {
+        tail parse_class_static_block(p, start, jsdoc, modifiers);
+    }
+    purrhaps parse_contextual_modifier(p, GetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, GetAccessor, 0);
+    }
+    purrhaps parse_contextual_modifier(p, SetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, SetAccessor, 0);
+    }
+    purrhaps is_constructor_here(p) { tail parse_constructor_declaration(p, start, jsdoc, modifiers); }
+    purrhaps is_index_signature(p) { tail parse_index_signature(p, start, jsdoc, modifiers); }
+    // Only after that, because a `[` can also start a computed name.
+    scratch token = p's token;
+    purrhaps token >= Identifier || token == StringLiteral || token == NumericLiteral
+        || token == BigIntLiteral || token == AsteriskToken || token == OpenBracketToken
+    {
+        purrhaps list_has(p, modifiers, DeclareKeyword) {
+            mark_ambient(p, modifiers);
+            scratch context = p's context;
+            amew p's context = context | NODE_AMBIENT;
+            scratch result = parse_property_or_method_declaration(p, start, jsdoc, modifiers);
+            amew p's context = context;
+            tail result;
+        }
+        tail parse_property_or_method_declaration(p, start, jsdoc, modifiers);
+    }
+    // Modifiers with nothing after them: a property whose name is missing.
+    error_at(p, p's full_start, p's full_start, Declaration_expected, "");
+    parse_property_declaration(p, start, jsdoc, modifiers, missing_identifier(p), 0)
+}
+
+pawction parse_class_static_block(p, start, jsdoc, modifiers) {
+    token_node(p);
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_YIELD, clawful) | NODE_AWAIT;
+    scratch body = parse_plain_block(p);
+    amew p's context = context;
+    add_node_flags(p, node2(p, ClassStaticBlockDeclaration, start, modifiers, body), jsdoc)
+}
+
+pawction is_constructor_here(p) {
+    p's token == ConstructorKeyword || p's token == StringLiteral && token_value(p) == "constructor"
+        && look_ahead(p, next_is_open_paren)
+}
+
+pawction parse_constructor_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, 0);
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    scratch body = parse_function_block_or_semicolon(p, 0, X_or_expected);
+    add_node_flags(p, node5(p, Constructor, start, modifiers, type_parameters, parameters, type, body), jsdoc)
+}
+
+pawction next_is_open_paren(p) {
+    next(p) == OpenParenToken
+}
+
+pawction parse_property_or_method_declaration(p, start, jsdoc, modifiers) {
+    scratch asterisk = optional_token(p, AsteriskToken);
+    scratch name = parse_property_name(p);
+    // Not allowed on a method, which the checker reports.
+    scratch question = optional_token(p, QuestionToken);
+    purrhaps asterisk != 0 || p's token == OpenParenToken || p's token == LessThanToken {
+        tail parse_method_declaration(p, start, jsdoc, modifiers, asterisk, name, question, X_or_expected);
+    }
+    parse_property_declaration(p, start, jsdoc, modifiers, name, question)
+}
+
+pawction parse_method_declaration(p, start, jsdoc, modifiers, asterisk, name, question, message) {
+    scratch flags = purrhaps asterisk != 0 { SIGNATURE_YIELD } meowtually { 0 };
+    purrhaps list_has(p, modifiers, AsyncKeyword) { amew flags = flags | SIGNATURE_AWAIT; }
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, flags);
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    scratch body = parse_function_block_or_semicolon(p, flags, message);
+    add_node_flags(p, node8(p, MethodDeclaration, start, modifiers, asterisk, name, question,
+        type_parameters, parameters, type, body), jsdoc)
+}
+
+pawction parse_property_declaration(p, start, jsdoc, modifiers, name, question) {
+    scratch postfix = question;
+    purrhaps postfix == 0 && !line_break_before(p) { amew postfix = optional_token(p, ExclamationToken); }
+    scratch type = parse_type_annotation(p);
+    scratch context = p's context;
+    set_context(p, NODE_YIELD | NODE_AWAIT | NODE_DISALLOW_IN, clawful);
+    scratch initializer = parse_initializer(p);
+    amew p's context = context;
+    parse_semicolon_after_property_name(p, name, type, initializer);
+    add_node_flags(p, node5(p, PropertyDeclaration, start, modifiers, name, postfix, type, initializer), jsdoc)
+}
+
+pawction parse_semicolon_after_property_name(p, name, type, initializer) {
+    purrhaps p's token == SemicolonToken {
+        next(p);
+        tail mew;
+    }
+    purrhaps p's token == AtToken && !line_break_before(p) {
+        error_here(p, Decorators_must_precede_the_name_and_all_keywords_of_property_declarations, "");
+        tail mew;
+    }
+    purrhaps p's token == OpenParenToken {
+        error_here(p, Cannot_start_a_function_call_in_a_type_annotation, "");
+        next(p);
+        tail mew;
+    }
+    purrhaps type != 0 && !can_parse_semicolon(p) {
+        purrhaps initializer != 0 {
+            error_here(p, X_0_expected, ";");
+        } meowtually {
+            error_here(p, Expected_for_property_initializer, "");
+        }
+        tail mew;
+    }
+    purrhaps try_parse_semicolon(p) { tail mew; }
+    purrhaps initializer != 0 {
+        error_here(p, X_0_expected, ";");
+        tail mew;
+    }
+    error_for_missing_semicolon(p, name);
+}
+
+// Works out what was meant by something that isn't followed by a `;`.
+pawction error_for_missing_semicolon(p, node) {
+    // "module `M1` {" is read as a template that belongs to "module".
+    purrhaps kind_of(p, node) == TaggedTemplateExpression {
+        scratch template = child(p, node, 3);
+        scratch from = skip_trivia(p, start_of(p, template));
+        error_at(p, from, end_of(p, template), Module_declaration_names_may_only_use_or_quoted_strings, "");
+        tail mew;
+    }
+    scratch text = purrhaps kind_of(p, node) == Identifier { text_of(p, node) } meowtually { "" };
+    purrhaps text == "" {
+        error_here(p, X_0_expected, ";");
+        tail mew;
+    }
+    scratch start = skip_trivia(p, start_of(p, node));
+    scratch end = end_of(p, node);
+    sniff text {
+        "const", "let", "var" {
+            error_at(p, start, end, Variable_declaration_not_allowed_at_this_location, "");
+            tail mew;
+        }
+        // There is an error about this already.
+        "declare" { tail mew; }
+        "interface" {
+            tail error_for_invalid_name(p, Interface_name_cannot_be_0, Interface_must_be_given_a_name, OpenBraceToken);
+        }
+        "is" {
+            tail error_at(p, start, p's start, A_type_predicate_is_only_allowed_in_return_type_position_for_functions_and_methods, "");
+        }
+        "module", "namespace" {
+            tail error_for_invalid_name(p, Namespace_name_cannot_be_0, Namespace_must_be_given_a_name, OpenBraceToken);
+        }
+        "type" {
+            tail error_for_invalid_name(p, Type_alias_name_cannot_be_0, Type_alias_must_be_given_a_name, EqualsToken);
+        }
+    }
+    scratch suggestion = keyword_suggestion(text);
+    purrhaps suggestion != "" {
+        error_at(p, start, end, Unknown_keyword_or_identifier_Did_you_mean_0, suggestion);
+        tail mew;
+    }
+    // The scanner has reported a token that it doesn't know.
+    purrhaps p's token == Unknown { tail mew; }
+    error_at(p, start, end, Unexpected_keyword_or_identifier, "");
+}
+
+pawction error_for_invalid_name(p, message, blank_message, blank_token) {
+    purrhaps p's token == blank_token {
+        error_here(p, blank_message, "");
+    } meowtually {
+        error_here(p, message, token_value(p));
+    }
+}
+
+// ---- Interfaces, types, enums and modules -----------------------------------------------------
+
+pawction parse_interface_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    scratch name = parse_identifier(p);
+    scratch type_parameters = parse_type_parameters(p);
+    scratch heritage = parse_heritage_clauses(p, purrfect);
+    scratch members = parse_object_type_members(p);
+    add_node_flags(p, node5(p, InterfaceDeclaration, start, modifiers, name, type_parameters, heritage, members), jsdoc)
+}
+
+pawction next_is_not_dot(p) {
+    next(p) != DotToken
+}
+
+pawction parse_type_alias_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    purrhaps line_break_before(p) { error_here(p, Line_break_not_permitted_here, ""); }
+    scratch name = parse_identifier(p);
+    scratch type_parameters = parse_type_parameters(p);
+    expect(p, EqualsToken);
+    scratch type = purrhaps p's token == IntrinsicKeyword && look_ahead(p, next_is_not_dot) {
+        token_node(p)
+    } meowtually {
+        parse_type(p)
+    };
+    parse_semicolon(p);
+    add_node_flags(p, node4(p, TypeAliasDeclaration, start, modifiers, name, type_parameters, type), jsdoc)
+}
+
+pawction parse_enum_member(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch name = parse_property_name(p);
+    scratch context = p's context;
+    set_context(p, NODE_DISALLOW_IN, clawful);
+    scratch initializer = parse_initializer(p);
+    amew p's context = context;
+    add_node_flags(p, node2(p, EnumMember, start, name, initializer), jsdoc)
+}
+
+pawction parse_enum_declaration(p, start, jsdoc, modifiers) {
+    scratch has_await_name = p's has_await_name;
+    next(p);
+    scratch name = parse_identifier(p);
+    scratch members = 0;
+    purrhaps expect(p, OpenBraceToken) {
+        scratch context = p's context;
+        set_context(p, NODE_YIELD | NODE_AWAIT, clawful);
+        amew members = parse_delimited_list(p, ENUM_MEMBERS, parse_enum_member);
+        amew p's context = context;
+        expect(p, CloseBraceToken);
+    } meowtually {
+        amew members = missing_list(p);
+    }
+    scratch result = add_node_flags(p, node3(p, EnumDeclaration, start, modifiers, name, members), jsdoc);
+    amew p's has_await_name = has_await_name;
+    result
+}
+
+pawction parse_module_declaration(p, start, jsdoc, modifiers) {
+    scratch keyword = p's token;
+    purrhaps keyword == GlobalKeyword {
+        tail parse_ambient_external_module_declaration(p, start, jsdoc, modifiers);
+    }
+    next(p);
+    purrhaps keyword == ModuleKeyword && p's token == StringLiteral {
+        tail parse_ambient_external_module_declaration(p, start, jsdoc, modifiers);
+    }
+    parse_module_or_namespace_declaration(p, start, jsdoc, modifiers, clawful, keyword)
+}
+
+pawction parse_ambient_external_module_declaration(p, start, jsdoc, modifiers) {
+    scratch has_await_name = p's has_await_name;
+    scratch is_global = p's token == GlobalKeyword;
+    scratch name = purrhaps is_global { parse_identifier(p) } meowtually { parse_literal(p) };
+    scratch attributes = 0;
+    purrhaps !is_global && optional(p, WithKeyword) { amew attributes = parse_type_literal(p); }
+    scratch body = 0;
+    purrhaps p's token == OpenBraceToken { amew body = parse_module_block(p); } meowtually { parse_semicolon(p); }
+    scratch result = node4(p, ModuleDeclaration, start, modifiers, name, attributes, body);
+    note(p, purrhaps is_global { GlobalKeyword } meowtually { ModuleKeyword });
+    amew p's has_await_name = has_await_name;
+    add_node_flags(p, result, jsdoc)
+}
+
+pawction parse_module_block(p) {
+    scratch start = p's full_start;
+    scratch statements = 0;
+    purrhaps expect(p, OpenBraceToken) {
+        amew statements = parse_list(p, BLOCK_STATEMENTS, parse_statement);
+        expect(p, CloseBraceToken);
+    } meowtually {
+        amew statements = missing_list(p);
+    }
+    node1(p, ModuleBlock, start, statements)
+}
+
+pawction parse_module_or_namespace_declaration(p, start, jsdoc, modifiers, nested, keyword): whole32 {
+    scratch has_await_name = p's has_await_name;
+    scratch name = purrhaps nested { parse_identifier_name(p, 0) } meowtually { parse_identifier(p) };
+    scratch body = 0;
+    purrhaps optional(p, DotToken) {
+        // `A.B` is an `A` that exports a `B`.
+        scratch at: whole32 = p's full_start;
+        scratch export = length(p's tree);
+        push(p's tree, ExportKeyword, NODE_REPARSED, at, at, 0);
+        count_node(p);
+        scratch implicit = list_of_one(p, at, export);
+        amew body = parse_module_or_namespace_declaration(p, at, 0, implicit, purrfect, keyword);
+    } meowtually {
+        amew body = parse_module_block(p);
+    }
+    scratch result = node4(p, ModuleDeclaration, start, modifiers, name, 0, body);
+    note(p, keyword);
+    amew p's has_await_name = has_await_name;
+    add_node_flags(p, result, jsdoc)
+}
+
+// ---- Imports ----------------------------------------------------------------------------------
+
+pawction parse_import_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    scratch after_import = p's full_start;
+    // The names in here are always read as if `await` weren't one, so they don't count.
+    scratch has_await_name = p's has_await_name;
+    scratch candidate = import_phase_modifier(p);
+    scratch starts_with_type = p's token == TypeKeyword;
+    scratch identifier = purrhaps is_identifier(p) { parse_identifier(p) } meowtually { 0 };
+    scratch phase = Unknown;
+    purrhaps identifier != 0 && starts_with_type
+        && (p's token != FromKeyword || is_identifier(p) && look_ahead(p, next_is_from_or_equals))
+        && (is_identifier(p) || p's token == AsteriskToken || p's token == OpenBraceToken)
+    {
+        amew phase = TypeKeyword;
+        amew identifier = purrhaps is_identifier(p) { parse_identifier(p) } meowtually { 0 };
+    } meowtually purrhaps identifier != 0 && candidate != Unknown && should_parse_phase_modifier(p) {
+        amew phase = candidate;
+        amew identifier = purrhaps is_identifier(p) { parse_identifier(p) } meowtually { 0 };
+    }
+    purrhaps identifier != 0 && p's token != CommaToken && p's token != FromKeyword
+        && phase != DeferKeyword && phase != SourceKeyword
+    {
+        expect(p, EqualsToken);
+        scratch reference = parse_module_reference(p);
+        parse_semicolon(p);
+        scratch result = node3(p, ImportEqualsDeclaration, start, modifiers, identifier, reference);
+        note(p, purrhaps phase == TypeKeyword { 1 } meowtually { 0 });
+        amew p's has_await_name = has_await_name;
+        tail add_node_flags(p, result, jsdoc);
+    }
+    scratch clause = try_parse_import_clause(p, identifier, after_import, phase);
+    amew p's has_await_name = has_await_name;
+    scratch specifier = parse_module_specifier(p);
+    scratch attributes = try_parse_import_attributes(p);
+    parse_semicolon(p);
+    add_node_flags(p, node4(p, ImportDeclaration, start, modifiers, clause, specifier, attributes), jsdoc)
+}
+
+pawction next_is_from_or_equals(p) {
+    next(p);
+    p's token == FromKeyword || p's token == EqualsToken
+}
+
+pawction should_parse_phase_modifier(p) {
+    purrhaps p's token == CommaToken || p's token == EqualsToken { tail clawful; }
+    !(p's token == FromKeyword && look_ahead(p, next_is_string))
+}
+
+// `defer` or `source`, if that is what the source says here.
+pawction import_phase_modifier(p) {
+    purrhaps p's value == 0 && (p's token == DeferKeyword || p's token == SourceKeyword) {
+        p's token
+    } meowtually {
+        Unknown
+    }
+}
+
+pawction parse_module_reference(p) {
+    purrhaps !(p's token == RequireKeyword && look_ahead(p, next_is_open_paren)) {
+        tail parse_entity_name(p, clawful, clawful, 0);
+    }
+    scratch has_await_name = p's has_await_name;
+    scratch start = p's full_start;
+    next(p);
+    expect(p, OpenParenToken);
+    scratch expression = parse_module_specifier(p);
+    expect(p, CloseParenToken);
+    amew p's has_await_name = has_await_name;
+    node1(p, ExternalModuleReference, start, expression)
+}
+
+// Any expression can be read here. The checker reports what isn't a string.
+pawction parse_module_specifier(p) {
+    purrhaps p's token == StringLiteral { parse_literal(p) } meowtually { parse_expression(p) }
+}
+
+pawction try_parse_import_clause(p, identifier, start, phase) {
+    purrhaps identifier != 0 || p's token == AsteriskToken || p's token == OpenBraceToken {
+        scratch clause = parse_import_clause(p, identifier, start, phase);
+        expect(p, FromKeyword);
+        tail clause;
+    }
+    purrhaps phase == DeferKeyword || phase == SourceKeyword {
+        scratch clause = node2(p, ImportClause, start, 0, 0);
+        note(p, phase);
+        tail clause;
+    }
+    tail 0;
+}
+
+pawction parse_import_clause(p, identifier, start, phase) {
+    scratch has_await_name = p's has_await_name;
+    scratch bindings = 0;
+    purrhaps identifier == 0 || optional(p, CommaToken) {
+        amew bindings = purrhaps p's token == AsteriskToken {
+            parse_namespace_import(p)
+        } meowtually {
+            parse_named_imports(p)
+        };
+    }
+    scratch result = node2(p, ImportClause, start, identifier, bindings);
+    note(p, phase);
+    amew p's has_await_name = has_await_name;
+    result
+}
+
+pawction parse_namespace_import(p) {
+    scratch start = p's full_start;
+    next(p);
+    expect(p, AsKeyword);
+    scratch name = parse_identifier(p);
+    node1(p, NamespaceImport, start, name)
+}
+
+pawction parse_named_imports(p) {
+    scratch start = p's full_start;
+    scratch imports = parse_bracketed_list(p, IMPORT_OR_EXPORT_SPECIFIERS, parse_import_specifier,
+        OpenBraceToken, CloseBraceToken);
+    node1(p, NamedImports, start, imports)
+}
+
+pawction parse_import_specifier(p) {
+    scratch start = p's full_start;
+    // Nearly always just a name.
+    parse_import_or_export_specifier(p, start, ImportSpecifier)
+}
+
+pawction parse_export_specifier(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    add_node_flags(p, parse_import_or_export_specifier(p, start, ExportSpecifier), jsdoc)
+}
+
+pawction parse_import_or_export_specifier(p, start, kind) {
+    scratch is_import = kind == ImportSpecifier;
+    scratch can_have_as = purrfect;
+    scratch is_type_only = clawful;
+    scratch property_name = 0;
+    scratch is_type = p's token == TypeKeyword;
+    scratch name_ok = is_module_export_name_ok(p, is_import);
+    scratch name = parse_module_export_name(p);
+    purrhaps is_type {
+        // A lot can be meant if the first thing is `type`:
+        //
+        //     { type }              the name `type`
+        //     { type as }           a type called `as`
+        //     { type as as }        `type`, called `as`
+        //     { type as as as }     a type called `as`, called `as`
+        purrhaps p's token == AsKeyword {
+            scratch first = parse_identifier_name(p, 0);
+            purrhaps p's token == AsKeyword {
+                scratch second = parse_identifier_name(p, 0);
+                amew can_have_as = clawful;
+                purrhaps can_parse_module_export_name(p) {
+                    amew is_type_only = purrfect;
+                    amew property_name = first;
+                    amew name_ok = is_module_export_name_ok(p, is_import);
+                    amew name = parse_module_export_name(p);
+                } meowtually {
+                    amew property_name = name;
+                    amew name = second;
+                }
+            } meowtually purrhaps can_parse_module_export_name(p) {
+                amew property_name = name;
+                amew can_have_as = clawful;
+                amew name_ok = is_module_export_name_ok(p, is_import);
+                amew name = parse_module_export_name(p);
+            } meowtually {
+                amew is_type_only = purrfect;
+                amew name = first;
+            }
+        } meowtually purrhaps can_parse_module_export_name(p) {
+            amew is_type_only = purrfect;
+            amew name_ok = is_module_export_name_ok(p, is_import);
+            amew name = parse_module_export_name(p);
+        }
+    }
+    purrhaps can_have_as && p's token == AsKeyword {
+        amew property_name = name;
+        next(p);
+        amew name_ok = is_module_export_name_ok(p, is_import);
+        amew name = parse_module_export_name(p);
+    }
+    purrhaps !name_ok { error_at_node(p, name, Identifier_expected); }
+    purrhaps is_import && kind_of(p, name) != Identifier {
+        error_at_node(p, name, Identifier_expected);
+        scratch at = start_of(p, name);
+        amew name = new_identifier(p, at, -1);
+    }
+    scratch result = node2(p, kind, start, property_name, name);
+    note(p, purrhaps is_type_only { 1 } meowtually { 0 });
+    result
+}
+
+pawction error_at_node(p, node, message) {
+    error_at(p, skip_trivia(p, start_of(p, node)), end_of(p, node), message, "");
+}
+
+pawction can_parse_module_export_name(p) {
+    p's token >= Identifier || p's token == StringLiteral
+}
+
+pawction is_module_export_name_ok(p, disallow_keywords) {
+    !(disallow_keywords && is_keyword(p's token) && !is_identifier(p))
+}
+
+pawction parse_module_export_name(p) {
+    purrhaps p's token == StringLiteral { parse_literal(p) } meowtually { parse_identifier_name(p, 0) }
+}
+
+pawction try_parse_import_attributes(p) {
+    purrhaps p's token == WithKeyword || p's token == AssertKeyword && !line_break_before(p) {
+        error_for_assert(p);
+        parse_import_attributes(p, p's token, clawful)
+    } meowtually {
+        0
+    }
+}
+
+pawction error_for_assert(p) {
+    purrhaps p's token == AssertKeyword {
+        error_here(p, Import_assertions_have_been_replaced_by_import_attributes_Use_with_instead_of_assert, "");
+    }
+}
+
+// ---- Exports ----------------------------------------------------------------------------------
+
+pawction parse_export_assignment(p, start, jsdoc, modifiers) {
+    scratch context = p's context;
+    scratch has_await_name = p's has_await_name;
+    amew p's context = context | NODE_AWAIT;
+    scratch is_equals = p's token == EqualsToken;
+    next(p);
+    scratch expression = parse_assignment_expression(p);
+    parse_semicolon(p);
+    amew p's context = context;
+    amew p's has_await_name = has_await_name;
+    scratch result = node3(p, ExportAssignment, start, modifiers, 0, expression);
+    note(p, purrhaps is_equals { 1 } meowtually { 0 });
+    add_node_flags(p, result, jsdoc)
+}
+
+pawction parse_namespace_export_declaration(p, start, jsdoc, modifiers) {
+    next(p);
+    expect(p, NamespaceKeyword);
+    scratch has_await_name = p's has_await_name;
+    scratch name = parse_identifier(p);
+    amew p's has_await_name = has_await_name;
+    parse_semicolon(p);
+    add_node_flags(p, node2(p, NamespaceExportDeclaration, start, modifiers, name), jsdoc)
+}
+
+pawction parse_export_declaration(p, start, jsdoc, modifiers) {
+    scratch context = p's context;
+    scratch has_await_name = p's has_await_name;
+    amew p's context = context | NODE_AWAIT;
+    scratch clause = 0;
+    scratch specifier = 0;
+    scratch attributes = 0;
+    scratch is_type_only = optional(p, TypeKeyword);
+    scratch at = p's full_start;
+    purrhaps optional(p, AsteriskToken) {
+        purrhaps optional(p, AsKeyword) {
+            scratch name = parse_module_export_name(p);
+            amew clause = node1(p, NamespaceExport, at, name);
+        }
+        expect(p, FromKeyword);
+        amew specifier = parse_module_specifier(p);
+    } meowtually {
+        scratch exports = parse_bracketed_list(p, IMPORT_OR_EXPORT_SPECIFIERS, parse_export_specifier,
+            OpenBraceToken, CloseBraceToken);
+        amew clause = node1(p, NamedExports, at, exports);
+        // The `from` is easy to forget. If a string comes next, that's what happened.
+        purrhaps p's token == FromKeyword || p's token == StringLiteral && !line_break_before(p) {
+            expect(p, FromKeyword);
+            amew specifier = parse_module_specifier(p);
+        }
+    }
+    purrhaps specifier != 0 && (p's token == WithKeyword || p's token == AssertKeyword) && !line_break_before(p) {
+        error_for_assert(p);
+        amew attributes = parse_import_attributes(p, p's token, clawful);
+    }
+    parse_semicolon(p);
+    amew p's context = context;
+    amew p's has_await_name = has_await_name;
+    scratch result = node4(p, ExportDeclaration, start, modifiers, clause, specifier, attributes);
+    note(p, purrhaps is_type_only { 1 } meowtually { 0 });
+    add_node_flags(p, result, jsdoc)
+}
+
+// ---- Types ------------------------------------------------------------------------------------
+
+pawction parse_type(p): whole32 {
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_YIELD | NODE_AWAIT, clawful);
+    scratch type = 0;
+    purrhaps is_start_of_function_type(p) {
+        amew type = parse_function_or_constructor_type(p);
+    } meowtually {
+        scratch start = p's full_start;
+        amew type = parse_union_type(p);
+        purrhaps p's token == ExtendsKeyword && context & NODE_DISALLOW_CONDITIONAL_TYPES == 0
+            && !line_break_before(p)
+        {
+            next(p);
+            scratch inner = p's context;
+            amew p's context = inner | NODE_DISALLOW_CONDITIONAL_TYPES;
+            scratch extends = parse_type(p);
+            amew p's context = inner;
+            expect(p, QuestionToken);
+            scratch yes = parse_type(p);
+            expect(p, ColonToken);
+            scratch no = parse_type(p);
+            amew type = node4(p, ConditionalType, start, type, extends, yes, no);
+        }
+    }
+    amew p's context = context;
+    type
+}
+
+pawction parse_union_type(p) {
+    parse_union_or_intersection_type(p, BarToken, UnionType, parse_intersection_type)
+}
+
+pawction parse_intersection_type(p) {
+    parse_union_or_intersection_type(p, AmpersandToken, IntersectionType, parse_type_operator_or_higher)
+}
+
+pawction parse_union_or_intersection_type(p, operator, kind, parse_part) {
+    scratch start = p's full_start;
+    scratch has_leading = optional(p, operator);
+    scratch type = purrhaps has_leading {
+        parse_part_of_union(p, operator, parse_part)
+    } meowtually {
+        parse_part(p)
+    };
+    purrhaps p's token != operator && !has_leading { tail type; }
+    scratch base = p's pile_size;
+    pile_up(p, type);
+    furrever optional(p, operator) { pile_up(p, parse_part_of_union(p, operator, parse_part)); }
+    scratch types = list_since(p, base, start);
+    node1(p, kind, start, types)
+}
+
+pawction parse_part_of_union(p, operator, parse_part) {
+    // `string | () => void` needs parentheses.
+    purrhaps is_start_of_function_type(p) {
+        scratch is_union = operator == BarToken;
+        scratch type = parse_function_or_constructor_type(p);
+        scratch message = purrhaps kind_of(p, type) == FunctionType {
+            purrhaps is_union {
+                Function_type_notation_must_be_parenthesized_when_used_in_a_union_type
+            } meowtually {
+                Function_type_notation_must_be_parenthesized_when_used_in_an_intersection_type
+            }
+        } meowtually purrhaps is_union {
+            Constructor_type_notation_must_be_parenthesized_when_used_in_a_union_type
+        } meowtually {
+            Constructor_type_notation_must_be_parenthesized_when_used_in_an_intersection_type
+        };
+        error_at(p, start_of(p, type), end_of(p, type), message, "");
+        tail type;
+    }
+    parse_part(p)
+}
+
+pawction next_is_dot(p) {
+    next(p) == DotToken
+}
+
+pawction parse_type_operator_or_higher(p): whole32 {
+    scratch token = p's token;
+    // With a dot after it, one of these starts a name.
+    purrhaps (token == KeyOfKeyword || token == UniqueKeyword || token == ReadonlyKeyword || token == InferKeyword)
+        && !look_ahead(p, next_is_dot)
+    {
+        scratch start = p's full_start;
+        next(p);
+        purrhaps token == InferKeyword {
+            scratch parameter = parse_type_parameter_of_infer(p);
+            tail node1(p, InferType, start, parameter);
+        }
+        scratch type = parse_type_operator_or_higher(p);
+        scratch result = node1(p, TypeOperator, start, type);
+        note(p, token);
+        tail result;
+    }
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_CONDITIONAL_TYPES, clawful);
+    scratch type = parse_postfix_type(p);
+    amew p's context = context;
+    type
+}
+
+pawction parse_type_parameter_of_infer(p) {
+    scratch start = p's full_start;
+    scratch name = parse_identifier(p);
+    scratch constraint = try_parse_constraint_of_infer(p);
+    node5(p, TypeParameter, start, 0, name, constraint, 0, 0)
+}
+
+pawction try_parse_constraint_of_infer(p) {
+    purrhaps p's token != ExtendsKeyword { tail 0; }
+    mark(p);
+    next(p);
+    scratch context = p's context;
+    amew p's context = context | NODE_DISALLOW_CONDITIONAL_TYPES;
+    scratch constraint = parse_type(p);
+    amew p's context = context;
+    purrhaps context & NODE_DISALLOW_CONDITIONAL_TYPES != 0 || p's token != QuestionToken {
+        forget(p);
+        tail constraint;
+    }
+    rewind(p);
+    tail 0;
+}
+
+pawction next_is_start_of_type(p) {
+    next(p);
+    is_start_of_type(p, clawful)
+}
+
+pawction parse_postfix_type(p) {
+    scratch start = p's full_start;
+    scratch type = parse_non_array_type(p);
+    furrever !line_break_before(p) {
+        scratch token = p's token;
+        purrhaps token == OpenBracketToken {
+            next(p);
+            purrhaps is_start_of_type(p, clawful) {
+                scratch index = parse_type(p);
+                expect(p, CloseBracketToken);
+                amew type = node2(p, IndexedAccessType, start, type, index);
+            } meowtually {
+                expect(p, CloseBracketToken);
+                amew type = node1(p, ArrayType, start, type);
+            }
+        } meowtually purrhaps token == ExclamationToken {
+            next(p);
+            amew type = node1(p, JSDocNonNullableType, start, type);
+        } meowtually purrhaps token == QuestionToken {
+            // With a type after it, this is the `?` of a condition.
+            purrhaps look_ahead(p, next_is_start_of_type) { hiss; }
+            next(p);
+            amew type = node1(p, JSDocNullableType, start, type);
+        } meowtually {
+            hiss;
+        }
+    }
+    type
+}
+
+// Whether the next token could be a `.`, judging by the first characters after this one.
+pawction may_have_dot_next(p) {
+    scratch c = peek(p, p's pos);
+    purrhaps c == 32 { amew c = peek(p, p's pos + 1); }
+    c <= 32 || c == 46 || c == 47 || c > 127
+}
+
+pawction parse_non_array_type(p) {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail parse_type_reference(p); }
+    sniff token {
+        AnyKeyword, UnknownKeyword, StringKeyword, NumberKeyword, BigIntKeyword, SymbolKeyword,
+        BooleanKeyword, UndefinedKeyword, NeverKeyword, ObjectKeyword {
+            purrhaps !may_have_dot_next(p) { tail token_node(p); }
+            mark(p);
+            scratch keyword = token_node(p);
+            purrhaps p's token != DotToken {
+                forget(p);
+                tail keyword;
+            }
+            rewind(p);
+            tail parse_type_reference(p);
+        }
+        VoidKeyword { tail token_node(p); }
+        // `*=` and `??` are one token too many here, where `*` and `?` are from JSDoc.
+        AsteriskToken, AsteriskEqualsToken {
+            scratch start = p's full_start;
+            purrhaps token == AsteriskEqualsToken { re_scan_asterisk_equals_token(p); }
+            next(p);
+            tail node0(p, JSDocAllType, start);
+        }
+        QuestionToken, QuestionQuestionToken {
+            scratch start = p's full_start;
+            purrhaps token == QuestionQuestionToken { re_scan_question_token(p); }
+            next(p);
+            scratch type = parse_type_operator_or_higher(p);
+            tail node1(p, JSDocNullableType, start, type);
+        }
+        ExclamationToken {
+            scratch start = p's full_start;
+            next(p);
+            scratch type = parse_type_operator_or_higher(p);
+            tail node1(p, JSDocNonNullableType, start, type);
+        }
+        NoSubstitutionTemplateLiteral, StringLiteral, NumericLiteral, BigIntLiteral, TrueKeyword,
+        FalseKeyword, NullKeyword {
+            tail parse_literal_type(p, clawful);
+        }
+        MinusToken {
+            purrhaps look_ahead(p, next_is_number) { tail parse_literal_type(p, purrfect); }
+        }
+        ThisKeyword {
+            scratch start = p's full_start;
+            next(p);
+            scratch this = node0(p, ThisType, start);
+            purrhaps p's token == IsKeyword && !line_break_before(p) {
+                next(p);
+                scratch type = parse_type(p);
+                tail node3(p, TypePredicate, start, 0, this, type);
+            }
+            tail this;
+        }
+        TypeOfKeyword {
+            purrhaps look_ahead(p, next_is_import) { tail parse_import_type(p); }
+            tail parse_type_query(p);
+        }
+        OpenBraceToken {
+            purrhaps look_ahead(p, next_is_mapped_type) { tail parse_mapped_type(p); }
+            tail parse_type_literal(p);
+        }
+        OpenBracketToken { tail parse_tuple_type(p); }
+        OpenParenToken { tail parse_parenthesized_type(p); }
+        ImportKeyword { tail parse_import_type(p); }
+        AssertsKeyword {
+            purrhaps look_ahead(p, next_is_identifier_or_keyword_on_same_line) {
+                tail parse_asserts_type_predicate(p);
+            }
+        }
+        TemplateHead { tail parse_template_type(p); }
+    }
+    tail parse_type_reference(p);
+}
+
+pawction next_is_number(p) {
+    next(p);
+    p's token == NumericLiteral || p's token == BigIntLiteral
+}
+
+pawction parse_literal_type(p, negative) {
+    scratch start = p's full_start;
+    purrhaps negative { next(p); }
+    scratch token = p's token;
+    scratch literal = purrhaps token == TrueKeyword || token == FalseKeyword || token == NullKeyword {
+        token_node(p)
+    } meowtually {
+        parse_literal(p)
+    };
+    purrhaps negative {
+        amew literal = node1(p, PrefixUnaryExpression, start, literal);
+        note(p, MinusToken);
+    }
+    node1(p, LiteralType, start, literal)
+}
+
+pawction parse_type_reference(p) {
+    scratch start = p's full_start;
+    scratch name = parse_entity_name(p, purrfect, clawful, Type_expected);
+    scratch type_arguments = parse_type_arguments_on_same_line(p);
+    node2(p, TypeReference, start, name, type_arguments)
+}
+
+pawction parse_entity_name(p, allow_reserved, allow_private, message) {
+    scratch start = p's full_start;
+    scratch entity = purrhaps allow_reserved {
+        parse_identifier_name(p, message)
+    } meowtually {
+        parse_identifier_or(p, message, 0)
+    };
+    furrever optional(p, DotToken) {
+        // `Array.<string>` is from JSDoc. The checker reports it.
+        purrhaps p's token == LessThanToken { hiss; }
+        scratch right = parse_right_side_of_dot(p, allow_reserved, allow_private, purrfect);
+        amew entity = node2(p, QualifiedName, start, entity, right);
+    }
+    entity
+}
+
+pawction next_is_identifier_or_keyword_on_same_line(p) {
+    next(p) >= Identifier && !line_break_before(p)
+}
+
+pawction parse_right_side_of_dot(p, allow_keywords, allow_private, allow_escapes) {
+    // In
+    //
+    //     name.
+    //     keyword something
+    //
+    // the keyword most likely starts a statement of its own.
+    purrhaps line_break_before(p) && p's token >= Identifier
+        && look_ahead(p, next_is_identifier_or_keyword_on_same_line)
+    {
+        error_at(p, p's full_start, p's full_start, Identifier_expected, "");
+        tail missing_identifier(p);
+    }
+    purrhaps p's token == PrivateIdentifier {
+        scratch name = parse_private_identifier(p);
+        purrhaps allow_private { tail name; }
+        error_at(p, p's full_start, p's full_start, Identifier_expected, "");
+        tail missing_identifier(p);
+    }
+    purrhaps allow_keywords {
+        purrhaps !allow_escapes && p's token_flags & ANY_UNICODE_ESCAPE != 0 {
+            tail parse_identifier_name_without_escapes(p);
+        }
+        tail parse_identifier_name(p, 0);
+    }
+    scratch has_await_name = p's has_await_name;
+    scratch name = parse_identifier(p);
+    amew p's has_await_name = has_await_name;
+    name
+}
+
+// Makes an identifier. `text` is where its text is in the source, or minus its place in `p's texts`.
+pawction new_identifier(p, start, text) {
+    leaf(p, Identifier, start, text)
+}
+
+pawction missing_identifier(p) {
+    new_identifier(p, p's full_start, -1)
+}
+
+// Where the value of the token is, for the node that is made of it.
+pawction text_place(p) {
+    purrhaps p's value != 0 { 0 - p's value } meowtually { p's start }
+}
+
+pawction parse_private_identifier(p) {
+    scratch start = p's full_start;
+    scratch text = text_place(p);
+    next(p);
+    scratch node = node0(p, PrivateIdentifier, start);
+    note(p, text);
+    node
+}
+
+pawction parse_type_arguments_on_same_line(p) {
+    purrhaps p's token != LessThanToken && p's token != LessThanLessThanToken || line_break_before(p) { tail 0; }
+    re_scan_less_than_token(p);
+    parse_type_arguments(p)
+}
+
+pawction parse_type_arguments(p) {
+    purrhaps p's token != LessThanToken { tail 0; }
+    parse_bracketed_list(p, TYPE_ARGUMENTS, parse_type, LessThanToken, GreaterThanToken)
+}
+
+pawction next_is_import(p) {
+    next(p) == ImportKeyword
+}
+
+pawction parse_import_type(p) {
+    amew p's source_flags = p's source_flags | NODE_POSSIBLY_DYNAMIC_IMPORT;
+    scratch start = p's full_start;
+    scratch is_typeof = optional(p, TypeOfKeyword);
+    expect(p, ImportKeyword);
+    expect(p, OpenParenToken);
+    scratch argument = parse_type(p);
+    scratch attributes = 0;
+    purrhaps optional(p, CommaToken) {
+        expect(p, OpenBraceToken);
+        scratch token = p's token;
+        purrhaps token == WithKeyword || token == AssertKeyword {
+            error_for_assert(p);
+            next(p);
+        } meowtually {
+            error_here(p, X_0_expected, "with");
+        }
+        expect(p, ColonToken);
+        amew attributes = parse_import_attributes(p, token, purrfect);
+        optional(p, CommaToken);
+        expect(p, CloseBraceToken);
+    }
+    expect(p, CloseParenToken);
+    scratch qualifier = 0;
+    purrhaps optional(p, DotToken) { amew qualifier = parse_entity_name(p, purrfect, clawful, Type_expected); }
+    scratch type_arguments = parse_type_arguments_on_same_line(p);
+    scratch result = node4(p, ImportType, start, argument, attributes, qualifier, type_arguments);
+    note(p, purrhaps is_typeof { 1 } meowtually { 0 });
+    result
+}
+
+pawction parse_import_attribute(p) {
+    scratch start = p's full_start;
+    scratch name = 0;
+    purrhaps p's token >= Identifier {
+        amew name = parse_identifier_name(p, 0);
+    } meowtually purrhaps p's token == StringLiteral {
+        amew name = parse_literal(p);
+    }
+    purrhaps name != 0 { expect(p, ColonToken); } meowtually {
+        error_here(p, Identifier_or_string_literal_expected, "");
+    }
+    scratch value = parse_assignment_expression(p);
+    node2(p, ImportAttribute, start, name, value)
+}
+
+pawction parse_import_attributes(p, token, skip_keyword) {
+    scratch start = p's full_start;
+    purrhaps !skip_keyword { expect(p, token); }
+    scratch elements = 0;
+    purrhaps expect(p, OpenBraceToken) {
+        amew elements = parse_delimited_list(p, IMPORT_ATTRIBUTES, parse_import_attribute);
+        expect(p, CloseBraceToken);
+    } meowtually {
+        amew elements = empty_list(p);
+    }
+    scratch result = node1(p, ImportAttributes, start, elements);
+    note(p, token);
+    result
+}
+
+pawction parse_type_query(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch name = parse_entity_name(p, purrfect, purrfect, 0);
+    // What starts the next line isn't part of this.
+    scratch type_arguments = purrhaps line_break_before(p) { 0 } meowtually { parse_type_arguments(p) };
+    node2(p, TypeQuery, start, name, type_arguments)
+}
+
+pawction next_is_mapped_type(p) {
+    next(p);
+    purrhaps p's token == PlusToken || p's token == MinusToken { tail next(p) == ReadonlyKeyword; }
+    purrhaps p's token == ReadonlyKeyword { next(p); }
+    p's token == OpenBracketToken && next_is_identifier(p) && next(p) == InKeyword
+}
+
+pawction parse_mapped_type(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch readonly = 0;
+    purrhaps p's token == ReadonlyKeyword || p's token == PlusToken || p's token == MinusToken {
+        scratch is_sign = p's token != ReadonlyKeyword;
+        amew readonly = token_node(p);
+        purrhaps is_sign { expect(p, ReadonlyKeyword); }
+    }
+    expect(p, OpenBracketToken);
+    scratch at = p's full_start;
+    scratch name = parse_identifier_name(p, 0);
+    expect(p, InKeyword);
+    scratch keys = parse_type(p);
+    scratch parameter = node5(p, TypeParameter, at, 0, name, keys, 0, 0);
+    scratch name_type = purrhaps optional(p, AsKeyword) { parse_type(p) } meowtually { 0 };
+    expect(p, CloseBracketToken);
+    scratch question = 0;
+    purrhaps p's token == QuestionToken || p's token == PlusToken || p's token == MinusToken {
+        scratch is_sign = p's token != QuestionToken;
+        amew question = token_node(p);
+        purrhaps is_sign { expect(p, QuestionToken); }
+    }
+    scratch type = parse_type_annotation(p);
+    parse_semicolon(p);
+    scratch members = parse_list(p, TYPE_MEMBERS, parse_type_member);
+    expect(p, CloseBraceToken);
+    node6(p, MappedType, start, readonly, parameter, name_type, question, type, members)
+}
+
+pawction next_is_open_paren_or_less_than(p) {
+    next(p);
+    p's token == OpenParenToken || p's token == LessThanToken
+}
+
+pawction parse_type_member(p) {
+    purrhaps p's token == OpenParenToken || p's token == LessThanToken {
+        tail parse_signature_member(p, CallSignature);
+    }
+    purrhaps p's token == NewKeyword && look_ahead(p, next_is_open_paren_or_less_than) {
+        tail parse_signature_member(p, ConstructSignature);
+    }
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = parse_modifiers(p, clawful, clawful, clawful);
+    purrhaps parse_contextual_modifier(p, GetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, GetAccessor, SIGNATURE_TYPE);
+    }
+    purrhaps parse_contextual_modifier(p, SetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, SetAccessor, SIGNATURE_TYPE);
+    }
+    purrhaps is_index_signature(p) { tail parse_index_signature(p, start, jsdoc, modifiers); }
+    parse_property_or_method_signature(p, start, jsdoc, modifiers)
+}
+
+pawction parse_signature_member(p, kind) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    purrhaps kind == ConstructSignature { next(p); }
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, SIGNATURE_TYPE);
+    scratch type = parse_return_type(p, ColonToken, purrfect);
+    parse_type_member_semicolon(p);
+    add_node_flags(p, node3(p, kind, start, type_parameters, parameters, type), jsdoc)
+}
+
+pawction parse_type_parameters(p) {
+    purrhaps p's token != LessThanToken { tail 0; }
+    parse_bracketed_list(p, TYPE_PARAMETERS, parse_type_parameter, LessThanToken, GreaterThanToken)
+}
+
+pawction parse_type_parameter(p) {
+    scratch start = p's full_start;
+    scratch modifiers = parse_modifiers(p, clawful, purrfect, clawful);
+    scratch name = parse_identifier(p);
+    scratch constraint = 0;
+    scratch expression = 0;
+    purrhaps optional(p, ExtendsKeyword) {
+        // Something like `<T extends "">` with an expression that is no type still gets read, so
+        // that only the constraint is wrong.
+        purrhaps is_start_of_type(p, clawful) || !is_start_of_expression(p) {
+            amew constraint = parse_type(p);
+        } meowtually {
+            amew expression = parse_unary_or_higher(p);
+        }
+    }
+    scratch default = purrhaps optional(p, EqualsToken) { parse_type(p) } meowtually { 0 };
+    node5(p, TypeParameter, start, modifiers, name, constraint, expression, default)
+}
+
+pawction parse_parameters(p, flags) {
+    purrhaps !expect(p, OpenParenToken) { tail missing_list(p); }
+    scratch parameters = parse_parameter_list(p, flags, purrfect);
+    expect(p, CloseParenToken);
+    parameters
+}
+
+// 0 if one of them can't be a parameter and `allow_ambiguity` is off.
+pawction parse_parameter_list(p, flags, allow_ambiguity) {
+    scratch context = p's context;
+    scratch in_await = context & NODE_AWAIT != 0;
+    amew p's context = with_flag(with_flag(context, NODE_YIELD, flags & SIGNATURE_YIELD != 0),
+        NODE_AWAIT, flags & SIGNATURE_AWAIT != 0);
+    scratch parse_one = purrhaps allow_ambiguity {
+        purrhaps in_await { parse_parameter_in_await } meowtually { parse_parameter }
+    } meowtually purrhaps in_await {
+        parse_clear_parameter_in_await
+    } meowtually {
+        parse_clear_parameter
+    };
+    scratch parameters = parse_delimited_list(p, PARAMETERS, parse_one);
+    amew p's context = context;
+    parameters
+}
+
+pawction parse_parameter(p) {
+    parse_parameter_worker(p, clawful, purrfect)
+}
+
+pawction parse_parameter_in_await(p) {
+    parse_parameter_worker(p, purrfect, purrfect)
+}
+
+pawction parse_clear_parameter(p) {
+    parse_parameter_worker(p, clawful, clawful)
+}
+
+pawction parse_clear_parameter_in_await(p) {
+    parse_parameter_worker(p, purrfect, clawful)
+}
+
+pawction parse_parameter_worker(p, in_outer_await, allow_ambiguity) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    // Decorators still belong to what is around the function.
+    scratch context = p's context;
+    set_context(p, NODE_AWAIT, in_outer_await);
+    scratch modifiers = parse_modifiers(p, purrfect, clawful, clawful);
+    amew p's context = context;
+    purrhaps p's token == ThisKeyword {
+        scratch name = create_identifier(p, purrfect, 0, 0);
+        scratch type = parse_type_annotation(p);
+        purrhaps modifiers != 0 {
+            scratch first = list_item(p's tree, modifiers, 0);
+            error_at(p, start_of(p, first), end_of(p, first),
+                Neither_decorators_nor_modifiers_may_be_applied_to_this_parameters, "");
+        }
+        tail add_node_flags(p, node6(p, Parameter, start, modifiers, 0, name, 0, type, 0), jsdoc);
+    }
+    scratch dots = optional_token(p, DotDotDotToken);
+    purrhaps !allow_ambiguity && !is_binding_identifier(p) && p's token != OpenBracketToken
+        && p's token != OpenBraceToken
+    {
+        tail 0;
+    }
+    scratch name = parse_name_or_pattern(p, Private_identifiers_cannot_be_used_as_parameters);
+    purrhaps modifiers == 0 && start_of(p, name) == end_of(p, name) && is_modifier(p's token) {
+        // `static` looks like the start of a parameter, but it isn't one. Go on, or this never ends.
+        next(p);
+    }
+    scratch question = optional_token(p, QuestionToken);
+    scratch type = parse_type_annotation(p);
+    scratch initializer = parse_initializer(p);
+    add_node_flags(p, node6(p, Parameter, start, modifiers, dots, name, question, type, initializer), jsdoc)
+}
+
+pawction parse_return_type(p, token, is_type) {
+    purrhaps token == EqualsGreaterThanToken {
+        expect(p, token);
+    } meowtually purrhaps p's token == ColonToken {
+        next(p);
+    } meowtually purrhaps is_type && p's token == EqualsGreaterThanToken {
+        // Easy to get wrong, so the type gets read anyway.
+        error_here(p, X_0_expected, ":");
+        next(p);
+    } meowtually {
+        tail 0;
+    }
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_CONDITIONAL_TYPES, clawful);
+    scratch type = parse_type_or_predicate(p);
+    amew p's context = context;
+    type
+}
+
+// Whether the next token could be `is`, judging by the first characters after this one.
+pawction may_have_is_next(p) {
+    scratch at = p's pos;
+    furrever peek(p, at) == 32 { amew at += 1; }
+    scratch c = peek(p, at);
+    c == 105 || c == 47 || c == 92 || c == 9 || c == 11 || c == 12 || c > 127
+}
+
+pawction parse_type_or_predicate(p) {
+    purrhaps is_identifier(p) && may_have_is_next(p) {
+        scratch start = p's full_start;
+        mark(p);
+        scratch name = parse_identifier(p);
+        purrhaps p's token == IsKeyword && !line_break_before(p) {
+            forget(p);
+            next(p);
+            scratch type = parse_type(p);
+            tail node3(p, TypePredicate, start, 0, name, type);
+        }
+        rewind(p);
+    }
+    parse_type(p)
+}
+
+// Members can have commas between them, or semicolons, which may be left out at the end of a line.
+pawction parse_type_member_semicolon(p) {
+    purrhaps !optional(p, CommaToken) { parse_semicolon(p); }
+}
+
+pawction parse_accessor_declaration(p, start, jsdoc, modifiers, kind, flags) {
+    scratch name = parse_property_name(p);
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, 0);
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    scratch body = parse_function_block_or_semicolon(p, flags, 0);
+    add_node_flags(p, node6(p, kind, start, modifiers, name, type_parameters, parameters, type, body), jsdoc)
+}
+
+pawction parse_property_name(p) {
+    scratch has_await_name = p's has_await_name;
+    scratch token = p's token;
+    scratch name = purrhaps token == PrivateIdentifier {
+        parse_private_identifier(p)
+    } meowtually purrhaps token >= Identifier {
+        parse_identifier_name(p, 0)
+    } meowtually purrhaps token == StringLiteral || token == NumericLiteral || token == BigIntLiteral {
+        parse_literal(p)
+    } meowtually purrhaps token == OpenBracketToken {
+        parse_computed_property_name(p)
+    } meowtually {
+        parse_identifier_name(p, 0)
+    };
+    amew p's has_await_name = has_await_name;
+    name
+}
+
+pawction parse_computed_property_name(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch expression = parse_expression_allow_in(p);
+    expect(p, CloseBracketToken);
+    node1(p, ComputedPropertyName, start, expression)
+}
+
+pawction parse_function_block_or_semicolon(p, flags, message) {
+    purrhaps p's token != OpenBraceToken {
+        purrhaps flags & SIGNATURE_TYPE != 0 {
+            parse_type_member_semicolon(p);
+            tail 0;
+        }
+        purrhaps can_parse_semicolon(p) {
+            parse_semicolon(p);
+            tail 0;
+        }
+    }
+    parse_function_block(p, flags, message)
+}
+
+pawction parse_function_block(p, flags, message) {
+    scratch context = p's context;
+    scratch has_await_name = p's has_await_name;
+    amew p's context = with_flag(with_flag(with_flag(context, NODE_YIELD, flags & SIGNATURE_YIELD != 0),
+        NODE_AWAIT, flags & SIGNATURE_AWAIT != 0), NODE_DECORATOR, clawful);
+    scratch block = parse_block(p, flags & SIGNATURE_IGNORE_MISSING_BRACE != 0, message);
+    amew p's context = context;
+    amew p's has_await_name = has_await_name;
+    block
+}
+
+pawction is_index_signature(p) {
+    p's token == OpenBracketToken && look_ahead(p, next_is_index_signature)
+}
+
+// Only `[id:` starts one, but some mistakes are clear enough: `[...`, `[]`, `[id,`, `[id?:`, `[id?,`,
+// `[id?]` and `[public id`.
+pawction next_is_index_signature(p) {
+    next(p);
+    purrhaps p's token == DotDotDotToken || p's token == CloseBracketToken { tail purrfect; }
+    purrhaps is_modifier(p's token) {
+        next(p);
+        purrhaps is_identifier(p) { tail purrfect; }
+    } meowtually purrhaps !is_identifier(p) {
+        tail clawful;
+    } meowtually {
+        next(p);
+    }
+    purrhaps p's token == ColonToken || p's token == CommaToken { tail purrfect; }
+    purrhaps p's token != QuestionToken { tail clawful; }
+    // It could still be the `?` of a condition.
+    next(p);
+    p's token == ColonToken || p's token == CommaToken || p's token == CloseBracketToken
+}
+
+pawction parse_index_signature(p, start, jsdoc, modifiers) {
+    scratch parameters = parse_bracketed_list(p, PARAMETERS, parse_parameter, OpenBracketToken, CloseBracketToken);
+    scratch type = parse_type_annotation(p);
+    parse_type_member_semicolon(p);
+    add_node_flags(p, node3(p, IndexSignature, start, modifiers, parameters, type), jsdoc)
+}
+
+pawction parse_property_or_method_signature(p, start, jsdoc, modifiers) {
+    scratch name = parse_property_name(p);
+    scratch question = optional_token(p, QuestionToken);
+    scratch result = purrhaps p's token == OpenParenToken || p's token == LessThanToken {
+        scratch type_parameters = parse_type_parameters(p);
+        scratch parameters = parse_parameters(p, SIGNATURE_TYPE);
+        scratch type = parse_return_type(p, ColonToken, purrfect);
+        parse_type_member_semicolon(p);
+        node6(p, MethodSignature, start, modifiers, name, question, type_parameters, parameters, type)
+    } meowtually {
+        scratch type = parse_type_annotation(p);
+        // It can't have a value. The checker reports it.
+        scratch initializer = parse_initializer(p);
+        parse_type_member_semicolon(p);
+        node5(p, PropertySignature, start, modifiers, name, question, type, initializer)
+    };
+    add_node_flags(p, result, jsdoc)
+}
+
+pawction parse_type_literal(p) {
+    scratch start = p's full_start;
+    scratch members = parse_object_type_members(p);
+    node1(p, TypeLiteral, start, members)
+}
+
+pawction parse_object_type_members(p) {
+    purrhaps !expect(p, OpenBraceToken) { tail missing_list(p); }
+    scratch members = parse_list(p, TYPE_MEMBERS, parse_type_member);
+    expect(p, CloseBraceToken);
+    members
+}
+
+pawction parse_tuple_type(p) {
+    scratch start = p's full_start;
+    scratch elements = parse_bracketed_list(p, TUPLE_ELEMENTS, parse_tuple_element, OpenBracketToken, CloseBracketToken);
+    node1(p, TupleType, start, elements)
+}
+
+pawction parse_tuple_element(p) {
+    purrhaps !look_ahead(p, is_named_tuple_element) { tail parse_tuple_element_type(p); }
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch dots = optional_token(p, DotDotDotToken);
+    scratch name = parse_identifier_name(p, 0);
+    scratch question = optional_token(p, QuestionToken);
+    expect(p, ColonToken);
+    scratch type = parse_tuple_element_type(p);
+    add_node_flags(p, node4(p, NamedTupleMember, start, dots, name, question, type), jsdoc)
+}
+
+pawction is_named_tuple_element(p) {
+    purrhaps p's token == DotDotDotToken { next(p); }
+    p's token >= Identifier && (next(p) == ColonToken || p's token == QuestionToken && next(p) == ColonToken)
+}
+
+pawction parse_tuple_element_type(p) {
+    scratch start = p's full_start;
+    purrhaps optional(p, DotDotDotToken) {
+        scratch type = parse_type(p);
+        tail node1(p, RestType, start, type);
+    }
+    scratch type = parse_type(p);
+    purrhaps kind_of(p, type) == JSDocNullableType && start_of(p, type) == start_of(p, child(p, type, 0)) {
+        // `T?` rather than `?T`
+        amew p's tree[type] = OptionalType;
+    }
+    type
+}
+
+pawction parse_parenthesized_type(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch type = parse_type(p);
+    expect(p, CloseParenToken);
+    node1(p, ParenthesizedType, start, type)
+}
+
+pawction parse_asserts_type_predicate(p) {
+    scratch start = p's full_start;
+    scratch asserts = token_node(p);
+    scratch at = p's full_start;
+    scratch name = purrhaps optional(p, ThisKeyword) { node0(p, ThisType, at) } meowtually { parse_identifier(p) };
+    scratch type = purrhaps optional(p, IsKeyword) { parse_type(p) } meowtually { 0 };
+    node3(p, TypePredicate, start, asserts, name, type)
+}
+
+pawction parse_template_type(p) {
+    scratch start = p's full_start;
+    scratch head = parse_template_head(p, clawful);
+    scratch at = p's full_start;
+    scratch base = p's pile_size;
+    furrever {
+        scratch from = p's full_start;
+        scratch type = parse_type(p);
+        scratch literal = parse_literal_of_template_span(p, clawful);
+        pile_up(p, node2(p, TemplateLiteralTypeSpan, from, type, literal));
+        purrhaps kind_of(p, literal) != TemplateMiddle { hiss; }
+    }
+    scratch spans = list_since(p, base, at);
+    node2(p, TemplateLiteralType, start, head, spans)
+}
+
+pawction parse_template_head(p, is_tagged) {
+    purrhaps !is_tagged && p's token_flags & INVALID_FLAGS != 0 { re_scan_template_token(p, clawful); }
+    parse_literal(p)
+}
+
+pawction parse_literal_of_template_span(p, is_tagged) {
+    purrhaps p's token == CloseBraceToken {
+        re_scan_template_token(p, is_tagged);
+        // Anything that isn't a middle is the end.
+        purrhaps p's token != TemplateMiddle { amew p's token = TemplateTail; }
+        tail parse_literal(p);
+    }
+    error_here(p, X_0_expected, "}");
+    scratch node = node0(p, TemplateTail, p's full_start);
+    note(p, -1);
+    note(p, 0);
+    node
+}
+
+pawction is_start_of_function_type(p) {
+    scratch token = p's token;
+    token == LessThanToken || token == NewKeyword
+        || token == OpenParenToken && look_ahead(p, next_is_start_of_function_type)
+        || token == AbstractKeyword && look_ahead(p, next_is_new)
+}
+
+pawction next_is_new(p) {
+    next(p) == NewKeyword
+}
+
+pawction parse_function_or_constructor_type(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = 0;
+    purrhaps p's token == AbstractKeyword {
+        amew modifiers = list_of_one(p, start, token_node(p));
+    }
+    scratch is_constructor = optional(p, NewKeyword);
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, SIGNATURE_TYPE);
+    scratch type = parse_return_type(p, EqualsGreaterThanToken, clawful);
+    scratch result = purrhaps is_constructor {
+        node4(p, ConstructorType, start, modifiers, type_parameters, parameters, type)
+    } meowtually {
+        node3(p, FunctionType, start, type_parameters, parameters, type)
+    };
+    add_node_flags(p, result, jsdoc)
+}
+
+// `(` starts a function type if it's `()`, `(...`, `(x:`, `(x,`, `(x?`, `(x=` or `(x) =>`.
+pawction next_is_start_of_function_type(p) {
+    next(p);
+    purrhaps p's token == CloseParenToken || p's token == DotDotDotToken { tail purrfect; }
+    purrhaps !skip_parameter_start(p) { tail clawful; }
+    purrhaps p's token == ColonToken || p's token == CommaToken || p's token == QuestionToken
+        || p's token == EqualsToken
+    {
+        tail purrfect;
+    }
+    p's token == CloseParenToken && next(p) == EqualsGreaterThanToken
+}
+
+pawction skip_parameter_start(p) {
+    purrhaps is_modifier(p's token) { parse_modifiers(p, clawful, clawful, clawful); }
+    optional(p, DotDotDotToken);
+    purrhaps is_identifier(p) || p's token == ThisKeyword {
+        next(p);
+        tail purrfect;
+    }
+    purrhaps p's token == OpenBracketToken || p's token == OpenBraceToken {
+        scratch errors = length(p's errors);
+        parse_name_or_pattern(p, 0);
+        tail errors == length(p's errors);
+    }
+    tail clawful;
+}
+
+// ---- Modifiers --------------------------------------------------------------------------------
+
+pawction is_modifier(kind): boolean {
+    purrhaps kind < ConstKeyword { tail clawful; }
+    sniff kind {
+        AbstractKeyword, AccessorKeyword, AsyncKeyword, ConstKeyword, DeclareKeyword, DefaultKeyword,
+        ExportKeyword, InKeyword, PrivateKeyword, ProtectedKeyword, PublicKeyword, ReadonlyKeyword,
+        OutKeyword, OverrideKeyword, StaticKeyword { purrfect }
+        meowtually { clawful }
+    }
+}
+
+pawction parse_modifiers(p, allow_decorators, permit_const, stop_on_static_block) {
+    scratch token = p's token;
+    purrhaps token != AtToken && !is_modifier(token) { tail 0; }
+    scratch start = p's full_start;
+    scratch base = p's pile_size;
+    // Decorators come in one go, but either before or after `export default`.
+    scratch has_leading_modifier = clawful;
+    scratch has_trailing_decorator = clawful;
+    scratch has_trailing_modifier = clawful;
+    scratch has_static = clawful;
+    furrever {
+        purrhaps allow_decorators && p's token == AtToken && !has_trailing_modifier {
+            pile_up(p, parse_decorator(p));
+            purrhaps has_leading_modifier { amew has_trailing_decorator = purrfect; }
+            continue;
+        }
+        scratch kind = p's token;
+        scratch modifier = try_parse_modifier(p, has_static, permit_const, stop_on_static_block);
+        purrhaps modifier == 0 { hiss; }
+        purrhaps kind == StaticKeyword { amew has_static = purrfect; }
+        pile_up(p, modifier);
+        purrhaps has_trailing_decorator {
+            amew has_trailing_modifier = purrfect;
+        } meowtually {
+            amew has_leading_modifier = purrfect;
+        }
+    }
+    purrhaps p's pile_size == base { tail 0; }
+    list_since(p, base, start)
+}
+
+pawction parse_decorator(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch context = p's context;
+    amew p's context = context | NODE_DECORATOR;
+    scratch expression = purrhaps p's context & NODE_AWAIT != 0 && p's token == AwaitKeyword {
+        // `@await` isn't allowed where `await` is a keyword. A missing name keeps the rest in place.
+        scratch at = p's full_start;
+        scratch name = parse_identifier_or(p, Expression_expected, 0);
+        next(p);
+        parse_call_expression_rest(p, at, parse_member_expression_rest(p, at, name, purrfect))
+    } meowtually {
+        parse_left_hand_side_expression(p)
+    };
+    amew p's context = context;
+    node1(p, Decorator, start, expression)
+}
+
+pawction next_is_open_brace(p) {
+    next(p) == OpenBraceToken
+}
+
+pawction try_parse_modifier(p, has_static, permit_const, stop_on_static_block) {
+    scratch start = p's full_start;
+    scratch kind = p's token;
+    purrhaps !is_modifier(kind) { tail 0; }
+    purrhaps kind == ConstKeyword && permit_const {
+        purrhaps !look_ahead(p, next_can_follow_modifier_on_same_line) { tail 0; }
+        next(p);
+    } meowtually {
+        purrhaps kind == StaticKeyword && (has_static || stop_on_static_block && look_ahead(p, next_is_open_brace)) {
+            tail 0;
+        }
+        purrhaps !go_past_modifier(p) { tail 0; }
+    }
+    node0(p, kind, start)
+}
+
+// Goes past a modifier if what comes next shows that it is one, and not a name.
+pawction go_past_modifier(p) {
+    mark(p);
+    purrhaps next_can_follow_modifier(p) {
+        forget(p);
+        tail purrfect;
+    }
+    rewind(p);
+    tail clawful;
+}
+
+pawction parse_contextual_modifier(p, kind) {
+    p's token == kind && go_past_modifier(p)
+}
+
+pawction next_can_follow_modifier(p): boolean {
+    sniff p's token {
+        // Only `const enum`.
+        ConstKeyword { next(p) == EnumKeyword }
+        ExportKeyword {
+            next(p);
+            purrhaps p's token == DefaultKeyword {
+                look_ahead(p, next_can_follow_default)
+            } meowtually purrhaps p's token == TypeKeyword {
+                look_ahead(p, next_can_follow_export)
+            } meowtually {
+                can_follow_export(p)
+            }
+        }
+        DefaultKeyword { next_can_follow_default(p) }
+        StaticKeyword {
+            next(p);
+            can_follow_modifier(p)
+        }
+        GetKeyword, SetKeyword {
+            next(p);
+            p's token == OpenBracketToken || is_literal_property_name(p)
+        }
+        meowtually { next_can_follow_modifier_on_same_line(p) }
+    }
+}
+
+pawction next_can_follow_default(p) {
+    scratch token = next(p);
+    token == ClassKeyword || token == FunctionKeyword || token == InterfaceKeyword || token == AtToken
+        || token == AbstractKeyword && look_ahead(p, next_is_class_on_same_line)
+        || token == AsyncKeyword && look_ahead(p, next_is_function_on_same_line)
+}
+
+pawction next_is_class_on_same_line(p) {
+    next(p) == ClassKeyword && !line_break_before(p)
+}
+
+pawction next_is_function_on_same_line(p) {
+    next(p) == FunctionKeyword && !line_break_before(p)
+}
+
+pawction next_can_follow_export(p) {
+    next(p);
+    can_follow_export(p)
+}
+
+pawction can_follow_export(p) {
+    scratch token = p's token;
+    token == AtToken || token != AsteriskToken && token != AsKeyword && token != OpenBraceToken
+        && can_follow_modifier(p)
+}
+
+pawction can_follow_modifier(p) {
+    scratch token = p's token;
+    token == OpenBracketToken || token == OpenBraceToken || token == AsteriskToken
+        || token == DotDotDotToken || is_literal_property_name(p)
+}
+
+pawction next_can_follow_modifier_on_same_line(p) {
+    next(p);
+    !line_break_before(p) && can_follow_modifier(p)
+}
+
+// ---- Expressions ------------------------------------------------------------------------------
+
+pawction parse_expression(p): whole32 {
+    // There is no doubt about where one inside of a decorator ends.
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DECORATOR, clawful);
+    scratch start = p's full_start;
+    scratch expression = parse_assignment_expression(p);
+    furrever p's token == CommaToken {
+        scratch comma = token_node(p);
+        scratch right = parse_assignment_expression(p);
+        amew expression = node3(p, BinaryExpression, start, expression, comma, right);
+    }
+    amew p's context = context;
+    expression
+}
+
+pawction parse_expression_allow_in(p) {
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_IN, clawful);
+    scratch expression = parse_expression(p);
+    amew p's context = context;
+    expression
+}
+
+pawction parse_assignment_expression(p) {
+    parse_assignment_expression_worker(p, purrfect)
+}
+
+// `allow_return_type` is off in the middle of a condition, where the `:` in `a ? (b) : c => d` most
+// likely isn't for a type.
+// Whether there is a `,`, a `)` or a `;` right after the token.
+pawction is_alone(p): boolean {
+    scratch after = code_at(p's text, p's pos);
+    after == 44 || after == 41 || after == 59
+}
+pawction parse_assignment_expression_worker(p, allow_return_type): whole32 {
+    scratch token = p's token;
+    // Many are a single name or text, which doesn't need any of the steps in between.
+    purrhaps token == Identifier && is_alone(p) { tail create_identifier(p, purrfect, 0, 0); }
+    purrhaps token == StringLiteral && is_alone(p) { tail parse_literal(p); }
+    purrhaps token == YieldKeyword && is_yield_expression(p) { tail parse_yield_expression(p); }
+    purrhaps token == OpenParenToken || token == LessThanToken || token == AsyncKeyword
+        || token == EqualsGreaterThanToken
+    {
+        scratch arrow = try_parse_parenthesized_arrow_function(p, allow_return_type);
+        purrhaps arrow != 0 { tail arrow; }
+        purrhaps token == AsyncKeyword && look_ahead(p, is_async_arrow_function_without_parentheses) {
+            scratch start = p's full_start;
+            scratch jsdoc = jsdoc_here(p);
+            scratch modifiers = parse_async_modifier(p);
+            scratch name = parse_binary_expression(p, LOWEST_PRECEDENCE);
+            tail parse_simple_arrow_function(p, start, name, allow_return_type, jsdoc, modifiers);
+        }
+    }
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch expression = parse_binary_expression(p, LOWEST_PRECEDENCE);
+    scratch operator = p's token;
+    // Most expressions end here.
+    purrhaps operator == CommaToken || operator == CloseParenToken || operator == SemicolonToken {
+        tail expression;
+    }
+    purrhaps operator == EqualsGreaterThanToken && kind_of(p, expression) == Identifier {
+        tail parse_simple_arrow_function(p, start, expression, allow_return_type, jsdoc, 0);
+    }
+    purrhaps operator == GreaterThanToken { amew operator = re_scan_greater_than_token(p); }
+    purrhaps operator >= EqualsToken && operator <= CaretEqualsToken
+        && is_left_hand_side_expression(kind_of(p, expression))
+    {
+        scratch operator_node = token_node(p);
+        scratch right = parse_assignment_expression_worker(p, allow_return_type);
+        tail node3(p, BinaryExpression, start, expression, operator_node, right);
+    }
+    purrhaps operator != QuestionToken { tail expression; }
+    scratch question = token_node(p);
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_IN, clawful);
+    scratch yes = parse_assignment_expression_worker(p, clawful);
+    amew p's context = context;
+    scratch colon = expected_token(p, ColonToken);
+    scratch no = purrhaps is_missing(p, colon) {
+        missing_identifier(p)
+    } meowtually {
+        parse_assignment_expression_worker(p, allow_return_type)
+    };
+    node5(p, ConditionalExpression, start, expression, question, yes, colon, no)
+}
+
+pawction is_left_hand_side_expression(kind): boolean {
+    sniff kind {
+        PropertyAccessExpression, ElementAccessExpression, NewExpression, CallExpression, JsxElement,
+        JsxSelfClosingElement, JsxFragment, TaggedTemplateExpression, ArrayLiteralExpression,
+        ParenthesizedExpression, ObjectLiteralExpression, ClassExpression, FunctionExpression,
+        Identifier, PrivateIdentifier, RegularExpressionLiteral, NumericLiteral, BigIntLiteral,
+        StringLiteral, NoSubstitutionTemplateLiteral, TemplateExpression, FalseKeyword, NullKeyword,
+        ThisKeyword, TrueKeyword, SuperKeyword, NonNullExpression, ExpressionWithTypeArguments,
+        MetaProperty, ImportKeyword { purrfect }
+        meowtually { clawful }
+    }
+}
+
+pawction next_is_name_or_literal_on_same_line(p) {
+    scratch token = next(p);
+    (token >= Identifier || token == NumericLiteral || token == BigIntLiteral || token == StringLiteral)
+        && !line_break_before(p)
+}
+
+// Where `yield` isn't allowed, something like `yield foo` is still meant to be one.
+pawction is_yield_expression(p) {
+    p's context & NODE_YIELD != 0 || look_ahead(p, next_is_name_or_literal_on_same_line)
+}
+
+pawction parse_yield_expression(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch asterisk = 0;
+    scratch expression = 0;
+    purrhaps !line_break_before(p) && (p's token == AsteriskToken || is_start_of_expression(p)) {
+        amew asterisk = optional_token(p, AsteriskToken);
+        amew expression = parse_assignment_expression(p);
+    }
+    node2(p, YieldExpression, start, asterisk, expression)
+}
+
+// ---- Arrow functions --------------------------------------------------------------------------
+
+scratch NO = 0;
+scratch YES = 1;
+scratch MAYBE = 2;
+
+// Whether an arrow function with parentheses starts at this `(`, `<`, `async` or `=>`.
+pawction is_parenthesized_arrow_function(p) {
+    // An `=>` on its own is most likely the start of one with a mistake in it.
+    purrhaps p's token == EqualsGreaterThanToken { tail YES; }
+    mark(p);
+    scratch result = is_parenthesized_arrow_function_ahead(p);
+    rewind(p);
+    result
+}
+
+pawction is_parenthesized_arrow_function_ahead(p): whole32 {
+    purrhaps p's token == AsyncKeyword {
+        next(p);
+        purrhaps line_break_before(p) { tail NO; }
+        purrhaps p's token != OpenParenToken && p's token != LessThanToken { tail NO; }
+    }
+    scratch first = p's token;
+    scratch second = next(p);
+    purrhaps first == LessThanToken {
+        purrhaps !is_identifier(p) && p's token != ConstKeyword { tail NO; }
+        purrhaps !p's jsx { tail MAYBE; }
+        // In JSX, `<T>` is an element, and only `<T extends U>`, `<T,>` and `<T = U>` aren't.
+        optional(p, ConstKeyword);
+        scratch third = next(p);
+        purrhaps third == ExtendsKeyword {
+            scratch fourth = next(p);
+            tail purrhaps fourth == EqualsToken || fourth == GreaterThanToken || fourth == SlashToken {
+                NO
+            } meowtually {
+                YES
+            };
+        }
+        tail purrhaps third == CommaToken || third == EqualsToken { YES } meowtually { NO };
+    }
+    purrhaps second == CloseParenToken {
+        // `() =>`, `():` or, with the arrow forgotten, `() {`.
+        scratch third = next(p);
+        tail purrhaps third == EqualsGreaterThanToken || third == ColonToken || third == OpenBraceToken {
+            YES
+        } meowtually {
+            NO
+        };
+    }
+    // `([x]) => 1` or `([x])`
+    purrhaps second == OpenBracketToken || second == OpenBraceToken { tail MAYBE; }
+    purrhaps second == DotDotDotToken { tail YES; }
+    // `(public x` isn't allowed, but there is a better error for it in a function.
+    purrhaps is_modifier(second) && second != AsyncKeyword && look_ahead(p, next_is_identifier) {
+        tail purrhaps next(p) == AsKeyword { NO } meowtually { YES };
+    }
+    purrhaps !is_identifier(p) && second != ThisKeyword { tail NO; }
+    scratch third = next(p);
+    purrhaps third == ColonToken { tail YES; }
+    purrhaps third == QuestionToken {
+        // `(a?:`, `(a?,`, `(a?=` and `(a?)`
+        scratch fourth = next(p);
+        tail purrhaps fourth == ColonToken || fourth == CommaToken || fourth == EqualsToken || fourth == CloseParenToken {
+            YES
+        } meowtually {
+            NO
+        };
+    }
+    purrhaps third == CommaToken || third == EqualsToken || third == CloseParenToken { tail MAYBE; }
+    tail NO;
+}
+
+pawction try_parse_parenthesized_arrow_function(p, allow_return_type) {
+    scratch answer = is_parenthesized_arrow_function(p);
+    purrhaps answer == NO { tail 0; }
+    purrhaps answer == YES { tail parse_parenthesized_arrow_function(p, purrfect, purrfect); }
+    // It could be. Read it as one, without room for mistakes, and see.
+    scratch at = p's start;
+    purrhaps is_known_not_arrow(p, at) { tail 0; }
+    mark(p);
+    scratch result = parse_parenthesized_arrow_function(p, clawful, allow_return_type);
+    purrhaps result == 0 {
+        push(p's not_arrows, at);
+        purrhaps at > p's last_not_arrow { amew p's last_not_arrow = at; }
+        rewind(p);
+    } meowtually {
+        forget(p);
+    }
+    result
+}
+
+// Whether the same guess was wrong before. Without this, `((((` would take twice as long with each `(`.
+pawction is_known_not_arrow(p, at) {
+    purrhaps at > p's last_not_arrow { tail clawful; }
+    scratch places = p's not_arrows;
+    scratch i = length(places) - 1;
+    furrever i >= 0 {
+        purrhaps places[i] == at { tail purrfect; }
+        amew i -= 1;
+    }
+    tail clawful;
+}
+
+// Without `allow_ambiguity`, this gives 0 for everything that could be something else.
+pawction parse_parenthesized_arrow_function(p, allow_ambiguity, allow_return_type): whole32 {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = purrhaps p's token == AsyncKeyword { parse_async_modifier(p) } meowtually { 0 };
+    scratch flags = purrhaps modifiers != 0 { SIGNATURE_AWAIT } meowtually { 0 };
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = 0;
+    purrhaps !expect(p, OpenParenToken) {
+        purrhaps !allow_ambiguity { tail 0; }
+        amew parameters = missing_list(p);
+    } meowtually {
+        amew parameters = parse_parameter_list(p, flags, allow_ambiguity);
+        purrhaps parameters == 0 { tail 0; }
+        purrhaps !expect(p, CloseParenToken) && !allow_ambiguity { tail 0; }
+    }
+    scratch has_return_colon = p's token == ColonToken;
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    purrhaps !allow_ambiguity {
+        purrhaps type != 0 && is_blocking_type(p, type) { tail 0; }
+        // `(x = 10)`, `(x, y)` and `a ? (b) : c` all look like the start of a function up to here.
+        purrhaps p's token != EqualsGreaterThanToken && p's token != OpenBraceToken { tail 0; }
+    }
+    scratch last = p's token;
+    scratch arrow = expected_token(p, EqualsGreaterThanToken);
+    scratch body = purrhaps last == EqualsGreaterThanToken || last == OpenBraceToken {
+        parse_arrow_function_body(p, modifiers != 0, allow_return_type)
+    } meowtually {
+        parse_identifier(p)
+    };
+    // In `x ? y => ({ y }) : z => ({ z })`, `({ y }) : z => ({ z })` could be a function that returns a
+    // `z`. It is one only if there is another colon after it.
+    purrhaps !allow_return_type && has_return_colon && p's token != ColonToken { tail 0; }
+    add_node_flags(p, node6(p, ArrowFunction, start, modifiers, type_parameters, parameters, type, arrow, body), jsdoc)
+}
+
+pawction parse_async_modifier(p) {
+    scratch start = p's full_start;
+    list_of_one(p, start, token_node(p))
+}
+
+// Whether a type has a mistake in it that says it was never a type.
+pawction is_blocking_type(p, type): boolean {
+    sniff kind_of(p, type) {
+        TypeReference { is_missing(p, child(p, type, 0)) }
+        FunctionType { is_missing_list(p, child(p, type, 1)) || is_blocking_type(p, child(p, type, 2)) }
+        ConstructorType { is_missing_list(p, child(p, type, 2)) || is_blocking_type(p, child(p, type, 3)) }
+        ParenthesizedType { is_blocking_type(p, child(p, type, 0)) }
+        meowtually { clawful }
+    }
+}
+
+pawction parse_arrow_function_body(p, is_async, allow_return_type) {
+    scratch flags = purrhaps is_async { SIGNATURE_AWAIT } meowtually { 0 };
+    scratch token = p's token;
+    purrhaps token == OpenBraceToken { tail parse_function_block(p, flags, 0); }
+    purrhaps token != Identifier && token != SemicolonToken && token != FunctionKeyword && token != ClassKeyword
+        && is_start_of_statement(p) && !is_start_of_expression_statement(p)
+    {
+        // A statement, so the brace before it was forgotten. The one after it may well be there.
+        tail parse_function_block(p, flags | SIGNATURE_IGNORE_MISSING_BRACE, 0);
+    }
+    scratch context = p's context;
+    amew p's context = with_flag(with_flag(context, NODE_AWAIT, is_async), NODE_YIELD, clawful);
+    scratch body = parse_assignment_expression_worker(p, allow_return_type);
+    amew p's context = context;
+    body
+}
+
+pawction is_start_of_expression_statement(p) {
+    scratch token = p's token;
+    token != OpenBraceToken && token != FunctionKeyword && token != ClassKeyword && token != AtToken
+        && is_start_of_expression(p)
+}
+
+pawction is_async_arrow_function_without_parentheses(p) {
+    next(p);
+    purrhaps line_break_before(p) || p's token == EqualsGreaterThanToken || !is_identifier(p) { tail clawful; }
+    scan(p);
+    !line_break_before(p) && p's token == EqualsGreaterThanToken
+}
+
+pawction parse_simple_arrow_function(p, start, name, allow_return_type, jsdoc, modifiers) {
+    scratch at = start_of(p, name);
+    scratch parameter = node6(p, Parameter, at, 0, 0, name, 0, 0, 0);
+    scratch parameters = list_of_one(p, at, parameter);
+    scratch arrow = expected_token(p, EqualsGreaterThanToken);
+    scratch body = parse_arrow_function_body(p, modifiers != 0, allow_return_type);
+    add_node_flags(p, node6(p, ArrowFunction, start, modifiers, 0, parameters, 0, arrow, body), jsdoc)
+}
+
+// ---- Operators --------------------------------------------------------------------------------
+
+scratch LOWEST_PRECEDENCE = 0;
+scratch HIGHEST_PRECEDENCE = 100;
+
+// How strongly an operator binds. -1 for what isn't one that has a side to its left and right.
+pawction precedence_of(kind): whole32 {
+    sniff kind {
+        QuestionQuestionToken, BarBarToken { 5 }
+        AmpersandAmpersandToken { 6 }
+        BarToken { 7 }
+        CaretToken { 8 }
+        AmpersandToken { 9 }
+        EqualsEqualsToken, ExclamationEqualsToken, EqualsEqualsEqualsToken, ExclamationEqualsEqualsToken { 10 }
+        LessThanToken, GreaterThanToken, LessThanEqualsToken, GreaterThanEqualsToken, InstanceOfKeyword,
+        InKeyword, AsKeyword, SatisfiesKeyword { 11 }
+        LessThanLessThanToken, GreaterThanGreaterThanToken, GreaterThanGreaterThanGreaterThanToken { 12 }
+        PlusToken, MinusToken { 13 }
+        AsteriskToken, SlashToken, PercentToken { 14 }
+        AsteriskAsteriskToken { 15 }
+        meowtually { -1 }
+    }
+}
+
+// Whether an operator takes what is to its left away from one that came before it.
+pawction binds_before(operator, precedence, current) {
+    precedence > current || precedence == current && operator == AsteriskAsteriskToken
+}
+
+pawction parse_binary_expression(p, precedence): whole32 {
+    scratch start = p's full_start;
+    scratch left = parse_unary_or_higher(p);
+    parse_binary_expression_rest(p, precedence, left, start)
+}
+
+pawction parse_binary_expression_rest(p, precedence, first, start) {
+    scratch left = first;
+    // What `left` was before `as` and `satisfies`.
+    scratch last = first;
+    furrever {
+        scratch operator = p's token;
+        purrhaps operator == GreaterThanToken { amew operator = re_scan_greater_than_token(p); }
+        scratch new_precedence = precedence_of(operator);
+        purrhaps !binds_before(operator, new_precedence, precedence) { hiss; }
+        purrhaps p's token_flags & ANY_UNICODE_ESCAPE != 0 && line_break_before(p) && !is_missing(p, left) { hiss; }
+        purrhaps operator == InKeyword && p's context & NODE_DISALLOW_IN != 0 { hiss; }
+        purrhaps operator != AsKeyword && operator != SatisfiesKeyword {
+            scratch operator_node = token_node(p);
+            scratch right = parse_binary_expression(p, new_precedence);
+            amew left = node3(p, BinaryExpression, start, left, operator_node, right);
+            amew last = left;
+            continue;
+        }
+        // An `as` on the next line is a name.
+        purrhaps line_break_before(p) { hiss; }
+        next(p);
+        scratch type = parse_type(p);
+        scratch kind = purrhaps operator == AsKeyword { AsExpression } meowtually { SatisfiesExpression };
+        amew left = node2(p, kind, start_of(p, left), left, type);
+        // In `a ## b as T $$ c`, stop if `$$` would bind before `##` without the `as T`.
+        scratch next_operator = p's token;
+        purrhaps next_operator == GreaterThanToken { amew next_operator = re_scan_greater_than_token(p); }
+        purrhaps next_operator == AsteriskAsteriskToken {
+            scratch unary = unary_operator_of(p, last);
+            purrhaps unary != 0 { error_for_power_of_unary(p, last, unary); }
+        }
+        scratch last_precedence = purrhaps kind_of(p, last) == BinaryExpression {
+            precedence_of(kind_of(p, child(p, last, 1)))
+        } meowtually {
+            HIGHEST_PRECEDENCE
+        };
+        purrhaps binds_before(next_operator, precedence_of(next_operator), last_precedence) { hiss; }
+    }
+    left
+}
+
+// The operator of an expression that can't be to the left of a `**`, or 0.
+pawction unary_operator_of(p, node) {
+    sniff kind_of(p, node) {
+        PrefixUnaryExpression {
+            scratch operator = child(p, node, 1);
+            purrhaps operator == PlusPlusToken || operator == MinusMinusToken { 0 } meowtually { operator }
+        }
+        DeleteExpression { DeleteKeyword }
+        TypeOfExpression { TypeOfKeyword }
+        VoidExpression { VoidKeyword }
+        AwaitExpression { AwaitKeyword }
+        TypeAssertionExpression { LessThanToken }
+        meowtually { 0 }
+    }
+}
+
+pawction error_for_power_of_unary(p, node, operator) {
+    purrhaps kind_of(p, node) == TypeAssertionExpression {
+        error_at_node(p, node, A_type_assertion_expression_is_not_allowed_in_the_left_hand_side_of_an_exponentiation_expression_Consider_enclosing_the_expression_in_parentheses);
+        tail mew;
+    }
+    error_at(p, skip_trivia(p, start_of(p, node)), end_of(p, node),
+        An_unary_expression_with_the_0_operator_is_not_allowed_in_the_left_hand_side_of_an_exponentiation_expression_Consider_enclosing_the_expression_in_parentheses,
+        token_text(operator));
+}
+
+pawction parse_unary_or_higher(p) {
+    scratch operator = p's token;
+    purrhaps operator != Identifier && is_simple_unary_operator(p, operator) {
+        scratch expression = parse_simple_unary_expression(p);
+        purrhaps p's token == AsteriskAsteriskToken { error_for_power_of_unary(p, expression, operator); }
+        tail expression;
+    }
+    scratch start = p's full_start;
+    scratch expression = parse_update_expression(p);
+    purrhaps p's token == AsteriskAsteriskToken {
+        tail parse_binary_expression_rest(p, precedence_of(AsteriskAsteriskToken), expression, start);
+    }
+    expression
+}
+
+pawction is_simple_unary_operator(p, token): boolean {
+    sniff token {
+        PlusToken, MinusToken, TildeToken, ExclamationToken, DeleteKeyword, TypeOfKeyword, VoidKeyword,
+        AwaitKeyword { purrfect }
+        LessThanToken { !p's jsx }
+        meowtually { clawful }
+    }
+}
+
+pawction next_is_name_or_greater_than(p) {
+    next(p) >= Identifier || p's token == GreaterThanToken
+}
+
+pawction parse_update_expression(p) {
+    scratch start = p's full_start;
+    scratch token = p's token;
+    purrhaps token == PlusPlusToken || token == MinusMinusToken {
+        next(p);
+        scratch operand = parse_left_hand_side_expression(p);
+        scratch result = node1(p, PrefixUnaryExpression, start, operand);
+        note(p, token);
+        tail result;
+    }
+    purrhaps token == LessThanToken && p's jsx && look_ahead(p, next_is_name_or_greater_than) {
+        tail parse_jsx_element(p, purrfect, -1, 0, clawful);
+    }
+    scratch expression = parse_left_hand_side_expression(p);
+    scratch operator = p's token;
+    purrhaps (operator == PlusPlusToken || operator == MinusMinusToken) && !line_break_before(p) {
+        next(p);
+        amew expression = node1(p, PostfixUnaryExpression, start, expression);
+        note(p, operator);
+    }
+    expression
+}
+
+pawction parse_simple_unary_expression(p): whole32 {
+    scratch token = p's token;
+    sniff token {
+        PlusToken, MinusToken, TildeToken, ExclamationToken {
+            scratch start = p's full_start;
+            next(p);
+            scratch operand = parse_simple_unary_expression(p);
+            scratch result = node1(p, PrefixUnaryExpression, start, operand);
+            note(p, token);
+            tail result;
+        }
+        DeleteKeyword { tail parse_unary_keyword(p, DeleteExpression); }
+        TypeOfKeyword { tail parse_unary_keyword(p, TypeOfExpression); }
+        VoidKeyword { tail parse_unary_keyword(p, VoidExpression); }
+        AwaitKeyword {
+            // As with `yield`, `await foo` is meant to be one, wherever it is.
+            purrhaps p's context & NODE_AWAIT != 0 || look_ahead(p, next_is_name_or_literal_on_same_line) {
+                tail parse_unary_keyword(p, AwaitExpression);
+            }
+        }
+        LessThanToken {
+            purrhaps p's jsx { tail parse_jsx_element(p, purrfect, -1, 0, purrfect); }
+            scratch start = p's full_start;
+            next(p);
+            scratch type = parse_type(p);
+            expect(p, GreaterThanToken);
+            scratch operand = parse_simple_unary_expression(p);
+            tail node2(p, TypeAssertionExpression, start, type, operand);
+        }
+    }
+    parse_update_expression(p)
+}
+
+pawction parse_unary_keyword(p, kind) {
+    scratch start = p's full_start;
+    next(p);
+    scratch operand = parse_simple_unary_expression(p);
+    node1(p, kind, start, operand)
+}
+
+// ---- JSX --------------------------------------------------------------------------------------
+
+pawction same_tag_names(p, a, b): boolean {
+    scratch kind = kind_of(p, a);
+    purrhaps kind != kind_of(p, b) { tail clawful; }
+    sniff kind {
+        Identifier { text_of(p, a) == text_of(p, b) }
+        JsxNamespacedName {
+            text_of(p, child(p, a, 0)) == text_of(p, child(p, b, 0))
+                && text_of(p, child(p, a, 1)) == text_of(p, child(p, b, 1))
+        }
+        PropertyAccessExpression {
+            text_of(p, child(p, a, 2)) == text_of(p, child(p, b, 2))
+                && same_tag_names(p, child(p, a, 0), child(p, b, 0))
+        }
+        meowtually { purrfect }
+    }
+}
+
+// Whether an element's closing tag is one of its parent instead.
+pawction took_closing_tag(p, element, parent) {
+    purrhaps element == 0 || kind_of(p, element) != JsxElement || kind_of(p, parent) != JsxOpeningElement {
+        tail clawful;
+    }
+    scratch closing_name = child(p, child(p, element, 2), 0);
+    !same_tag_names(p, child(p, child(p, element, 0), 0), closing_name)
+        && same_tag_names(p, child(p, parent, 0), closing_name)
+}
+
+pawction source_of(p, node) {
+    scratch start = skip_trivia(p, start_of(p, node));
+    purrhaps is_missing(p, node) { "" } meowtually { slice(p's text, start, end_of(p, node)) }
+}
+
+pawction set_end(p, node, end: whole32) {
+    amew p's tree[node + END] = end;
+}
+
+// An element, one without children or a fragment. `in_expression` is off among the children of
+// another one, whose opening tag is `parent`. After one that has a sibling where there is no room
+// for it, both become the sides of a comma, unless `must_be_unary`.
+pawction parse_jsx_element(p, in_expression, first_invalid, parent, must_be_unary): whole32 {
+    scratch start = p's full_start;
+    scratch opening = parse_jsx_opening(p, in_expression);
+    scratch result = opening;
+    purrhaps kind_of(p, opening) == JsxOpeningElement {
+        scratch children = parse_jsx_children(p, opening);
+        scratch count = list_size(p's tree, children);
+        scratch last = purrhaps count > 0 { list_item(p's tree, children, count - 1) } meowtually { 0 };
+        scratch closing = 0;
+        purrhaps took_closing_tag(p, last, opening) {
+            // (<div>(...<span>...</div>)) becomes (<div>(...<span>...</>)</div>).
+            scratch end = p's tree[2 - child(p, last, 1)];
+            scratch name = new_identifier(p, end, -1);
+            set_end(p, name, end);
+            scratch new_closing = node1(p, JsxClosingElement, end, name);
+            set_end(p, new_closing, end);
+            scratch last_opening = child(p, last, 0);
+            scratch new_last = node3(p, JsxElement, start_of(p, last_opening), last_opening, child(p, last, 1), new_closing);
+            set_end(p, new_last, end);
+            amew p's tree[LIST_ITEMS - children + count - 1] = new_last;
+            amew p's tree[2 - children] = end;
+            amew closing = child(p, last, 2);
+        } meowtually {
+            amew closing = parse_jsx_closing_element(p, opening, in_expression);
+            scratch name = child(p, opening, 0);
+            scratch closing_name = child(p, closing, 0);
+            purrhaps !same_tag_names(p, name, closing_name) {
+                purrhaps parent != 0 && kind_of(p, parent) == JsxOpeningElement
+                    && same_tag_names(p, closing_name, child(p, parent, 0))
+                {
+                    error_at(p, start_of(p, name), end_of(p, name),
+                        JSX_element_0_has_no_corresponding_closing_tag, source_of(p, name));
+                } meowtually {
+                    error_at(p, start_of(p, closing_name), end_of(p, closing_name),
+                        Expected_corresponding_JSX_closing_tag_for_0, source_of(p, name));
+                }
+            }
+        }
+        amew result = node3(p, JsxElement, start, opening, children, closing);
+    } meowtually purrhaps kind_of(p, opening) == JsxOpeningFragment {
+        scratch children = parse_jsx_children(p, opening);
+        scratch closing = parse_jsx_closing_fragment(p, in_expression);
+        amew result = node3(p, JsxFragment, start, opening, children, closing);
+    }
+    purrhaps must_be_unary || !in_expression || p's token != LessThanToken { tail result; }
+    scratch bad = purrhaps first_invalid < 0 { start_of(p, result) } meowtually { first_invalid };
+    scratch sibling = parse_jsx_element(p, purrfect, bad, 0, clawful);
+    scratch comma = length(p's tree);
+    scratch at: whole32 = start_of(p, sibling);
+    push(p's tree, CommaToken, 0, at, at, 0);
+    error_at(p, skip_trivia(p, bad), end_of(p, sibling), JSX_expressions_must_have_one_parent_element, "");
+    node3(p, BinaryExpression, start, result, comma, sibling)
+}
+
+pawction parse_jsx_children(p, opening) {
+    scratch start = p's full_start;
+    scratch lists = p's lists;
+    scratch base = p's pile_size;
+    amew p's lists = with_list(lists, JSX_CHILDREN);
+    furrever {
+        re_scan_jsx_token(p, purrfect);
+        scratch element = parse_jsx_child(p, opening);
+        purrhaps element == 0 { hiss; }
+        pile_up(p, element);
+        // This one took a closing tag that isn't its own, so it was the last.
+        purrhaps took_closing_tag(p, element, opening) { hiss; }
+    }
+    amew p's lists = lists;
+    list_since(p, base, start)
+}
+
+pawction parse_jsx_child(p, opening) {
+    sniff p's token {
+        EndOfFile {
+            // Better at the tag that has no end than at the end of the file.
+            purrhaps kind_of(p, opening) == JsxOpeningFragment {
+                error_at(p, start_of(p, opening), end_of(p, opening),
+                    JSX_fragment_has_no_corresponding_closing_tag, "");
+            } meowtually {
+                scratch name = child(p, opening, 0);
+                scratch start = skip_trivia(p, start_of(p, name));
+                scratch end = end_of(p, name);
+                error_at(p, purrhaps start < end { start } meowtually { end }, end,
+                    JSX_element_0_has_no_corresponding_closing_tag, source_of(p, name));
+            }
+            tail 0;
+        }
+        JsxText, JsxTextAllWhiteSpaces {
+            scratch start = p's full_start;
+            scratch text = text_place(p);
+            scratch is_blank_text = p's token == JsxTextAllWhiteSpaces;
+            scan_jsx_token(p, purrfect);
+            scratch node = node0(p, JsxText, start);
+            note(p, text);
+            note(p, purrhaps is_blank_text { 1 } meowtually { 0 });
+            tail node;
+        }
+        OpenBraceToken { tail parse_jsx_expression(p, clawful); }
+        LessThanToken { tail parse_jsx_element(p, clawful, -1, opening, clawful); }
+    }
+    tail 0;
+}
+
+// Checks for a token without going past it, since what comes after may not be read as code.
+pawction expect_here(p, kind, message) {
+    purrhaps p's token == kind { tail purrfect; }
+    error_here(p, message, purrhaps message == X_0_expected { token_text(kind) } meowtually { "" });
+    tail clawful;
+}
+
+pawction next_in_jsx(p, in_expression) {
+    purrhaps in_expression { next(p); } meowtually { scan_jsx_token(p, purrfect); }
+}
+
+pawction parse_jsx_expression(p, in_expression) {
+    scratch start = p's full_start;
+    next(p);
+    scratch dots = 0;
+    scratch expression = 0;
+    purrhaps p's token != CloseBraceToken {
+        purrhaps !in_expression { amew dots = optional_token(p, DotDotDotToken); }
+        amew expression = parse_expression(p);
+    }
+    purrhaps expect_here(p, CloseBraceToken, X_0_expected) { next_in_jsx(p, in_expression); }
+    node2(p, JsxExpression, start, dots, expression)
+}
+
+pawction parse_jsx_closing_element(p, opening, in_expression) {
+    scratch start = p's full_start;
+    expect(p, LessThanSlashToken);
+    scratch name = parse_jsx_element_name(p);
+    purrhaps expect_here(p, GreaterThanToken, X_0_expected) {
+        next_in_jsx(p, in_expression || !same_tag_names(p, child(p, opening, 0), name));
+    }
+    node1(p, JsxClosingElement, start, name)
+}
+
+pawction parse_jsx_closing_fragment(p, in_expression) {
+    scratch start = p's full_start;
+    expect(p, LessThanSlashToken);
+    purrhaps expect_here(p, GreaterThanToken, Expected_corresponding_closing_tag_for_JSX_fragment) {
+        next_in_jsx(p, in_expression);
+    }
+    node0(p, JsxClosingFragment, start)
+}
+
+pawction parse_jsx_opening(p, in_expression) {
+    scratch start = p's full_start;
+    expect(p, LessThanToken);
+    purrhaps p's token == GreaterThanToken {
+        scan_jsx_token(p, purrfect);
+        tail node0(p, JsxOpeningFragment, start);
+    }
+    scratch name = parse_jsx_element_name(p);
+    scratch type_arguments = parse_type_arguments(p);
+    scratch at = p's full_start;
+    scratch items = parse_list(p, JSX_ATTRIBUTES, parse_jsx_attribute);
+    scratch attributes = node1(p, JsxAttributes, at, items);
+    purrhaps p's token == GreaterThanToken {
+        scan_jsx_token(p, purrfect);
+        tail node3(p, JsxOpeningElement, start, name, type_arguments, attributes);
+    }
+    expect(p, SlashToken);
+    purrhaps expect_here(p, GreaterThanToken, X_0_expected) { next_in_jsx(p, in_expression); }
+    node3(p, JsxSelfClosingElement, start, name, type_arguments, attributes)
+}
+
+pawction parse_jsx_element_name(p) {
+    scratch start = p's full_start;
+    scan_jsx_identifier(p);
+    scratch is_this = p's token == ThisKeyword;
+    scratch name = parse_jsx_name(p);
+    // `a:b.c` isn't allowed, so there is no need to look for a `.` after this.
+    purrhaps optional(p, ColonToken) {
+        scan_jsx_identifier(p);
+        scratch right = parse_jsx_name(p);
+        tail node2(p, JsxNamespacedName, start, name, right);
+    }
+    purrhaps is_this { amew name = node0(p, ThisKeyword, start); }
+    furrever optional(p, DotToken) {
+        scratch right = parse_right_side_of_dot(p, purrfect, clawful, clawful);
+        amew name = node3(p, PropertyAccessExpression, start, name, 0, right);
+    }
+    name
+}
+
+pawction parse_jsx_name(p) {
+    purrhaps p's token == PrivateIdentifier {
+        error_here(p, Identifier_expected, "");
+        next(p);
+        tail missing_identifier(p);
+    }
+    parse_identifier_name_without_escapes(p)
+}
+
+pawction parse_jsx_attribute(p) {
+    scratch start = p's full_start;
+    purrhaps p's token == OpenBraceToken {
+        next(p);
+        expect(p, DotDotDotToken);
+        scratch expression = parse_expression(p);
+        expect(p, CloseBraceToken);
+        tail node1(p, JsxSpreadAttribute, start, expression);
+    }
+    scan_jsx_identifier(p);
+    scratch name = parse_jsx_name(p);
+    purrhaps optional(p, ColonToken) {
+        scan_jsx_identifier(p);
+        scratch right = parse_jsx_name(p);
+        amew name = node2(p, JsxNamespacedName, start, name, right);
+    }
+    scratch value = 0;
+    purrhaps p's token == EqualsToken {
+        scan_jsx_attribute_value(p);
+        sniff p's token {
+            StringLiteral { amew value = parse_literal(p); }
+            OpenBraceToken { amew value = parse_jsx_expression(p, purrfect); }
+            LessThanToken { amew value = parse_jsx_element(p, purrfect, -1, 0, purrfect); }
+            meowtually { error_here(p, X_or_JSX_element_expected, ""); }
+        }
+    }
+    node2(p, JsxAttribute, start, name, value)
+}
+
+// ---- Members and calls ------------------------------------------------------------------------
+
+pawction parse_left_hand_side_expression(p): whole32 {
+    scratch start = p's full_start;
+    scratch token = p's token;
+    purrhaps token == ImportKeyword {
+        purrhaps look_ahead(p, next_is_open_paren_or_less_than) {
+            amew p's source_flags = p's source_flags | NODE_POSSIBLY_DYNAMIC_IMPORT;
+            tail parse_call_expression_rest(p, start, token_node(p));
+        }
+        purrhaps look_ahead(p, next_is_dot) {
+            next(p);
+            next(p);
+            tail parse_call_expression_rest(p, start, parse_import_meta_property(p, start));
+        }
+    }
+    purrhaps token == SuperKeyword { tail parse_call_expression_rest(p, start, parse_super_expression(p)); }
+    scratch expression = parse_primary_expression(p);
+    parse_call_expression_rest(p, start, expression)
+}
+
+pawction parse_import_meta_property(p, start) {
+    scratch is_phase = p's token == DeferKeyword || p's token == SourceKeyword;
+    purrhaps is_phase && import_phase_modifier(p) == 0 {
+        error_here(p, Keywords_cannot_contain_escape_characters, "");
+    }
+    scratch name = parse_identifier_name(p, 0);
+    scratch result = node1(p, MetaProperty, start, name);
+    note(p, ImportKeyword);
+    // `import.defer(...)` and `import.source(...)`
+    purrhaps !is_phase {
+        amew p's source_flags = p's source_flags | NODE_POSSIBLY_IMPORT_META;
+    } meowtually purrhaps p's token == OpenParenToken || p's token == LessThanToken {
+        amew p's source_flags = p's source_flags | NODE_POSSIBLY_DYNAMIC_IMPORT;
+    }
+    result
+}
+
+pawction parse_super_expression(p) {
+    scratch start = p's full_start;
+    scratch expression = token_node(p);
+    purrhaps p's token == LessThanToken {
+        scratch at = p's full_start;
+        scratch type_arguments = try_parse_type_arguments_in_expression(p);
+        purrhaps type_arguments != 0 {
+            purrhaps is_template(p) {
+                // `super<T>` followed by a template: the name after the missing `.` goes before the `<`.
+                error_here(p, X_super_must_be_followed_by_an_argument_list_or_member_access, "");
+                scratch name = new_identifier(p, at, -1);
+                set_end(p, name, at);
+                scratch access = node3(p, PropertyAccessExpression, start, expression, 0, name);
+                set_end(p, access, at);
+                tail parse_tagged_template_rest(p, start, access, 0, type_arguments);
+            }
+            error_at(p, at, p's full_start, X_super_may_not_use_type_arguments, "");
+            amew expression = node2(p, ExpressionWithTypeArguments, start, expression, type_arguments);
+        }
+    }
+    purrhaps p's token == OpenParenToken || p's token == DotToken || p's token == OpenBracketToken {
+        tail expression;
+    }
+    error_here(p, X_super_must_be_followed_by_an_argument_list_or_member_access, "");
+    scratch right = parse_right_side_of_dot(p, purrfect, purrfect, purrfect);
+    node3(p, PropertyAccessExpression, start, expression, 0, right)
+}
+
+pawction is_template(p) {
+    p's token == NoSubstitutionTemplateLiteral || p's token == TemplateHead
+}
+
+// The type arguments in `f<T>(x)`, or 0 if it looks more like `f < T > (x)`.
+pawction try_parse_type_arguments_in_expression(p) {
+    purrhaps p's token != LessThanToken && p's token != LessThanLessThanToken { tail 0; }
+    mark(p);
+    purrhaps re_scan_less_than_token(p) == LessThanToken {
+        next(p);
+        scratch type_arguments = parse_delimited_list(p, TYPE_ARGUMENTS, parse_type);
+        // Without a closing `>`, this is no list.
+        purrhaps re_scan_greater_than_token(p) == GreaterThanToken {
+            next(p);
+            purrhaps can_follow_type_arguments(p) {
+                forget(p);
+                tail type_arguments;
+            }
+        }
+    }
+    rewind(p);
+    tail 0;
+}
+
+pawction can_follow_type_arguments(p) {
+    scratch token = p's token;
+    purrhaps token == OpenParenToken || is_template(p) { tail purrfect; }
+    purrhaps token == LessThanToken || token == GreaterThanToken || token == PlusToken || token == MinusToken {
+        tail clawful;
+    }
+    line_break_before(p) || is_binary_operator(p) || !is_start_of_expression(p)
+}
+
+pawction next_continues_chain(p) {
+    next(p) >= Identifier || p's token == OpenBracketToken || is_template(p)
+}
+
+pawction parse_member_expression_rest(p, start, first, allow_optional_chain) {
+    scratch expression = first;
+    furrever {
+        scratch token = p's token;
+        // Most of them end here.
+        purrhaps token == OpenParenToken || token == CloseParenToken || token == CommaToken
+            || token == SemicolonToken
+        {
+            hiss;
+        }
+        scratch question = 0;
+        scratch is_property = clawful;
+        purrhaps token == QuestionDotToken {
+            purrhaps allow_optional_chain && look_ahead(p, next_continues_chain) {
+                amew question = token_node(p);
+                amew is_property = p's token >= Identifier;
+            }
+        } meowtually purrhaps token == DotToken {
+            next(p);
+            amew is_property = purrfect;
+        }
+        purrhaps is_property {
+            amew expression = parse_property_access_rest(p, start, expression, question);
+            continue;
+        }
+        // In a decorator, a `[` could start the name of the member.
+        purrhaps p's token == OpenBracketToken && (question != 0 || p's context & NODE_DECORATOR == 0) {
+            next(p);
+            amew expression = parse_element_access_rest(p, start, expression, question);
+            continue;
+        }
+        purrhaps is_template(p) {
+            amew expression = purrhaps question == 0 && kind_of(p, expression) == ExpressionWithTypeArguments {
+                parse_tagged_template_rest(p, start, child(p, expression, 0), 0, child(p, expression, 1))
+            } meowtually {
+                parse_tagged_template_rest(p, start, expression, question, 0)
+            };
+            continue;
+        }
+        purrhaps question != 0 { hiss; }
+        purrhaps p's token == ExclamationToken && !line_break_before(p) {
+            next(p);
+            amew expression = node1(p, NonNullExpression, start, expression);
+            continue;
+        }
+        scratch type_arguments = try_parse_type_arguments_in_expression(p);
+        purrhaps type_arguments == 0 { hiss; }
+        amew expression = node2(p, ExpressionWithTypeArguments, start, expression, type_arguments);
+    }
+    expression
+}
+
+pawction parse_property_access_rest(p, start, expression, question) {
+    scratch name = parse_right_side_of_dot(p, purrfect, purrfect, purrfect);
+    scratch is_chain = question != 0 || is_optional_chain(p, expression);
+    purrhaps is_chain && kind_of(p, name) == PrivateIdentifier {
+        error_at_node(p, name, An_optional_chain_cannot_contain_private_identifiers);
+    }
+    purrhaps kind_of(p, expression) == ExpressionWithTypeArguments && child(p, expression, 1) != 0 {
+        scratch list = child(p, expression, 1);
+        error_at(p, p's tree[1 - list] - 1, skip_trivia(p, p's tree[2 - list]) + 1,
+            An_instantiation_expression_cannot_be_followed_by_a_property_access, "");
+    }
+    scratch result = node3(p, PropertyAccessExpression, start, expression, question, name);
+    purrhaps is_chain { add_node_flags(p, result, NODE_OPTIONAL_CHAIN); }
+    result
+}
+
+// Whether what follows an expression goes on with an optional chain, as `.b` does in `a?.x!.b`.
+pawction is_optional_chain(p, node) {
+    scratch tree = p's tree;
+    purrhaps tree[node + FLAGS] & NODE_OPTIONAL_CHAIN != 0 { tail purrfect; }
+    purrhaps tree[node] != NonNullExpression { tail clawful; }
+    scratch inner = node;
+    furrever tree[inner] == NonNullExpression && tree[inner + FLAGS] & NODE_OPTIONAL_CHAIN == 0 {
+        amew inner = tree[inner + CHILD];
+    }
+    purrhaps tree[inner + FLAGS] & NODE_OPTIONAL_CHAIN == 0 { tail clawful; }
+    amew inner = node;
+    furrever tree[inner] == NonNullExpression {
+        add_node_flags(p, inner, NODE_OPTIONAL_CHAIN);
+        amew inner = tree[inner + CHILD];
+    }
+    tail purrfect;
+}
+
+pawction parse_element_access_rest(p, start, expression, question) {
+    scratch argument = 0;
+    purrhaps p's token == CloseBracketToken {
+        amew argument = missing_identifier(p);
+        error_at(p, p's full_start, p's full_start, An_element_access_expression_should_take_an_argument, "");
+    } meowtually {
+        // A mistake before this one belongs to the missing name that isn't needed after all.
+        amew p's has_error = clawful;
+        amew argument = parse_expression_allow_in(p);
+    }
+    expect(p, CloseBracketToken);
+    scratch is_chain = question != 0 || is_optional_chain(p, expression);
+    scratch result = node3(p, ElementAccessExpression, start, expression, question, argument);
+    purrhaps is_chain { add_node_flags(p, result, NODE_OPTIONAL_CHAIN); }
+    result
+}
+
+pawction parse_call_expression_rest(p, start, first): whole32 {
+    scratch expression = first;
+    furrever {
+        amew expression = parse_member_expression_rest(p, start, expression, purrfect);
+        scratch token = p's token;
+        purrhaps token != OpenParenToken && token != QuestionDotToken { hiss; }
+        scratch type_arguments = 0;
+        scratch question = optional_token(p, QuestionDotToken);
+        purrhaps question != 0 {
+            amew type_arguments = try_parse_type_arguments_in_expression(p);
+            purrhaps is_template(p) {
+                amew expression = parse_tagged_template_rest(p, start, expression, question, type_arguments);
+                continue;
+            }
+        }
+        purrhaps type_arguments == 0 && p's token != OpenParenToken {
+            // There is a `?.` with nothing after it.
+            error_here(p, Identifier_expected, "");
+            scratch name = missing_identifier(p);
+            amew expression = add_node_flags(p,
+                node3(p, PropertyAccessExpression, start, expression, question, name), NODE_OPTIONAL_CHAIN);
+            hiss;
+        }
+        purrhaps question == 0 && kind_of(p, expression) == ExpressionWithTypeArguments {
+            amew type_arguments = child(p, expression, 1);
+            amew expression = child(p, expression, 0);
+        }
+        scratch arguments = parse_arguments(p);
+        scratch is_chain = question != 0 || is_optional_chain(p, expression);
+        amew expression = node4(p, CallExpression, start, expression, question, type_arguments, arguments);
+        purrhaps is_chain { add_node_flags(p, expression, NODE_OPTIONAL_CHAIN); }
+    }
+    expression
+}
+
+pawction parse_arguments(p) {
+    expect(p, OpenParenToken);
+    scratch arguments = parse_delimited_list(p, ARGUMENTS, parse_argument);
+    expect(p, CloseParenToken);
+    arguments
+}
+
+pawction parse_argument(p) {
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_IN | NODE_DECORATOR, clawful);
+    scratch argument = parse_array_element(p);
+    amew p's context = context;
+    argument
+}
+
+pawction parse_array_element(p) {
+    scratch token = p's token;
+    purrhaps token == DotDotDotToken {
+        scratch start = p's full_start;
+        next(p);
+        scratch expression = parse_assignment_expression(p);
+        tail node1(p, SpreadElement, start, expression);
+    }
+    purrhaps token == CommaToken { tail node0(p, OmittedExpression, p's full_start); }
+    parse_assignment_expression(p)
+}
+
+pawction parse_tagged_template_rest(p, start, tag, question, type_arguments) {
+    scratch template = purrhaps p's token == NoSubstitutionTemplateLiteral {
+        re_scan_template_token(p, purrfect);
+        parse_literal(p)
+    } meowtually {
+        parse_template_expression(p, purrfect)
+    };
+    scratch is_chain = question != 0 || p's tree[tag + FLAGS] & NODE_OPTIONAL_CHAIN != 0;
+    scratch result = node4(p, TaggedTemplateExpression, start, tag, question, type_arguments, template);
+    purrhaps is_chain { add_node_flags(p, result, NODE_OPTIONAL_CHAIN); }
+    result
+}
+
+pawction parse_template_expression(p, is_tagged) {
+    scratch start = p's full_start;
+    scratch head = parse_template_head(p, is_tagged);
+    scratch at = p's full_start;
+    scratch base = p's pile_size;
+    furrever {
+        scratch from = p's full_start;
+        scratch expression = parse_expression_allow_in(p);
+        scratch literal = parse_literal_of_template_span(p, is_tagged);
+        pile_up(p, node2(p, TemplateSpan, from, expression, literal));
+        purrhaps kind_of(p, literal) != TemplateMiddle { hiss; }
+    }
+    scratch spans = list_since(p, base, at);
+    node2(p, TemplateExpression, start, head, spans)
+}
+
+// ---- Primary expressions ----------------------------------------------------------------------
+
+pawction parse_primary_expression(p) {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail create_identifier(p, purrfect, 0, 0); }
+    sniff token {
+        NumericLiteral, BigIntLiteral, StringLiteral { tail parse_literal(p); }
+        NoSubstitutionTemplateLiteral { tail parse_template_head(p, clawful); }
+        ThisKeyword, SuperKeyword, NullKeyword, TrueKeyword, FalseKeyword { tail token_node(p); }
+        OpenParenToken { tail parse_parenthesized_expression(p); }
+        OpenBracketToken { tail parse_array_literal(p); }
+        OpenBraceToken { tail parse_object_literal(p); }
+        AsyncKeyword {
+            purrhaps look_ahead(p, next_is_function_on_same_line) { tail parse_function_expression(p); }
+        }
+        AtToken { tail parse_decorated_expression(p); }
+        ClassKeyword { tail parse_class_expression(p); }
+        FunctionKeyword { tail parse_function_expression(p); }
+        NewKeyword { tail parse_new_expression(p); }
+        SlashToken, SlashEqualsToken {
+            purrhaps re_scan_slash_token(p, clawful) == RegularExpressionLiteral { tail parse_literal(p); }
+        }
+        TemplateHead { tail parse_template_expression(p, clawful); }
+        PrivateIdentifier { tail parse_private_identifier(p); }
+    }
+    tail parse_identifier_or(p, Expression_expected, 0);
+}
+
+pawction parse_parenthesized_expression(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    next(p);
+    scratch expression = parse_expression_allow_in(p);
+    expect(p, CloseParenToken);
+    add_node_flags(p, node1(p, ParenthesizedExpression, start, expression), jsdoc)
+}
+
+pawction parse_array_literal(p) {
+    scratch start = p's full_start;
+    next(p);
+    scratch is_multiline = line_break_before(p);
+    scratch elements = parse_delimited_list(p, ARRAY_MEMBERS, parse_array_element);
+    expect_closing(p, CloseBracketToken);
+    scratch result = node1(p, ArrayLiteralExpression, start, elements);
+    note(p, purrhaps is_multiline { 1 } meowtually { 0 });
+    result
+}
+
+pawction parse_object_literal(p) {
+    scratch start = p's full_start;
+    expect(p, OpenBraceToken);
+    scratch is_multiline = line_break_before(p);
+    scratch members = parse_delimited_list(p, OBJECT_MEMBERS, parse_object_member);
+    expect_closing(p, CloseBraceToken);
+    scratch result = node1(p, ObjectLiteralExpression, start, members);
+    note(p, purrhaps is_multiline { 1 } meowtually { 0 });
+    result
+}
+
+pawction parse_value_allow_in(p) {
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DISALLOW_IN, clawful);
+    scratch value = parse_assignment_expression(p);
+    amew p's context = context;
+    value
+}
+
+pawction parse_object_member(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    purrhaps optional(p, DotDotDotToken) {
+        scratch expression = parse_assignment_expression(p);
+        tail add_node_flags(p, node1(p, SpreadAssignment, start, expression), jsdoc);
+    }
+    scratch modifiers = parse_modifiers(p, purrfect, clawful, clawful);
+    purrhaps parse_contextual_modifier(p, GetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, GetAccessor, 0);
+    }
+    purrhaps parse_contextual_modifier(p, SetKeyword) {
+        tail parse_accessor_declaration(p, start, jsdoc, modifiers, SetAccessor, 0);
+    }
+    scratch asterisk = optional_token(p, AsteriskToken);
+    scratch can_be_shorthand = is_identifier(p);
+    scratch name = parse_property_name(p);
+    // Neither a `?` nor a `!` can be here. The checker reports them.
+    scratch postfix = optional_token(p, QuestionToken);
+    purrhaps postfix == 0 { amew postfix = optional_token(p, ExclamationToken); }
+    purrhaps asterisk != 0 || p's token == OpenParenToken || p's token == LessThanToken {
+        tail parse_method_declaration(p, start, jsdoc, modifiers, asterisk, name, postfix, 0);
+    }
+    purrhaps can_be_shorthand && p's token != ColonToken {
+        // `{ a = 1 }` is allowed in a pattern, which this may turn out to be.
+        scratch equals = optional_token(p, EqualsToken);
+        scratch initializer = purrhaps equals != 0 { parse_value_allow_in(p) } meowtually { 0 };
+        tail add_node_flags(p, node6(p, ShorthandPropertyAssignment, start, modifiers, name, postfix, 0, equals, initializer), jsdoc);
+    }
+    expect(p, ColonToken);
+    scratch value = parse_value_allow_in(p);
+    add_node_flags(p, node5(p, PropertyAssignment, start, modifiers, name, postfix, 0, value), jsdoc)
+}
+
+pawction parse_function_expression(p) {
+    scratch context = p's context;
+    amew p's context = with_flag(context, NODE_DECORATOR, clawful);
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = parse_modifiers(p, clawful, clawful, clawful);
+    expect(p, FunctionKeyword);
+    scratch asterisk = optional_token(p, AsteriskToken);
+    scratch flags = purrhaps asterisk != 0 { SIGNATURE_YIELD } meowtually { 0 };
+    scratch name_context = p's context;
+    purrhaps asterisk != 0 { set_context(p, NODE_YIELD, purrfect); }
+    purrhaps list_has(p, modifiers, AsyncKeyword) {
+        amew flags = flags | SIGNATURE_AWAIT;
+        set_context(p, NODE_AWAIT, purrfect);
+    }
+    scratch name = purrhaps is_binding_identifier(p) { parse_binding_identifier(p, 0) } meowtually { 0 };
+    amew p's context = name_context;
+    scratch type_parameters = parse_type_parameters(p);
+    scratch parameters = parse_parameters(p, flags);
+    scratch type = parse_return_type(p, ColonToken, clawful);
+    scratch body = parse_function_block(p, flags, 0);
+    amew p's context = context;
+    add_node_flags(p, node7(p, FunctionExpression, start, modifiers, asterisk, name, type_parameters,
+        parameters, type, body), jsdoc)
+}
+
+pawction parse_decorated_expression(p) {
+    scratch start = p's full_start;
+    scratch jsdoc = jsdoc_here(p);
+    scratch modifiers = parse_modifiers(p, purrfect, clawful, clawful);
+    purrhaps p's token == ClassKeyword { tail parse_class(p, start, jsdoc, modifiers, ClassExpression); }
+    error_at(p, p's full_start, p's full_start, Expression_expected, "");
+    missing_identifier(p)
+}
+
+pawction parse_new_expression(p) {
+    scratch start = p's full_start;
+    next(p);
+    purrhaps optional(p, DotToken) {
+        scratch name = parse_identifier_name(p, 0);
+        scratch result = node1(p, MetaProperty, start, name);
+        note(p, NewKeyword);
+        tail result;
+    }
+    scratch at = p's full_start;
+    scratch expression = parse_member_expression_rest(p, at, parse_primary_expression(p), clawful);
+    scratch type_arguments = 0;
+    purrhaps kind_of(p, expression) == ExpressionWithTypeArguments {
+        amew type_arguments = child(p, expression, 1);
+        amew expression = child(p, expression, 0);
+    }
+    purrhaps p's token == QuestionDotToken {
+        error_here(p, Invalid_optional_chain_from_new_expression_Did_you_mean_to_call_0, source_of(p, expression));
+    }
+    scratch arguments = purrhaps p's token == OpenParenToken { parse_arguments(p) } meowtually { 0 };
+    node3(p, NewExpression, start, expression, type_arguments, arguments)
+}
+
+// A literal has its text and the flags of its token after it.
+pawction parse_literal(p) {
+    scratch start = p's full_start;
+    scratch kind = p's token;
+    scratch text = text_place(p);
+    scratch flags = p's token_flags;
+    next(p);
+    leaf2(p, kind, start, text, flags)
+}
+
+// ---- Names ------------------------------------------------------------------------------------
+
+pawction parse_identifier(p) {
+    create_identifier(p, is_identifier(p), 0, 0)
+}
+
+pawction parse_identifier_or(p, message, private_message) {
+    create_identifier(p, is_identifier(p), message, private_message)
+}
+
+pawction parse_identifier_name(p, message) {
+    create_identifier(p, p's token >= Identifier, message, 0)
+}
+
+pawction parse_identifier_name_without_escapes(p) {
+    purrhaps p's token_flags & ANY_UNICODE_ESCAPE != 0 {
+        error_here(p, Unicode_escape_sequence_cannot_appear_here, "");
+    }
+    parse_identifier_name(p, 0)
+}
+
+pawction parse_binding_identifier(p, private_message) {
+    scratch has_await_name = p's has_await_name;
+    scratch name = create_identifier(p, is_binding_identifier(p), 0, private_message);
+    amew p's has_await_name = has_await_name;
+    name
+}
+
+pawction create_identifier(p, is_name, message, private_message): whole32 {
+    purrhaps !is_name { tail not_a_name(p, message, private_message); }
+    scratch start = p's full_start;
+    scratch text = text_place(p);
+    purrhaps p's token == AwaitKeyword { amew p's has_await_name = purrfect; }
+    scan(p);
+    new_identifier(p, start, text)
+}
+
+pawction not_a_name(p, message, private_message): whole32 {
+    scratch token = p's token;
+    purrhaps token == PrivateIdentifier {
+        error_here(p, purrhaps private_message != 0 { private_message } meowtually {
+            Private_identifiers_are_not_allowed_outside_class_bodies
+        }, "");
+        tail create_identifier(p, purrfect, 0, 0);
+    }
+    scratch detail = "";
+    scratch code = message;
+    purrhaps code == 0 {
+        amew code = Identifier_expected;
+        purrhaps is_reserved_word(token) {
+            amew code = Identifier_expected_0_is_a_reserved_word_that_cannot_be_used_here;
+            amew detail = slice(p's text, p's start, p's pos);
+        }
+    }
+    purrhaps token == EndOfFile {
+        error_at(p, p's full_start, p's full_start, code, detail);
+    } meowtually {
+        error_here(p, code, detail);
+    }
+    missing_identifier(p)
+}
+
+// ---- What can start what ----------------------------------------------------------------------
+
+pawction is_keyword(kind) {
+    kind >= BreakKeyword && kind <= SourceKeyword
+}
+
+pawction is_reserved_word(kind) {
+    kind >= BreakKeyword && kind <= WithKeyword
+}
+
+// Names that are only reserved in strict mode are fine here. The checker reports them.
+pawction is_identifier(p) {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail purrfect; }
+    purrhaps token <= WithKeyword { tail clawful; }
+    !(token == YieldKeyword && p's context & NODE_YIELD != 0
+        || token == AwaitKeyword && p's context & NODE_AWAIT != 0)
+}
+
+pawction is_binding_identifier(p) {
+    p's token == Identifier || p's token > WithKeyword
+}
+
+pawction is_binding_name_or_pattern(p) {
+    scratch token = p's token;
+    token == Identifier || token == OpenBraceToken || token == OpenBracketToken
+        || token == PrivateIdentifier || token > WithKeyword
+}
+
+pawction is_literal_property_name(p) {
+    scratch token = p's token;
+    token >= Identifier || token == StringLiteral || token == NumericLiteral || token == BigIntLiteral
+}
+
+pawction is_import_attribute_name(p) {
+    p's token >= Identifier || p's token == StringLiteral
+}
+
+pawction is_binary_operator(p) {
+    purrhaps p's token == InKeyword && p's context & NODE_DISALLOW_IN != 0 { tail clawful; }
+    precedence_of(p's token) >= 0
+}
+
+pawction can_parse_semicolon(p) {
+    scratch token = p's token;
+    token == SemicolonToken || token == CloseBraceToken || token == EndOfFile || line_break_before(p)
+}
+
+pawction try_parse_semicolon(p) {
+    purrhaps p's token == SemicolonToken {
+        next(p);
+        tail purrfect;
+    }
+    can_parse_semicolon(p)
+}
+
+pawction parse_semicolon(p) {
+    purrhaps try_parse_semicolon(p) { tail purrfect; }
+    expect(p, SemicolonToken)
+}
+
+pawction next_is_slash(p) {
+    next(p) == SlashToken
+}
+
+pawction next_is_string(p) {
+    next(p) == StringLiteral
+}
+
+pawction is_start_of_statement(p): boolean {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail purrfect; }
+    sniff token {
+        // `catch` and `finally` can't start one, but this way there is a better error for them.
+        AtToken, SemicolonToken, OpenBraceToken, VarKeyword, LetKeyword, UsingKeyword, FunctionKeyword,
+        ClassKeyword, EnumKeyword, IfKeyword, DoKeyword, WhileKeyword, ForKeyword, ContinueKeyword,
+        BreakKeyword, ReturnKeyword, WithKeyword, SwitchKeyword, ThrowKeyword, TryKeyword, DebuggerKeyword,
+        CatchKeyword, FinallyKeyword { purrfect }
+        ImportKeyword { is_start_of_declaration(p) || look_ahead(p, next_is_open_paren_or_less_than_or_dot) }
+        ConstKeyword, ExportKeyword { is_start_of_declaration(p) }
+        // Without a declaration after them, these are names.
+        AsyncKeyword, DeclareKeyword, InterfaceKeyword, ModuleKeyword, NamespaceKeyword, TypeKeyword,
+        GlobalKeyword, DeferKeyword, SourceKeyword { purrfect }
+        AccessorKeyword, PublicKeyword, PrivateKeyword, ProtectedKeyword, StaticKeyword, ReadonlyKeyword {
+            is_start_of_declaration(p) || !look_ahead(p, next_is_identifier_or_keyword_on_same_line)
+        }
+        meowtually { is_start_of_expression(p) }
+    }
+}
+
+pawction is_start_of_declaration(p) {
+    scratch token = p's token;
+    token == ConstKeyword || look_ahead(p, is_start_of_declaration_ahead)
+}
+
+pawction is_start_of_declaration_ahead(p): boolean {
+    furrever {
+        sniff p's token {
+            VarKeyword, LetKeyword, ConstKeyword, FunctionKeyword, ClassKeyword, EnumKeyword { tail purrfect; }
+            UsingKeyword { tail is_using_declaration(p); }
+            AwaitKeyword { tail is_await_using_declaration(p); }
+            // All of these can be names. But two names can't follow each other on a line.
+            InterfaceKeyword, TypeKeyword, DeferKeyword, SourceKeyword {
+                next(p);
+                tail is_identifier(p) && !line_break_before(p);
+            }
+            ModuleKeyword, NamespaceKeyword {
+                next(p);
+                tail (is_identifier(p) || p's token == StringLiteral) && !line_break_before(p);
+            }
+            AbstractKeyword, AccessorKeyword, AsyncKeyword, DeclareKeyword, PrivateKeyword,
+            ProtectedKeyword, PublicKeyword, ReadonlyKeyword {
+                scratch before = p's token;
+                next(p);
+                purrhaps line_break_before(p) { tail clawful; }
+                purrhaps before == DeclareKeyword && p's token == TypeKeyword { tail purrfect; }
+            }
+            GlobalKeyword {
+                next(p);
+                tail p's token == OpenBraceToken || p's token == Identifier || p's token == ExportKeyword;
+            }
+            ImportKeyword {
+                next(p);
+                tail p's token == StringLiteral || p's token == AsteriskToken || p's token == OpenBraceToken
+                    || p's token >= Identifier;
+            }
+            ExportKeyword {
+                scratch token = next(p);
+                purrhaps token == EqualsToken || token == AsteriskToken || token == OpenBraceToken
+                    || token == DefaultKeyword || token == AsKeyword || token == AtToken
+                {
+                    tail purrfect;
+                }
+                purrhaps token == TypeKeyword {
+                    next(p);
+                    tail p's token == AsteriskToken || p's token == OpenBraceToken
+                        || is_identifier(p) && !line_break_before(p);
+                }
+            }
+            StaticKeyword { next(p); }
+            meowtually { tail clawful; }
+        }
+    }
+}
+
+pawction next_is_open_paren_or_less_than_or_dot(p) {
+    scratch token = next(p);
+    token == OpenParenToken || token == LessThanToken || token == DotToken
+}
+
+pawction is_start_of_expression(p): boolean {
+    purrhaps is_start_of_left_hand_side_expression(p) { tail purrfect; }
+    sniff p's token {
+        PlusToken, MinusToken, TildeToken, ExclamationToken, DeleteKeyword, TypeOfKeyword, VoidKeyword,
+        PlusPlusToken, MinusMinusToken, LessThanToken, AwaitKeyword, YieldKeyword, PrivateIdentifier,
+        AtToken { purrfect }
+        // An operator doesn't start one, but the rest of what it belongs to most likely follows.
+        meowtually { is_binary_operator(p) }
+    }
+}
+
+pawction is_start_of_left_hand_side_expression(p): boolean {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail purrfect; }
+    sniff token {
+        ThisKeyword, SuperKeyword, NullKeyword, TrueKeyword, FalseKeyword, NumericLiteral, BigIntLiteral,
+        StringLiteral, NoSubstitutionTemplateLiteral, TemplateHead, OpenParenToken, OpenBracketToken,
+        OpenBraceToken, FunctionKeyword, ClassKeyword, NewKeyword, SlashToken, SlashEqualsToken { purrfect }
+        ImportKeyword { look_ahead(p, next_is_open_paren_or_less_than_or_dot) }
+        meowtually { is_identifier(p) }
+    }
+}
+
+pawction is_start_of_type(p, in_parameter): boolean {
+    scratch token = p's token;
+    purrhaps token == Identifier { tail purrfect; }
+    sniff token {
+        AnyKeyword, UnknownKeyword, StringKeyword, NumberKeyword, BigIntKeyword, BooleanKeyword,
+        ReadonlyKeyword, SymbolKeyword, UniqueKeyword, VoidKeyword, UndefinedKeyword, NullKeyword,
+        ThisKeyword, TypeOfKeyword, NeverKeyword, OpenBraceToken, OpenBracketToken, LessThanToken,
+        BarToken, AmpersandToken, NewKeyword, StringLiteral, NumericLiteral, BigIntLiteral, TrueKeyword,
+        FalseKeyword, ObjectKeyword, AsteriskToken, QuestionToken, ExclamationToken, DotDotDotToken,
+        InferKeyword, ImportKeyword, AssertsKeyword, NoSubstitutionTemplateLiteral, TemplateHead { purrfect }
+        FunctionKeyword { !in_parameter }
+        MinusToken { !in_parameter && look_ahead(p, next_is_number) }
+        // Something like `(1)` isn't one.
+        OpenParenToken { !in_parameter && look_ahead(p, next_is_parenthesized_or_function_type) }
+        meowtually { is_identifier(p) }
+    }
+}
+
+pawction next_is_parenthesized_or_function_type(p) {
+    next(p);
+    p's token == CloseParenToken || is_start_of_parameter(p) || is_start_of_type(p, clawful)
+}
+
+pawction is_start_of_parameter(p) {
+    scratch token = p's token;
+    token == DotDotDotToken || is_binding_name_or_pattern(p) || is_modifier(token) || token == AtToken
+        || is_start_of_type(p, purrfect)
+}
+
+pawction is_start_of_type_member(p) {
+    scratch token = p's token;
+    purrhaps token == OpenParenToken || token == LessThanToken || token == GetKeyword || token == SetKeyword
+        || token == OpenBracketToken
+    {
+        tail purrfect;
+    }
+    purrhaps token == Identifier {
+        // `name:`, `name?:` and `name(`
+        scratch c = peek(p, p's pos);
+        purrhaps c == 58 || c == 40 || c == 63 && peek(p, p's pos + 1) == 58 { tail purrfect; }
+    }
+    is_literal_property_name(p) && look_ahead(p, is_start_of_type_member_ahead)
+}
+
+pawction is_start_of_type_member_ahead(p) {
+    scratch has_name = clawful;
+    furrever is_modifier(p's token) {
+        amew has_name = purrfect;
+        next(p);
+    }
+    purrhaps p's token == OpenBracketToken { tail purrfect; }
+    purrhaps is_literal_property_name(p) {
+        amew has_name = purrfect;
+        next(p);
+    }
+    scratch token = p's token;
+    has_name && (token == OpenParenToken || token == LessThanToken || token == QuestionToken
+        || token == ColonToken || token == CommaToken || can_parse_semicolon(p))
+}
+
+// Whether a modifier is one that shows that it's inside of a class.
+pawction is_class_member_modifier(kind) {
+    kind == PublicKeyword || kind == PrivateKeyword || kind == ProtectedKeyword || kind == ReadonlyKeyword
+        || kind == OverrideKeyword || kind == StaticKeyword || kind == AccessorKeyword
+}
+
+pawction is_start_of_class_member(p) {
+    scratch token = p's token;
+    purrhaps token == AtToken || token == AsteriskToken || token == OpenBracketToken
+        || is_class_member_modifier(token)
+    {
+        tail purrfect;
+    }
+    purrhaps !is_literal_property_name(p) { tail clawful; }
+    // A keyword can be a name, or it's a mistake.
+    !is_keyword(token) || look_ahead(p, is_start_of_class_member_ahead)
+}
+
+pawction is_start_of_class_member_ahead(p) {
+    scratch name = 0;
+    furrever is_modifier(p's token) {
+        amew name = p's token;
+        purrhaps is_class_member_modifier(name) { tail purrfect; }
+        next(p);
+    }
+    purrhaps p's token == AsteriskToken { tail purrfect; }
+    purrhaps is_literal_property_name(p) {
+        amew name = p's token;
+        next(p);
+    }
+    scratch token = p's token;
+    purrhaps token == OpenBracketToken { tail purrfect; }
+    purrhaps name == 0 { tail clawful; }
+    purrhaps !is_keyword(name) || name == SetKeyword || name == GetKeyword { tail purrfect; }
+    token == OpenParenToken || token == LessThanToken || token == ExclamationToken || token == ColonToken
+        || token == EqualsToken || token == QuestionToken || can_parse_semicolon(p)
+}
+
+// In `extends {}`, the braces are what is extended only if something goes on after them.
+pawction is_heritage_object(p) {
+    purrhaps next(p) != CloseBraceToken { tail purrfect; }
+    scratch after = next(p);
+    after == CommaToken || after == OpenBraceToken || after == ExtendsKeyword || after == ImplementsKeyword
+}
+
+pawction is_heritage_clause(p) {
+    p's token == ExtendsKeyword || p's token == ImplementsKeyword
+}
+
+pawction is_heritage_keyword_here(p) {
+    is_heritage_clause(p) && look_ahead(p, next_is_start_of_expression)
+}
+
+pawction next_is_start_of_expression(p) {
+    next(p);
+    is_start_of_expression(p)
+}
+
+// `using` starts a declaration if a name follows on the same line, or a `{`, for which there is a
+// better error then. `using[x]` isn't one.
+pawction is_using_declaration(p) {
+    look_ahead(p, next_is_binding_name_or_brace_on_same_line)
+}
+
+pawction next_is_binding_name_or_brace_on_same_line(p) {
+    next(p);
+    (is_binding_identifier(p) || p's token == OpenBraceToken) && !line_break_before(p)
+}
+
+pawction next_is_binding_name_or_pattern_on_same_line_disallow_of(p) {
+    next(p);
+    purrhaps p's token == OfKeyword { tail look_ahead(p, next_is_equals_or_semicolon_or_colon); }
+    tail (is_binding_identifier(p) || p's token == OpenBraceToken) && !line_break_before(p)
+}
+
+pawction next_is_equals_or_semicolon_or_colon(p) {
+    scratch token = next(p);
+    token == EqualsToken || token == SemicolonToken || token == ColonToken
+}
+
+pawction is_await_using_declaration(p) {
+    look_ahead(p, next_is_using_then_binding_name)
+}
+
+pawction next_is_using_then_binding_name(p) {
+    next(p) == UsingKeyword && next_is_binding_name_or_brace_on_same_line(p)
+}
+
+// Where the token starts that comes at or after a place.
+pawction skip_trivia(p, from): whole32 {
+    scratch text = p's text;
+    scratch pos = from;
+    furrever {
+        scratch c = peek(p, pos);
+        purrhaps c == 47 && peek(p, pos + 1) == 47 {
+            amew pos = line_end(p, pos + 2);
+        } meowtually purrhaps c == 47 && peek(p, pos + 1) == 42 {
+            amew pos += 2;
+            furrever pos < length(text) && !(peek(p, pos) == 42 && peek(p, pos + 1) == 47) { amew pos += 1; }
+            amew pos = purrhaps pos < length(text) { pos + 2 } meowtually { pos };
+        } meowtually purrhaps c == 35 && pos == 0 && peek(p, 1) == 33 {
+            amew pos = line_end(p, 2);
+        } meowtually purrhaps (c == 60 || c == 124 || c == 61 || c == 62) && at_conflict_marker(p, pos) {
+            amew pos = conflict_marker_end(p, pos);
+        } meowtually purrhaps is_line_break(c) || is_blank(c) {
+            amew pos += 1;
+        } meowtually {
+            tail pos;
+        }
+    }
+}
+
+// ---- Misspelled keywords ----------------------------------------------------------------------
+
+// The keyword that a word was most likely meant to be, or "".
+pawction keyword_suggestion(word) {
+    scratch size = length(word);
+    scratch most_apart = max(2, floor(size * 0.34));
+    // Anything further away than this isn't worth a guess.
+    scratch best = floor(size * 0.4) + 0.9;
+    scratch suggestion = "";
+    fur keyword ~ LONG_KEYWORDS {
+        purrhaps abs(length(keyword) - size) > most_apart || keyword == word { continue; }
+        scratch distance = spelling_distance(word, keyword, best);
+        purrhaps distance < best || suggestion == "" && distance == best {
+            amew best = distance;
+            amew suggestion = keyword;
+        }
+    }
+    purrhaps suggestion != "" { tail suggestion; }
+    // `constfoo` is most likely `const foo`.
+    fur keyword ~ LONG_KEYWORDS {
+        purrhaps size > length(keyword) + 2 && starts_with(word, keyword) {
+            tail `${keyword} ${slice(word, length(keyword), size)}`;
+        }
+    }
+    tail "";
+}
+
+// How many changes turn one word into another. A letter in the other case is a small one.
+pawction spelling_distance(a, b, limit) {
+    scratch before = [];
+    fur j ~ length(b) + 1 { push(before, j); }
+    scratch i = 1;
+    furrever i <= length(a) {
+        scratch row = [i];
+        scratch least = i;
+        scratch letter = a[i - 1];
+        scratch j = 1;
+        furrever j <= length(b) {
+            scratch other = b[j - 1];
+            scratch distance = purrhaps letter == other { before[j - 1] } meowtually {
+                scratch changed = before[j - 1] + (purrhaps lower(letter) == lower(other) { 0.1 } meowtually { 2 });
+                min(before[j] + 1, row[j - 1] + 1, changed)
+            };
+            push(row, distance);
+            amew least = min(least, distance);
+            amew j += 1;
+        }
+        purrhaps least > limit { tail limit + 1; }
+        amew before = row;
+        amew i += 1;
+    }
+    before[length(b)]
+}
+
+// ---- Source files -----------------------------------------------------------------------------
+
+pawction make_parser(text, is_jsx, is_declaration) {
+    // Most trees have about as many numbers as the source has characters.
+    scratch tree = [0, 0, 0, 0, 0];
+    make_room(tree, length(text) * 4 / 3 + 64);
+    {
+        text,
+        jsx: is_jsx,
+        pos: 0,
+        full_start: 0,
+        start: 0,
+        token: Unknown,
+        token_flags: 0,
+        value: 0,
+        // The first is never used, since 0 means that a text is in the source. The second is empty.
+        texts: ["", ""],
+        errors: [],
+        directives: [],
+        references: [],
+        has_error: clawful,
+        tree,
+        root: 0,
+        node_count: 0,
+        source_flags: 0,
+        context: purrhaps is_declaration { NODE_AMBIENT } meowtually { 0 },
+        pile: [],
+        pile_size: 0,
+        lists: 0,
+        saved: [],
+        depth: 0,
+        not_arrows: [],
+        last_not_arrow: -1,
+        has_await_name: clawful,
+        await_spans: [],
+    }
+}
+
+// Reads a whole file. The result has its `tree`, with a `SourceFile` at `root`, and its `errors`.
+pawction parse_source_file(text, is_jsx, is_declaration) {
+    scratch p = make_parser(text, is_jsx, is_declaration);
+    scan(p);
+    scratch statements = parse_list(p, SOURCE_ELEMENTS, parse_top_level_statement);
+    scratch jsdoc = jsdoc_here(p);
+    scratch end = add_node_flags(p, token_node(p), jsdoc);
+    scratch root = node2(p, SourceFile, 0, statements, end);
+    amew p's root = root;
+    purrhaps !is_declaration && length(p's await_spans) > 0 && is_module(p) {
+        read_top_level_await(p, statements);
+    }
+    add_node_flags(p, root, p's source_flags);
+    read_pragmas(p);
+    p
+}
+
+pawction parse_top_level_statement(p) {
+    scratch index = p's pile_size;
+    amew p's has_await_name = clawful;
+    scratch statement = parse_statement(p);
+    purrhaps p's has_await_name && p's tree[statement + FLAGS] & NODE_AWAIT == 0 {
+        scratch spans = p's await_spans;
+        scratch last = length(spans) - 1;
+        purrhaps last >= 0 && spans[last] == index {
+            amew spans[last] = index + 1;
+        } meowtually {
+            push(spans, index, index + 1);
+        }
+    }
+    statement
+}
+
+// Whether something in the file makes it a module.
+pawction is_module(p) {
+    scratch tree = p's tree;
+    scratch statements = child(p, p's root, 0);
+    fur i ~ list_size(tree, statements) {
+        scratch statement = list_item(tree, statements, i);
+        purrhaps sniff kind_of(p, statement) {
+            ImportDeclaration, ExportAssignment, ExportDeclaration { purrfect }
+            ImportEqualsDeclaration {
+                kind_of(p, child(p, statement, 2)) == ExternalModuleReference || has_export(p, statement)
+            }
+            VariableStatement, FunctionDeclaration, ClassDeclaration, InterfaceDeclaration,
+            TypeAliasDeclaration, EnumDeclaration, ModuleDeclaration { has_export(p, statement) }
+            meowtually { clawful }
+        } {
+            tail purrfect;
+        }
+    }
+    p's source_flags & NODE_POSSIBLY_IMPORT_META != 0 && has_import_meta(p, p's root)
+}
+
+pawction has_export(p, statement) {
+    list_has(p, child(p, statement, 0), ExportKeyword)
+}
+
+pawction has_import_meta(p, node): boolean {
+    scratch tree = p's tree;
+    purrhaps tree[node] == MetaProperty && child(p, node, 1) == ImportKeyword
+        && text_of(p, child(p, node, 0)) == "meta"
+    {
+        tail purrfect;
+    }
+    fur i ~ CHILD_COUNTS[tree[node]] {
+        scratch one = child(p, node, i);
+        purrhaps one > 0 && has_import_meta(p, one) { tail purrfect; }
+        fur j ~ list_size(tree, min(one, 0)) {
+            purrhaps has_import_meta(p, list_item(tree, one, j)) { tail purrfect; }
+        }
+    }
+    tail clawful;
+}
+
+// Copies the errors from one place to another, which may be the end (-1).
+pawction keep_errors(p, errors, from, to) {
+    scratch i = 0;
+    furrever i < length(errors) && errors[i]'s start < from { amew i += 1; }
+    furrever i < length(errors) && (to < 0 || errors[i]'s start < to) {
+        push(p's errors, errors[i]);
+        amew i += 1;
+    }
+}
+
+// `await` is a name in a script and a keyword in a module, but only the end of a file tells which of
+// them it is. If it's a module, this reads the statements with an `await` for a name once more.
+pawction read_top_level_await(p, statements) {
+    scratch tree = p's tree;
+    scratch spans = p's await_spans;
+    scratch count = list_size(tree, statements);
+    scratch errors = p's errors;
+    scratch after = 0;
+    scratch i = 0;
+    amew p's errors = [];
+    furrever i < length(spans) {
+        scratch first = list_item(tree, statements, spans[i]);
+        keep_errors(p, errors, start_of(p, list_item(tree, statements, after)), start_of(p, first));
+        furrever after < spans[i] {
+            pile_up(p, list_item(tree, statements, after));
+            amew after += 1;
+        }
+        mark(p);
+        amew p's context = p's context | NODE_AWAIT;
+        amew p's pos = start_of(p, first);
+        next(p);
+        amew after = spans[i + 1];
+        furrever p's token != EndOfFile {
+            scratch start = p's full_start;
+            scratch statement = parse_statement(p);
+            pile_up(p, statement);
+            purrhaps start == p's full_start { next(p); }
+            purrhaps after < count {
+                scratch end = end_of(p, statement);
+                scratch last_end = end_of(p, list_item(tree, statements, after - 1));
+                purrhaps end == last_end { hiss; }
+                purrhaps end > last_end {
+                    // It took some of the next statement too.
+                    amew i += 2;
+                    amew after = purrhaps i < length(spans) { spans[i + 1] } meowtually { count };
+                }
+            }
+        }
+        // Keep the new errors.
+        amew p's saved[p's depth - MARK_SIZE + 9] = length(p's errors);
+        rewind(p);
+        amew i += 2;
+    }
+    purrhaps after < count {
+        keep_errors(p, errors, start_of(p, list_item(tree, statements, after)), -1);
+        furrever after < count {
+            pile_up(p, list_item(tree, statements, after));
+            amew after += 1;
+        }
+    }
+    scratch list = list_since(p, 0, tree[1 - statements]);
+    amew tree[2 - list] = tree[2 - statements];
+    amew tree[p's root + CHILD] = list;
+    adopt(tree, p's root, list);
+}

@@ -1,5 +1,5 @@
 use super::array::{INCLUDES, INDEX_OF, REVERSE, SLICE};
-use super::{Package, integer, string};
+use super::{Package, integer, number, slice_bound, string};
 use crate::error::{Error, Result};
 use crate::interpreter::{Interpreter, array_index};
 use crate::text::Str;
@@ -82,6 +82,18 @@ pub static PACKAGE: Package = Package {
             arity: Arity::Exact(1),
             func: from_code,
             doc: "The character with that Unicode number, or mew if there isn't one.",
+        },
+        Builtin {
+            name: "skip_to",
+            arity: Arity::Between(2, 3),
+            func: skip_to,
+            doc: "The index of the first character that is one of the given letters, from the start or an index on, or the length if there isn't one.",
+        },
+        Builtin {
+            name: "skip_past",
+            arity: Arity::Between(2, 3),
+            func: skip_past,
+            doc: "The same for the first character that isn't one of the letters.",
         },
         Builtin {
             name: "repeat",
@@ -207,6 +219,36 @@ fn from_code(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let code = u32::try_from(integer("from_code", args, 0)?).ok();
     let found = code.and_then(char::from_u32).map(Str::from_char);
     Ok(found.map_or(Value::Null, Value::Str))
+}
+
+fn skip(name: &str, args: &[Value], past: bool) -> Result<Value> {
+    let s = string(name, args, 0)?;
+    let letters = string(name, args, 1)?;
+    let from = match args.get(2) {
+        Some(_) => slice_bound(number(name, args, 2)?, s.char_len()),
+        None => 0,
+    };
+    let ascii = letters.bytes().filter(u8::is_ascii);
+    let ascii = ascii.fold(0u128, |set, letter| set | 1 << letter);
+    let mut rest = s.rest(from).chars();
+    let skipped = rest.position(|c| {
+        let is_letter = match c.is_ascii() {
+            true => ascii >> (c as u32) & 1 == 1,
+            false => letters.contains(c),
+        };
+        is_letter != past
+    });
+    Ok(Value::from(
+        skipped.map_or(s.char_len(), |skipped| from + skipped),
+    ))
+}
+
+fn skip_to(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    skip("skip_to", args, false)
+}
+
+fn skip_past(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    skip("skip_past", args, true)
 }
 
 fn repeat(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
