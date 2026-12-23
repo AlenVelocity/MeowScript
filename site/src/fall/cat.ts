@@ -143,6 +143,8 @@ export class Cat {
   rush = 1;
   /** What it is looking at, in the world, or nothing. */
   look: Vector3 | null = null;
+  /** Time relative to the TV switch, in seconds. Negative while it is still dark. */
+  welcome: number | null = null;
   attention = 1;
   mood: MoodName = "unbothered";
   still = false;
@@ -339,13 +341,19 @@ export class Cat {
     // Face.
     const mood = moods[loose ? "startled" : this.asleep ? "asleep" : this.mood];
     for (const key of Object.keys(mood) as (keyof Mood)[]) this.face[key] += (mood[key] - this.face[key]) * (this.still ? 1 : 1 - Math.exp(-dt * (this.asleep ? 3 : 12)));
+    const hello = this.welcome;
+    if (hello !== null) {
+      this.blink.next = t + 2;
+      this.flick.next = t + 1;
+    }
     if (!this.still && !this.asleep && t > this.blink.next) {
       this.blink.at = t;
       this.blink.next = t + (this.blink.twice ? 0.26 : 2.4 + ((t * 7.31) % 1) * 4);
       this.blink.twice = !this.blink.twice && (t * 3.7) % 1 > 0.75;
     }
     const b = this.still ? 9 : t - this.blink.at;
-    const shut = Math.max(b < 0.18 ? Math.sin((b / 0.18) * Math.PI) : 0, yawn);
+    const slow = hello === null ? 0 : there((hello - 0.67) / 0.58, 0.36, 0.46);
+    const shut = Math.max(b < 0.18 ? Math.sin((b / 0.18) * Math.PI) : 0, yawn, slow);
     const eyes = model.eyes;
     eyes.lid.value = lerp(this.face.lid, Math.max(0.74, this.face.lid), shut);
     eyes.low.value = lerp(this.face.low, Math.max(0.4, this.face.low), shut);
@@ -362,10 +370,12 @@ export class Cat {
       const f = t - this.flick.at;
       const twitch = this.flick.side === side && f < 0.22 ? Math.sin((f / 0.22) * TURN) * 0.35 : 0;
       const ear = bones[`ear.${side}`].rotation;
+      // The near ear catches the switch a fraction before the head follows.
+      const listen = hello === null ? 0 : there((hello - (m > 0 ? 0.05 : 0)) / 0.42, 0.25, 0.6);
       const back = Math.max(this.face.ears, yawn * 0.7);
       ear.x += -back * 0.75;
-      ear.y += m * back * 0.5;
-      ear.z += m * (back > 0 ? -back * 0.55 : 0.05) + twitch;
+      ear.y += m * back * 0.5 - listen * 0.36;
+      ear.z += m * (back > 0 ? -back * 0.55 : 0.05) + twitch + m * listen * 0.22;
     }
     // Mouth.
     const mewing = this.doing("mew"), mew = there(mewing, 0.28, 0.55) * 0.62, lick = this.doing("lick"), licking = there(lick, 0.15, 0.2);

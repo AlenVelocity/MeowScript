@@ -160,6 +160,8 @@ A comment marks the room for a Share button, on the top line of the picture.
 
 ## Motion
 
+The first time the box hits the roof, the cat ducks, peeks out and looks around. The television comes on, the cat looks back at you, slow-blinks and meows, and the sign lights up. The three seconds start at impact. Go back to the top to see it again. Using the playground takes over immediately. Going straight to the playground or asking for reduced motion skips the greeting.
+
 - With `prefers-reduced-motion` every sky is a still picture, redrawn when you scroll or run something. "Let go" goes straight to the roof, and the television changes channel without static.
 - Phones get a lighter cat, smaller pictures and fewer clouds. Safari colours its bars from whatever solid colour is fixed at the edge of the page, so `.sky`, `.sky-foot` and the bank have one that you never see. If frames keep arriving late anywhere, the resolution goes down.
 - Nothing is drawn while the tab is hidden, or while the docs cover the whole sky on a phone.
@@ -168,7 +170,9 @@ A comment marks the room for a Share button, on the top line of the picture.
 
 Off until someone turns it on in the header, and the choice is remembered. Nothing is downloaded before that.
 
-The cat's voice is recordings of real cats, cut down by `art/sounds.sh`: four meows, a hiss, a purr and a snore. `lib/voice.ts` plays them a little higher or lower each time, and never the same meow twice in a row. Only the thump of landing is generated. The page itself makes no noise.
+Every sound is a recording cut down by `art/sounds.sh`. The cat has four meows, a hiss, a purr and a snore. It uses the same small meow to say hello on the roof.
+
+The wind follows the speed of the fall and rises as each word goes past. Fabric snaps and flutters, the wind gives way to distant traffic, and the box lands with a double thump. The television has a switch and a dial. `lib/voice.ts` fades the mix out when the tab is hidden.
 
 ## Floor
 

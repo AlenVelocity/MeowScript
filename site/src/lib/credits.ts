@@ -1,4 +1,4 @@
-/** Who made what is in the sky, and what the cat sounds like. One list, for the credits page and for anybody rebuilding the pictures from `art/`. */
+/** Who made what is in the sky, and what it all sounds like. One list, for the credits page and for anybody rebuilding the pictures from `art/`. */
 
 export interface Work {
   name: string;
@@ -31,7 +31,7 @@ const freesound = (name: string, id: number, by: string): Work => ({
   name,
   href: `https://freesound.org/s/${id}/`,
   by,
-  who: `https://freesound.org/people/${by}/`,
+  who: `https://freesound.org/people/${encodeURIComponent(by)}/`,
   licence: "CC0",
 });
 const font = (name: string, by: string): Work => ({ name, href: `https://fonts.google.com/specimen/${name.replaceAll(" ", "+")}`, by, licence: "OFL" });
@@ -53,6 +53,18 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
       freesound("catHisses1.wav", 146963, "Zabuhailo"),
       freesound("Cat purr", 656500, "druulian"),
       freesound("Pearl Sleepy snooring 3", 752418, "Sadiquecat"),
+    ],
+  },
+  {
+    title: "On the way down",
+    changed: "The wind is from Perpignan and the traffic is from a roof in Toronto. Both go round and round. Two cuts of flapping fabric make the parachute snap open and flutter. The box, the switch and the dial are trimmed to a thump and two clicks.",
+    works: [
+      freesound("Perpignan outdoor wind - 2024 12 08", 773670, "Sadiquecat"),
+      freesound("Fabric Flapping", 701647, "IENBA"),
+      freesound("cardboardbox.wav", 95561, "j1987"),
+      freesound("180912 Night city rumble quiet distant traffic roof urban residential TORONTO.flac", 572530, "TRP"),
+      freesound("CRT TV Switches On", 693860, "Fission9"),
+      freesound("Switch Klunk 1", 556633, "cookies+policy"),
     ],
   },
   {

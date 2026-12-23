@@ -61,6 +61,8 @@ export interface Act {
   best?(el: Element): number | null;
   /** What throwing the cat does here, if it isn't the usual. */
   fling?(roll: number): void;
+  /** A visitor using the playground takes precedence over the landing. */
+  interrupt?(): void;
   leave(fall: Fall): void;
 }
 
@@ -368,6 +370,7 @@ export class Fall {
   }
 
   tell(news: News) {
+    this.act?.interrupt?.();
     const now = performance.now() / 1000;
     switch (news.type) {
       case "start":
@@ -616,6 +619,8 @@ export class Fall {
     cat.asleep = asleep;
     cat.purr += ((cat.mood === "pleased" || asleep ? 1 : 0) - cat.purr) * (1 - Math.exp(-dt * 5));
 
+    cat.look = null;
+    cat.welcome = null;
     act.step(this, dt, t);
     if (this.jumping) {
       cat.settle(this.short);
@@ -625,8 +630,8 @@ export class Fall {
     else if (t - this.typing.at < 2.2) cat.look = this.point(this.typing.x - this.frameAt.x, this.typing.y - this.frameAt.y, 3.6, this.seen);
     // It says things to your face.
     else if (t - this.spoke < 1.1 || this.hissing > t - 1.4) cat.look = this.seen.copy(stage.camera.position);
-    else if (this.pointer.seen && !this.still) cat.look = this.point(this.pointer.x - this.frameAt.x, this.pointer.y - this.frameAt.y, 3.4, this.seen);
-    else cat.look = this.seen.copy(stage.camera.position);
+    else if (!cat.look && this.pointer.seen && !this.still) cat.look = this.point(this.pointer.x - this.frameAt.x, this.pointer.y - this.frameAt.y, 3.4, this.seen);
+    else cat.look ??= this.seen.copy(stage.camera.position);
     cat.update(dt, t);
     if (this.snore.update(this, dt)) this.onSnore?.();
 
@@ -693,6 +698,7 @@ export class Fall {
   dispose() {
     this.gone = true;
     this.act?.settle?.();
+    this.act?.leave(this);
     this.pause();
     this.stage.dispose();
   }

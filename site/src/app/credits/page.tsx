@@ -6,7 +6,7 @@ import "@/app/docs/docs.css";
 
 export const metadata: Metadata = {
   title: "Credits",
-  description: "Who made the cat, its voice, the clouds, the boxes, the television and the city on the MeowScript site.",
+  description: "Who made the cat, the sounds, the clouds, the boxes, the television and the city on the MeowScript site.",
 };
 
 export default function CreditsPage() {
@@ -17,7 +17,7 @@ export default function CreditsPage() {
       <div className="docs-body">
         <div className="docs-text">
           <p>
-            Other people modelled everything in the sky here and recorded the cat&apos;s voice, then put it online for anyone to
+            Other people modelled everything in the sky here and recorded the sounds, then put it online for anyone to
             use. This is who they are, and what has been done to their work since.
           </p>
         </div>

@@ -1,4 +1,5 @@
 import { Color, Group, MathUtils, Vector3, Vector4 } from "three";
+import { voice } from "@/lib/voice";
 import { cardboard, EYE, INK, parachute, shadow, stick, type Card, type Goods } from "./boxes";
 import type { Act, Fall, Section } from "./fall";
 import { tub } from "./light";
@@ -15,6 +16,8 @@ const NEAR = 7.5;
 const DOWN = -7;
 /** What part of the way through the night it has to be before it lands by itself. */
 const LAND = 1.42;
+/** Seconds from the first impact. */
+const SWITCH = 1.46, HELLO = 2.5, SIGN = 3;
 /** The bottom of the open box is this far under the middle of the cat that is sitting in it. */
 const SEAT = 1.05;
 /** How far down it slides to put its chin on the edge, and how far when it would rather not be seen. */
@@ -151,6 +154,11 @@ export class Trip implements Act {
   private high = 9;
   private fell = 0;
   private struck = -99;
+  private welcoming = true;
+  private previous = -1;
+  private canopy = false;
+  private fluttered = false;
+  private readonly glance = new Vector3();
   private lost = 0;
   private readonly to = new Vector3();
   onLand: (() => void) | null = null;
@@ -163,6 +171,8 @@ export class Trip implements Act {
     this.home = document.querySelector<HTMLElement>("[data-home]");
     this.stamp = this.home?.querySelector<HTMLElement>("[data-block]") ?? null;
     this.roof = document.querySelector<HTMLElement>("[data-roof]");
+    this.roof?.addEventListener("pointerdown", this.interrupt);
+    this.roof?.addEventListener("focusin", this.interrupt);
     this.crates = [...document.querySelectorAll<HTMLElement>("[data-crate]")].map((el, i) => {
       const group = new Group(), swing = new Group(), load = cardboard(goods, goods.box, { seed: i }), chute = parachute(goods, i % 2 ? "#f04c2c" : "#3158c6");
       swing.add(load, chute);
@@ -193,6 +203,9 @@ export class Trip implements Act {
   }
 
   leave(fall: Fall) {
+    this.roof?.removeEventListener("pointerdown", this.interrupt);
+    this.roof?.removeEventListener("focusin", this.interrupt);
+    voice.silenceOutside();
     tub.uTubbed.value = 0;
     if (this.ask) fall.stage.scene.remove(this.ask.group);
     this.ask?.leave();
@@ -250,7 +263,7 @@ export class Trip implements Act {
   }
 
   title(fall: Fall) {
-    return fall.scene === "dawn" ? NAME : fall.scene === "night" ? "Take it home" : "";
+    return fall.scene === "dawn" ? NAME : fall.scene === "night" && !this.welcoming ? "Take it home" : "";
   }
 
   write(fall: Fall, text: string, now: number, quick: boolean) {
@@ -290,6 +303,36 @@ export class Trip implements Act {
     return this.pinned + Math.max(0, under);
   }
 
+  readonly interrupt = () => {
+    if (!this.welcoming) return;
+    this.welcoming = false;
+    if (this.fall.scene !== "night") return;
+    this.tv.on = 1;
+    if (!this.fall.letters.showing) this.fall.home();
+  };
+
+  // The wind and the fabric follow the actual fall, including pauses.
+  private sound(fall: Fall, rush: number, dusk: number, night: number) {
+    const city = smoothstep(night, 0.1, 1.35);
+    const chute = smoothstep(dusk, 0.68, 0.85);
+    const speed = clamp(Math.abs(fall.drop), 0, 1.5);
+    const wind = 0.13 + speed * (0.55 + rush * 0.95);
+    voice.outside((1 - city) * lerp(wind, 0.22, chute), city * 0.16);
+    // Let the canopy fold away before another snap, even if the scroll jitters.
+    if (dusk < 0.52) this.canopy = false;
+    if (dusk < 1.3) this.fluttered = false;
+    if (dusk < 0.68 || this.fluttered) return;
+    const audible = !fall.jumping && !fall.still && location.hash !== "#playground";
+    if (!this.canopy) {
+      this.canopy = true;
+      if (audible && dusk < 0.98) voice.open();
+    }
+    if (dusk >= 1.54) {
+      this.fluttered = true;
+      if (audible && dusk < 1.84) voice.flutter();
+    }
+  }
+
   step(fall: Fall, dt: number, t: number) {
     const { flow } = fall, { from, h, tv } = this, screens = (since: number) => (flow - since) / h;
     const dawn = screens(0), sky = screens(from.sky), dusk = screens(from.dusk), night = screens(from.night);
@@ -304,14 +347,44 @@ export class Trip implements Act {
     fall.look(pitch, t, Math.max(0, fall.scroll - this.pinned) * end);
 
     this.talk.group.visible = sky > -0.1 && dusk < 0.1;
-    if (this.talk.group.visible) this.talk.update(fall, (i) => (sky - wordAt(i)) / 0.54, t);
+    let rush = 0;
+    if (this.talk.group.visible) this.talk.update(fall, (i) => {
+      const past = sky - wordAt(i);
+      rush = Math.max(rush, 1 - smoothstep(Math.abs(past), 0, 0.15));
+      return past / 0.54;
+    }, t);
     this.ask?.update(fall, dt, t);
+    // Going all the way back to the start lets the visitor watch it again.
+    if (!this.welcoming && dawn < 0.05 && !fall.still && !this.roof?.querySelector("[data-running=true]")) this.welcoming = true;
+    if (this.welcoming && night > 0 && (fall.still || fall.jumping || location.hash === "#playground")) this.interrupt();
+    this.sound(fall, rush, dusk, night);
     this.moveCat(fall, dawn, sky, dusk, night, dt, t);
     this.dropCrates(fall, dusk, dt, t);
 
     tv.group.visible = night > -0.1;
-    tv.update(fall, night > 1.15, dt, t);
-    this.roof?.toggleAttribute("data-on", tv.on > 0.55);
+    const ready = night > 1.32;
+    const powered = ready && (!this.welcoming || (this.state === "down" && t - this.struck >= SWITCH));
+    tv.update(fall, powered, dt, t);
+    this.roof?.toggleAttribute("data-on", ready);
+    this.roof?.toggleAttribute("data-warming", ready && this.welcoming && tv.on < 0.5);
+  }
+
+  /** The box has stopped. Its passenger takes a little longer. */
+  private welcome(fall: Fall, since: number) {
+    const { cat, stage } = fall;
+    if (since >= SIGN) return this.interrupt();
+    cat.welcome = since - SWITCH;
+    cat.mood = since < 0.28 ? "startled" : since < 2.12 ? "interested" : "unbothered";
+    if (since < 1.55) {
+      const side = since < 0.88 ? -1 : 1;
+      cat.look = this.glance.set(side * 2, 0.8, 1.6).multiplyScalar(cat.size).add(cat.at);
+    } else cat.look = since < 1.97 ? this.glass : stage.camera.position;
+    if (this.previous < SWITCH && since >= SWITCH && since < SWITCH + 0.25) voice.power();
+    if (this.previous < HELLO && since >= HELLO && since < HELLO + 0.25) {
+      cat.do("mew");
+      voice.hello();
+    }
+    this.previous = since;
   }
 
   private moveCat(fall: Fall, dawn: number, sky: number, dusk: number, night: number, dt: number, t: number) {
@@ -351,6 +424,7 @@ export class Trip implements Act {
         if (this.high <= 0) {
           this.state = "down";
           this.struck = t;
+          this.previous = -1;
           this.onLand?.();
         }
       }
@@ -389,9 +463,11 @@ export class Trip implements Act {
     // It gives when it hits the ground, and so does whoever is in it.
     const hit = down && !fall.still ? Math.sin(Math.min(1, since / 0.34) * Math.PI) * Math.exp(-since * 5) : 0;
     box.scale.y = 0.96 * (1 - hit * 0.3);
+    if (down && this.welcoming) this.welcome(fall, since);
+    const dip = cat.welcome === null ? 0 : smoothstep(since, 0, 0.13) * (1 - smoothstep(since, 0.28, 0.76));
     this.duck += ((this.boxed ? smoothstep(fall.alarm, 0.25, 0.9) : 0) - this.duck) * (fall.still ? 1 : 1 - Math.exp(-dt * 9));
-    cat.at.y += (-cat.doze * CHIN * (this.boxed ? 1 : 0) - hit * 0.2 - this.duck * DUCK) * cat.size;
-    cat.at.z -= this.duck * 0.25 * cat.size;
+    cat.at.y += (-cat.doze * CHIN * (this.boxed ? 1 : 0) - hit * 0.2 - this.duck * DUCK - dip * 0.91) * cat.size;
+    cat.at.z -= (this.duck + dip) * 0.25 * cat.size;
     swing.rotation.set(0.05 * Math.sin(t * 0.55) * sway * open * (down ? 0 : 1), lerp(0.3 + 0.12 * Math.sin(t * 0.3) * sway, -0.1, down ? 1 : smoothstep(night, 0.7, 1.35)), angle);
     if (!down) {
       cat.at.x += Math.sin(angle) * HANG * cat.size * caught;
@@ -402,7 +478,7 @@ export class Trip implements Act {
     // Out of nothing with a jerk, and off with the wind once nobody needs it.
     const pop = open < 1 ? 1 - Math.cos(open * Math.PI * 2.2) * (1 - open) ** 2 * 1 : 1;
     this.lost = down ? (fall.still ? 9 : since) : 0;
-    const gone = this.lost;
+    const gone = Math.max(0, this.lost - 0.23);
     chute.visible = open > 0 && gone < 2.6;
     const u = chute.material.uniforms, full = clamp(pop, 0, 1.15) * (1 - 0.35 * smoothstep(gone, 0, 1.4));
     u.uSpread.value = Math.max(0.04, 1.15 * full);

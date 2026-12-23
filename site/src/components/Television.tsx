@@ -2,6 +2,7 @@
 
 import { VT323 } from "next/font/google";
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { voice } from "@/lib/voice";
 import { backToRest } from "@/lib/rest";
 import { usePlayground, type Playground } from "@/lib/use-playground";
 import { Code, Log, RunKey, State } from "./Playground";
@@ -16,6 +17,9 @@ export function Television() {
   useEffect(() => {
     if (running) backToRest();
   }, [running]);
+  useEffect(() => {
+    if (play.turns) voice.dial();
+  }, [play.turns]);
   return (
     <section aria-label="Playground" className={`tv ${tube.variable}`} data-tv data-channel={play.channel} data-running={play.running}>
       <div className="tv-glass">

@@ -340,6 +340,14 @@
   pointer-events: none;
 }
 
+/* The dial and Run are already usable. Touching the glass wakes it immediately. */
+.roof .tv-glass {
+  transition: opacity 180ms ease-out;
+}
+[data-sky="on"] .roof[data-warming] .tv-glass {
+  opacity: 0;
+}
+
 /* Where the box comes down, and how wide it is. */
 .lands {
   position: absolute;
