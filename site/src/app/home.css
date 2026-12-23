@@ -20,9 +20,6 @@
     --opening: var(--dawn-small);
   }
 }
-:root:not(:has(.sky[data-state="on"])) .let-go {
-  color: #352575;
-}
 /* It is letters, and they stand where this is. */
 .let-go {
   position: absolute;

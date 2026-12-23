@@ -17,7 +17,7 @@ These notes say what the site at `site/` is made of, and which rules keep it fro
 | Credits | The strip again | Who made the things in the sky |
 | 404 | Space. The cat is the zero | A way home |
 
-The four words are the ones in the program that is on the television, so by the time you get there you can read it. The words start in indigo and turn coral as the cat goes through them. On a phone the cat moves to the other side as each package passes.
+The four words are the ones in the program that is on the television, so by the time you get there you can read it. The words start out white like the clouds and turn coral as the cat goes through them. On a phone the cat moves to the other side as each package passes.
 
 What the interpreter does happens to the roof:
 
@@ -89,7 +89,7 @@ Words on a box are moved to where the box is and never turned or put in perspect
 
 | Button | What it is |
 | --- | --- |
-| Let go | Letters standing in the clouds, in indigo so that they aren't read as part of the name. They hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
+| Let go | White letters standing in the clouds. They turn coral and hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
 | Download, on the cat's box | A red stamp on the cardboard, with worn ink |
 | Run, and the dial | The television's own |
 | Try it, in the docs | The corner of the listing |

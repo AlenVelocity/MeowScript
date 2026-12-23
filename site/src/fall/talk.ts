@@ -58,7 +58,7 @@ export class Talk {
   private readonly words: Word[];
 
   constructor(letters: Letters, words: { was: string; is: string }[]) {
-    const plain = letters.dye("#38287e", "#8f8fd0"), coral = letters.dye("#ff5a34", "#f3a58f");
+    const plain = letters.dye("#fff6ea", "#8caee0"), coral = letters.dye("#ff5a34", "#f3a58f");
     this.words = words.map(({ was, is }, i) => new Word(letters, was, is, plain, coral, i));
     this.group.add(...this.words.map((word) => word.group));
   }
@@ -73,7 +73,7 @@ export class Talk {
   }
 }
 
-const rest = new Color("#43309a"), hot = new Color("#ff5230");
+const rest = new Color("#fff6ea"), hot = new Color("#ff5230");
 
 /** Something you can press, in letters. The real button is on the page in the same place, and you can see through it. */
 export class Ask {
@@ -88,7 +88,7 @@ export class Ask {
   private fell = false;
 
   constructor(letters: Letters, private readonly el: HTMLElement) {
-    this.dye = letters.dye("#43309a", "#8f8fd0");
+    this.dye = letters.dye("#fff6ea", "#8caee0");
     this.word = letters.spell(el.textContent ?? "", this.dye);
     for (const { holder } of this.word.pieces) this.group.add(holder);
     el.addEventListener("click", this.drop);
