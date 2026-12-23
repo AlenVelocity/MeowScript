@@ -31,8 +31,15 @@ export const lightUniforms = () => ({
 export const lamps = { uSide: { value: new Color() }, uSky: { value: new Color() }, uBehind: { value: new Color() } };
 
 /** The box the cat is sitting in, if it is in one. Nothing of the cat comes out through the card, however it moves its legs. */
-export const tub = { uTub: { value: new Matrix4() }, uTubbed: { value: 0 }, uBrim: { value: 1.42 } };
+export const tub = { uTub: { value: new Matrix4() }, uTubbed: { value: 0 }, uDoze: { value: 0 } };
 export const glslTub = /* glsl */ `
-uniform mat4 uTub; uniform float uTubbed,uBrim;
-bool stuck(vec3 w){ if(uTubbed<.5) return false; vec3 b=(uTub*vec4(w,1.)).xyz; return b.y<1.42&&(abs(b.x)>.72||(b.z>.70&&b.y<uBrim)||b.z<-.74||b.y<.01); }
+uniform mat4 uTub; uniform float uTubbed,uDoze;
+bool stuck(vec3 w){
+  if(uTubbed<.5) return false;
+  vec3 b=(uTub*vec4(w,1.)).xyz;
+  // Clip just inside the flap hinges (art/blender/boxes.py). Sleeping paws hang over the front.
+  const float rim=1.26;
+  if(b.y>=rim) return false;
+  return abs(b.x)>.72||(b.z>.70&&b.y<rim-.10*uDoze)||b.z<-.74||b.y<.01;
+}
 `;

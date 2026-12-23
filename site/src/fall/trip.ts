@@ -14,6 +14,8 @@ const NAME = "MeowScript";
 const NEAR = 7.5;
 /** Where the camera ends up looking. */
 const DOWN = -7;
+/** Screens on either side of a change of sky while the camera turns. */
+const TURN = 0.36;
 /** What part of the way through the night it has to be before it lands by itself. */
 const LAND = 1.42;
 /** Seconds from the first impact. */
@@ -338,7 +340,7 @@ export class Trip implements Act {
     const dawn = screens(0), sky = screens(from.sky), dusk = screens(from.dusk), night = screens(from.night);
 
     // It loses the cat, goes after it, looks about, and ends up looking across the roof. Behind a cloud nobody can see it turn round.
-    const end = smoothstep(night, 0.25, 1.4), turn = (f: number, pitch: number, to: number) => lerp(pitch, to, smoothstep(f, -0.36, 0.36));
+    const end = smoothstep(night, 0.25, 1.4), turn = (f: number, pitch: number, to: number) => lerp(pitch, to, smoothstep(f, -TURN, TURN));
     let pitch = lerp(0.6, fall.portrait ? -31 : -35, smoothstep(dawn, 0.06, 0.95));
     pitch = turn(sky, pitch, lerp(7, -5, smoothstep(sky, 0, 2.7)));
     pitch = turn(dusk, pitch, lerp(3, 6, smoothstep(dusk, 0, 1.8)));
@@ -361,7 +363,8 @@ export class Trip implements Act {
     this.moveCat(fall, dawn, sky, dusk, night, dt, t);
     this.dropCrates(fall, dusk, dt, t);
 
-    tv.group.visible = night > -0.1;
+    // The set is below the frame once the camera has finished turning up through the clouds.
+    tv.group.visible = night >= TURN;
     const ready = night > 1.32;
     const powered = ready && (!this.welcoming || (this.state === "down" && t - this.struck >= SWITCH));
     tv.update(fall, powered, dt, t);
@@ -392,6 +395,9 @@ export class Trip implements Act {
     const way = dusk > 0 ? ways.dusk : sky > 0 ? ways.sky : ways.dawn;
     way.go(dusk > 0 ? dusk : sky > 0 ? sky : dawn);
     way.hold(cat, 6);
+    // Draw the paws in before the flaps come up around them.
+    const caught = smoothstep(dusk, 0.44, 0.62);
+    if (dusk > 0.37 && caught < 1) cat.hold("perch", 14);
     if (cat.asleep) cat.hold(dusk > 0.6 ? "doze" : "loll", 2.6);
     fall.screen = night > 1 ? this.glass : null;
     const whole = portrait ? Math.min(width * 0.62, height * 0.34) : clamp(width * 0.29, 280, Math.min(460, height * 0.52));
@@ -449,7 +455,7 @@ export class Trip implements Act {
       this.show(false);
       return;
     }
-    const caught = smoothstep(dusk, 0.44, 0.62), open = clamp((dusk - 0.68) / 0.2, 0, 1);
+    const open = clamp((dusk - 0.68) / 0.2, 0, 1);
     this.swinging.v += (-this.swinging.x * 9 - this.swinging.v * (down ? 6 : 1.1)) * dt;
     this.swinging.x += this.swinging.v * dt;
     const angle = (Math.sin(t * 0.8) * (portrait ? 0.045 : 0.09) * sway * open + this.swinging.x) * (down ? 0.35 : 1);
@@ -496,8 +502,7 @@ export class Trip implements Act {
     box.updateWorldMatrix(true, false);
     tub.uTub.value.copy(box.matrixWorld).invert();
     tub.uTubbed.value = dusk > 0.4 ? 1 : 0;
-    // Paws can hang over the front.
-    tub.uBrim.value = lerp(1.42, 1.16, cat.doze);
+    tub.uDoze.value = cat.doze;
     this.show(true, down);
     const { uStamp, uHot } = box.material.uniforms, slow = fall.still ? 1 : 1 - Math.exp(-dt * 14);
     uStamp.value += ((down ? 1 : 0) - uStamp.value) * slow;
