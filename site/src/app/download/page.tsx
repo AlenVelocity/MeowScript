@@ -18,7 +18,7 @@ const LATEST = `${RELEASES}/latest/download`;
 const build = (id: BuildId, chip: string, file: string) => ({ id, chip, file, href: `${LATEST}/${file}` });
 
 const systems: System[] = [
-  { name: "Windows", builds: [build("windows", "x64", "meowscript-x86_64-pc-windows-msvc.zip")] },
+  { name: "Windows", builds: [build("windows", "x64", "meowscript-x86_64-pc-windows-gnu.zip")] },
   {
     name: "macOS",
     builds: [
