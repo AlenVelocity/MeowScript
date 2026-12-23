@@ -49,7 +49,7 @@ All numbers are 64-bit floats. Whole numbers print without a decimal point. Divi
 
 ### Whiskers
 
-Strings use double quotes and understand `\n`, `\t`, `\"`, `\\`, and `\u{1F431}`. They may span lines.
+Strings use double quotes and understand `\n`, `\t`, `\"`, `\\`, and `\u{1F431}`. They may span lines. A string can hold up to 256 MB.
 
 `+` joins whiskers with anything, converting the other side the way `meow` would print it. `*` repeats.
 
@@ -58,6 +58,13 @@ purr("cats: " + 3);        // cats: 3
 purr("=^.^= " * 3);        // =^.^= =^.^= =^.^=
 purr("meow"[0]);           // m
 purr("meow"[-1]);          // w
+```
+
+Backticks make whiskers with values in them. Anything can go inside `${ }`, and is written the way `meow` would print it. For the characters themselves, write `` \` `` and `\$`.
+
+```meow
+scratch cat = { name: "Tom", lives: 9 };
+purr(`${cat's name} has ${cat's lives - 1} lives left`);    // Tom has 8 lives left
 ```
 
 ### Furrballs
@@ -86,6 +93,8 @@ amew cat's age = 4;
 purr("age" ~ cat);          // purrfect
 ```
 
+A keyword can be a key too, as in `{ tail: "fluffy" }` and `cat's tail`.
+
 ## Variables
 
 `scratch` declares a variable in the current scope. `amew` changes one that already exists, searching outward through enclosing scopes. Using `amew` on a name that was never scratched is an error, and so is reading one, with a *did you mean* hint when there's a close match.
@@ -100,6 +109,15 @@ purr(lives);                   // 8
 ```
 
 Blocks, loops, and pawction calls each open a new scope.
+
+To change a variable by some amount, put the operator in front of the `=`. This works with `+ - * / % & | ^ << >>`, and with keys and indexes as well.
+
+```meow
+scratch cat = { naps: 2, toys: ["yarn"] };
+amew cat's naps += 1;
+amew cat's toys[0] += " ball";
+purr(cat);                     // {naps: 3, toys: ["yarn ball"]}
+```
 
 ## Operators
 
@@ -121,6 +139,8 @@ From loosest to tightest binding. Operators on the same row are applied left to 
 | `f(x)` `a[i]` `a's b` | call, index, property |
 
 This is the ordering Python and Rust use, so `6 & 3 == 2` means `(6 & 3) == 2`.
+
+The bitwise operators and shifts drop any fraction and work on 64-bit integers. A number too big for that is an error, and so is a shift by less than 0 or more than 63.
 
 `~` works on all three containers: `2 ~ [1, 2]`, `"age" ~ cat`, and `"ow" ~ "meow"`.
 
@@ -145,6 +165,24 @@ purrhaps hour < 6 {
 ```meow
 scratch mood = purrhaps fed { "purring" } meowtually { "plotting" };
 ```
+
+### Sniffing
+
+`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
+
+```meow
+pawction sound(animal) {
+    tail sniff animal {
+        "cat", "kitten" { "meow" }
+        "cow" { "moo" }
+        meowtually { "..." }
+    };
+}
+
+purr(sound("kitten"), sound("fox"));    // meow ...
+```
+
+Like `purrhaps`, it's an expression. If nothing matches and there's no `meowtually`, it gives `mew`.
 
 ## Loops
 
@@ -205,7 +243,37 @@ next(); next();
 purr(next());    // 3
 ```
 
-Calling with the wrong number of arguments is an error. So is nesting calls more than a thousand deep, which usually means a recursion with no way out.
+A parameter can have a default, which is used when a call leaves that argument out. It is worked out again for each call, and may use the parameters before it. Parameters with a default come after the ones without.
+
+```meow
+pawction feed(name, grams = 40, who = `for ${name}`) {
+    purr(grams, "grams", who);
+}
+
+feed("Tom");          // 40 grams for Tom
+feed("Luna", 25);     // 25 grams for Luna
+```
+
+Calling with the wrong number of arguments is an error. So is nesting calls more than ten thousand deep, which usually means a recursion with no way out.
+
+### Pawctions in objects
+
+A pawction that is called through an object finds that object in `self`.
+
+```meow
+scratch cat = {
+    name: "Tom",
+    lives: 9,
+    fall: pawction() {
+        amew self's lives -= 1;
+        tail `${self's name} has ${self's lives} lives left`;
+    },
+};
+
+purr(cat's fall());    // Tom has 8 lives left
+```
+
+`self` depends on the call, not on where the pawction was written. After `scratch luna = { name: "Luna", lives: 3, fall: cat's fall };`, calling `luna's fall()` is about Luna. A pawction written inside another one shares its `self`, so you can use it in what you pass to `map` or `each`. Anywhere else, `self` is an error.
 
 ## Pawckages
 
@@ -218,7 +286,7 @@ pawckage "nya:catculator";
 purr(map(range(5), pawction(n) { round(sqrt(n)) }));
 ```
 
-Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off.
+Any `.meow` file is also a pawckage. Everything `scratch`ed or declared at its top level becomes available to whoever imports it. Paths are relative to the importing file, and the `.meow` can be left off. A file runs once, however many others import it, so they share its furrballs, objects and pawctions. A name that holds a number, whiskers or a boolean is copied when you import it: if the file changes it later, you keep the value you got. Two files can't import each other.
 
 ```meow
 pawckage "./lib/kitty_math";
@@ -226,6 +294,105 @@ purr(lives_left(2));
 ```
 
 File pawckages need a filesystem, so they work from the command line but not in the browser playground.
+
+## JSON, HTTP, patterns and dates
+
+### JSON with nya:jsonya
+
+`from_json(text)` reads one JSON value. Objects keep their key order, and a repeated key keeps its last value. Numbers have the same precision as any number in MeowScript, so keep long IDs in quotes. Between backticks, JSON needs no `\"`.
+
+```meow
+pawckage "nya:jsonya";
+
+scratch bowl = from_json(`{ "flavour": "tuna", "full": false }`);
+amew bowl's full = purrfect;
+purr(to_json(bowl));       // {"flavour":"tuna","full":true}
+purr(to_json(bowl, 2));    // the same over several lines, indented by 2
+```
+
+JSON has no pawctions, no infinity, and no way for a furrball to hold itself, so writing one of those is an error.
+
+### HTTP with nya:prowl
+
+`fetch(url)` gets a page over HTTP or HTTPS and waits for it. It works on the command line. The playground has no network access.
+
+```meow
+pawckage "nya:prowl";
+pawckage "nya:jsonya";
+
+curious {
+    scratch reply = fetch("https://api.github.com/repos/rust-lang/rust");
+    scratch repo = from_json(reply's body);
+    purr(`${repo's full_name} has ${repo's stargazers_count} stars`);
+} caught err {
+    purr("No luck:", err's message);
+}
+```
+
+What comes back has a `status`, `ok` (whether the status is 200 to 299), `headers` and a `body` of UTF-8 text. Header names are in lowercase, as in `reply's headers["content-type"]`. If a header came more than once, its values are joined with commas.
+
+A second argument says more about the request:
+
+| Key | What it does |
+| --- | --- |
+| `method` | `"GET"` unless you say otherwise, or `"POST"` if there is a body |
+| `headers` | an object of whiskers |
+| `body` | whiskers, sent as they are, or an object or furrball, sent as JSON |
+| `timeout` | how many milliseconds to wait, 30,000 by default |
+
+A 404 is an answer like any other, so check `ok`. These are errors of the kind `"io"`: no connection, too slow, more than five redirects, or a body that isn't UTF-8.
+
+Redirects work as in a browser. After a 307 or 308, the next request is the same as yours. After a 303 it is a `GET` without the body, unless yours was a `HEAD`. A `POST` also becomes a `GET` after a 301 or 302. Another site doesn't get your `authorization` and `cookie` headers.
+
+### Regular expressions with nya:hunt
+
+Give the text first and the pattern second. `regex_test` says whether it matches, `regex_find` gives the first match or `mew`, and `regex_all` gives a furrball of all of them.
+
+```meow
+pawckage "nya:hunt";
+
+scratch hit = regex_find("🐾 cat 12", "cat (?<id>\\d+)");
+purr(hit's text, hit's index);                // cat 12 2
+purr(hit's named's id, hit's groups[1]);      // 12 12
+purr(regex_split("a, b;c", "[,;] *"));        // ["a", "b", "c"]
+```
+
+`index` counts characters. `groups[0]` is the whole match, `groups[1]` the first group, and so on. A group that took no part is `mew`.
+
+`regex_replace` puts whiskers in place of every match, exactly as they are. Give it a pawction instead to build them from the match:
+
+```meow
+pawckage "nya:hunt";
+
+purr(regex_replace("a1b2", "\\d", "#"));     // a#b#
+purr(regex_replace("Tom Cat", "(\\w+) (\\w+)", pawction(m) {
+    `${m's groups[2]}, ${m's groups[1]}`
+}));                                         // Cat, Tom
+```
+
+Write each backslash twice in whiskers. Patterns use the [regex-lite syntax](https://docs.rs/regex-lite/latest/regex_lite/#syntax): `\w`, `\d` and `(?i)` only know ASCII letters and digits, and there are no backreferences or lookarounds.
+
+### Dates with nya:meowment
+
+A date is a number: the milliseconds since the start of 1970 in UTC, as `now()` in `nya:clawtility` gives them.
+
+```meow
+pawckage "nya:meowment";
+
+scratch t = parse_date("2024-02-29T23:30:00-02:00");
+purr(format_date(t));                       // 2024-03-01T01:30:00.000Z
+purr(format_date(t, "%A %d %B, %H:%M"));    // Friday 01 March, 01:30
+
+scratch parts = date_parts(t);
+amew parts's hour = 9;
+purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));    // 2024-03-01 09:30
+```
+
+`parse_date` reads ISO dates, with or without a time. Without a time zone, they are in UTC. `date_parts` gives `year`, `month`, `day`, `hour`, `minute`, `second`, `millisecond` and `weekday`. Months start at 1, and so does the week, with Monday. `make_date` goes the other way. It needs the year, month and day, and takes the rest as zero. Years go from 0 to 9999.
+
+`format_date` writes ISO text, or follows a format: `%Y`, `%m`, `%d`, `%H`, `%M` and `%S` for the numbers, `%A` and `%B` for the names of the day and month, and [more](https://docs.rs/chrono/latest/chrono/format/strftime/).
+
+Pass `purrfect` as the last argument of `date_parts`, `make_date` or `format_date` to use the time zone of the computer. When the clocks go back, an hour happens twice, and `make_date` picks the first. When they go forward, the hour that is skipped is an error.
 
 ## Errors
 
@@ -239,7 +406,71 @@ Furbidden! type error: `-` doesn't work between whiskers and a number
    |             ^^^^^^^^^^
 ```
 
-The exclamation tells you the kind: *Meowch!* for syntax, *Meow-sterious!* for an unknown name, *Furbidden!* for a type mismatch, *Paws off!* for the wrong number of arguments, *Lost kitten!* for a pawckage that can't be found, *Scratched!* for file trouble, and *Hiss!* for everything else at run time.
+An error inside a pawction also says how the program got there, one line for each call, and an error in a pawckage points into that file:
+
+```
+Hiss! runtime error: can't divide by zero
+  --> lib/bowls.meow:2:10
+   |
+ 2 |     tail food / cats;
+   |          ^^^^^^^^^^^
+   = in `share`, called at dinner.meow:3:6
+```
+
+The exclamation tells you the kind: *Meowch!* for syntax, *Meow-sterious!* for an unknown name, *Furbidden!* for a type mismatch, *Paws off!* for the wrong number of arguments, *Lost kitten!* for a pawckage that can't be found, *Scratched!* for file trouble, *Hiss!* for everything else at run time, and *Yowl!* for a `yowl` that nothing caught.
+
+## Catching errors
+
+`curious` runs a block. If something in it goes wrong, the rest of the block is skipped and the `caught` block runs instead, with the error in the name you give after `caught`.
+
+```meow
+curious {
+    scratch n = "nine" - 1;
+    meow("never printed");
+} caught err {
+    meow(err's kind, "error on line", err's line + ":", err's message);
+}
+```
+
+An error from the interpreter arrives as an object with four keys:
+
+| Key | What it holds |
+| --- | --- |
+| `kind` | `"name"`, `"type"`, `"arity"`, `"import"`, `"io"` or `"runtime"` |
+| `message` | what went wrong, in the words the error would print |
+| `line` | the line where it happened |
+| `file` | the file that line is in, or `mew` in the playground and at the prompt |
+
+The whole file is read before any of it runs, so a syntax error in it stops the program before `curious` gets a chance.
+
+`yowl` raises trouble of your own. It takes any value, and `caught` receives that value unchanged.
+
+```meow
+pawction feed(grams) {
+    purrhaps grams > 80 {
+        yowl { reason: "too much kibble", grams };
+    }
+    meow("Serving", grams, "grams");
+}
+
+curious {
+    feed(40);
+    feed(200);
+} caught problem {
+    meow("Refused", problem's grams, "grams:", problem's reason);
+}
+```
+
+If yours has a `message` too, one `caught` can treat both alike. Leave out the name when you don't need it. `curious` is also an expression, so it can supply a value for when something fails:
+
+```meow
+pawction share(food, cats) { food / cats }
+
+scratch each_gets = curious { share(100, 0) } caught { 0 };
+purr(each_gets);    // 0
+```
+
+A `yowl` that nothing catches stops the program with *Yowl!* and the value, like any other error. `tail`, `hiss`, and `continue` pass through a `curious` block untouched. An error inside `caught` goes to the next `curious` out, if there is one. To pass on an error that you don't want to handle, `yowl` it again.
 
 ## The command line
 
@@ -250,8 +481,27 @@ cargo install --git https://github.com/AlenVelocity/MeowScript meowscript-cli
 
 meowscript                   # start the REPL
 meowscript hello.meow        # run a file
+meowscript hello.meow a b    # run it with arguments, which args() returns
 meowscript eval "1 + 2"      # evaluate a snippet
 meowscript packages          # list the nya: pawckages
 ```
 
 The REPL keeps reading lines while a block is open, prints the value of each expression, and leaves when you type `scram`.
+
+`args` is in `nya:clawtility`. A file may start with a `#!/usr/bin/env meowscript` line, so you can make it executable and run it by name.
+
+## Limits
+
+A program that asks for too much gets an error instead of taking the computer down with it.
+
+| What | At most |
+| --- | --- |
+| Calls inside calls | 10,000 |
+| Brackets, blocks and other parts inside each other | about 200, or 60 in the playground |
+| JSON inside JSON | the same |
+| Values that `from_json` reads from one text | 10 million |
+| Matches from one `regex_all` | 1 million, or fewer if the pattern has more than nine groups |
+| Pawckages importing pawckages | 32 |
+| Whiskers, and so a page from `fetch` | 256 MB |
+| Numbers from one `range`, or pieces from one `split`, `chars` or `regex_split` | 10 million |
+| Built-ins calling pawctions that call built-ins, such as `map` in `map` | the stack there is; 40 in the playground |

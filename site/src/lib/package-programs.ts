@@ -37,4 +37,25 @@ meow(choice(plans));
 
 write_file("diary.txt", "Dear diary, no.");
 `,
+  "nya:hunt": `pawckage "nya:hunt";
+
+meow(regex_replace("Good dog. Best dog.", "dog", "cat"));
+`,
+  "nya:jsonya": `pawckage "nya:jsonya";
+
+scratch cat = { sorry: clawful };
+
+purr(to_json(cat));
+`,
+  "nya:meowment": `pawckage "nya:meowment";
+pawckage "nya:clawtility";
+
+scratch today = format_date(now(), "%A", purrfect);
+meow(\`\${today} is for naps\`);
+`,
+  "nya:prowl": `pawckage "nya:prowl";
+
+scratch reply = fetch("https://example.com");
+meow(reply's status);
+`,
 };

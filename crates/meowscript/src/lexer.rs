@@ -1,3 +1,4 @@
+use crate::ast::BinaryOp;
 use crate::error::{Error, Result};
 use crate::span::Span;
 use crate::token::{Token, TokenKind};
@@ -6,6 +7,7 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>> {
     Lexer {
         src: source,
         pos: 0,
+        templates: Vec::new(),
     }
     .run()
 }
@@ -13,11 +15,19 @@ pub fn tokenize(source: &str) -> Result<Vec<Token>> {
 struct Lexer<'a> {
     src: &'a str,
     pos: usize,
+    /// The templates that the current spot is inside a `${` of: where each starts, and how many
+    /// `{` are open since its `${`.
+    templates: Vec<(usize, usize)>,
 }
 
 impl<'a> Lexer<'a> {
     fn run(mut self) -> Result<Vec<Token>> {
         let mut tokens = Vec::new();
+        self.eat('\u{FEFF}');
+        if self.src[self.pos..].starts_with("#!") {
+            let rest = &self.src[self.pos..];
+            self.pos += rest.find('\n').unwrap_or(rest.len());
+        }
         loop {
             self.skip_trivia()?;
             let start = self.pos;
@@ -30,11 +40,27 @@ impl<'a> Lexer<'a> {
             };
             let kind = match c {
                 '"' => self.string()?,
+                '`' => {
+                    self.bump();
+                    self.template(start, true)?
+                }
+                '}' if matches!(self.templates.last(), Some((_, 0))) => {
+                    self.bump();
+                    let (opened, _) = self.templates.pop().expect("there is one");
+                    self.template(opened, false)?
+                }
                 '\'' => self.possessive()?,
                 c if c.is_ascii_digit() => self.number()?,
                 c if is_ident_start(c) => self.ident(),
                 _ => self.punct()?,
             };
+            if let Some((_, open)) = self.templates.last_mut() {
+                match kind {
+                    TokenKind::LBrace => *open += 1,
+                    TokenKind::RBrace => *open -= 1,
+                    _ => {}
+                }
+            }
             tokens.push(Token {
                 kind,
                 span: Span::new(start, self.pos),
@@ -167,46 +193,69 @@ impl<'a> Lexer<'a> {
         self.bump();
         let mut text = String::new();
         loop {
-            let Some(c) = self.bump() else {
-                return Err(Error::syntax(
-                    "this string never closes; it needs a closing `\"`",
-                    Span::new(start, self.pos),
-                )
-                .incomplete());
-            };
-            match c {
-                '"' => return Ok(TokenKind::Str(text)),
-                '\\' => {
-                    let escape_start = self.pos - 1;
-                    let Some(e) = self.bump() else {
-                        return Err(Error::syntax(
-                            "this string never closes; it needs a closing `\"`",
-                            Span::new(start, self.pos),
-                        )
-                        .incomplete());
-                    };
-                    match e {
-                        'n' => text.push('\n'),
-                        't' => text.push('\t'),
-                        'r' => text.push('\r'),
-                        '0' => text.push('\0'),
-                        '\\' => text.push('\\'),
-                        '"' => text.push('"'),
-                        '\'' => text.push('\''),
-                        'u' => text.push(self.unicode_escape(escape_start)?),
-                        other => {
-                            return Err(Error::syntax(
-                                format!(
-                                    "`\\{other}` is not an escape I know; try \\n, \\t, \\\", \\\\ or \\u{{…}}"
-                                ),
-                                Span::new(escape_start, self.pos),
-                            ));
-                        }
-                    }
-                }
-                c => text.push(c),
+            match self.bump() {
+                Some('"') => return Ok(TokenKind::Str(text)),
+                Some('\\') => text.push(self.escape(start, '"')?),
+                Some(c) => text.push(c),
+                None => return Err(self.never_closes(start, '"')),
             }
         }
+    }
+
+    /// The text of a template up to its next `${` or its end. `start` is where the template is.
+    fn template(&mut self, start: usize, first: bool) -> Result<TokenKind> {
+        let mut text = String::new();
+        loop {
+            match self.bump() {
+                Some('`') if first => return Ok(TokenKind::Str(text)),
+                Some('`') => return Ok(TokenKind::TemplateEnd(text)),
+                Some('$') if self.eat('{') => {
+                    self.templates.push((start, 0));
+                    return Ok(match first {
+                        true => TokenKind::TemplateStart(text),
+                        false => TokenKind::TemplateMiddle(text),
+                    });
+                }
+                Some('\\') => text.push(self.escape(start, '`')?),
+                Some(c) => text.push(c),
+                None => return Err(self.never_closes(start, '`')),
+            }
+        }
+    }
+
+    fn never_closes(&self, start: usize, quote: char) -> Error {
+        Error::syntax(
+            format!(
+                "this string never closes; it needs a closing {}",
+                shown(quote)
+            ),
+            Span::new(start, self.pos),
+        )
+        .incomplete()
+    }
+
+    /// What comes after a `\` in the string that starts at `start`.
+    fn escape(&mut self, start: usize, quote: char) -> Result<char> {
+        let escape_start = self.pos - 1;
+        Ok(match self.bump() {
+            Some('n') => '\n',
+            Some('t') => '\t',
+            Some('r') => '\r',
+            Some('0') => '\0',
+            Some('u') => self.unicode_escape(escape_start)?,
+            Some(c @ ('\\' | '"' | '\'')) => c,
+            Some(c @ ('`' | '$')) if quote == '`' => c,
+            Some(other) => {
+                let more = if quote == '`' { ", \\`, \\$" } else { ", \\\"" };
+                return Err(Error::syntax(
+                    format!(
+                        "`\\{other}` is not an escape I know; try \\n, \\t{more}, \\\\ or \\u{{…}}"
+                    ),
+                    Span::new(escape_start, self.pos),
+                ));
+            }
+            None => return Err(self.never_closes(start, quote)),
+        })
     }
 
     fn unicode_escape(&mut self, escape_start: usize) -> Result<char> {
@@ -246,6 +295,18 @@ impl<'a> Lexer<'a> {
         ))
     }
 
+    /// `+=` if a `=` comes next, and `+` if not.
+    fn with_assign(&mut self, op: BinaryOp, plain: TokenKind) -> TokenKind {
+        // `a &== b` is a slip for `a & == b`, which is reported better as that.
+        match self.peek() == Some('=') && self.peek_at(1) != Some('=') {
+            true => {
+                self.bump();
+                TokenKind::AssignWith(op)
+            }
+            false => plain,
+        }
+    }
+
     fn punct(&mut self) -> Result<TokenKind> {
         let start = self.pos;
         let c = self
@@ -256,22 +317,22 @@ impl<'a> Lexer<'a> {
             '=' => TokenKind::Assign,
             '!' if self.eat('=') => TokenKind::NotEq,
             '!' => TokenKind::Bang,
-            '<' if self.eat('<') => TokenKind::Shl,
+            '<' if self.eat('<') => self.with_assign(BinaryOp::Shl, TokenKind::Shl),
             '<' if self.eat('=') => TokenKind::LtEq,
             '<' => TokenKind::Lt,
-            '>' if self.eat('>') => TokenKind::Shr,
+            '>' if self.eat('>') => self.with_assign(BinaryOp::Shr, TokenKind::Shr),
             '>' if self.eat('=') => TokenKind::GtEq,
             '>' => TokenKind::Gt,
             '&' if self.eat('&') => TokenKind::AndAnd,
-            '&' => TokenKind::Amp,
+            '&' => self.with_assign(BinaryOp::BitAnd, TokenKind::Amp),
             '|' if self.eat('|') => TokenKind::OrOr,
-            '|' => TokenKind::Pipe,
-            '+' => TokenKind::Plus,
-            '-' => TokenKind::Minus,
-            '*' => TokenKind::Star,
-            '/' => TokenKind::Slash,
-            '%' => TokenKind::Percent,
-            '^' => TokenKind::Caret,
+            '|' => self.with_assign(BinaryOp::BitOr, TokenKind::Pipe),
+            '+' => self.with_assign(BinaryOp::Add, TokenKind::Plus),
+            '-' => self.with_assign(BinaryOp::Sub, TokenKind::Minus),
+            '*' => self.with_assign(BinaryOp::Mul, TokenKind::Star),
+            '/' => self.with_assign(BinaryOp::Div, TokenKind::Slash),
+            '%' => self.with_assign(BinaryOp::Rem, TokenKind::Percent),
+            '^' => self.with_assign(BinaryOp::BitXor, TokenKind::Caret),
             '~' => TokenKind::Tilde,
             '(' => TokenKind::LParen,
             ')' => TokenKind::RParen,
@@ -293,6 +354,14 @@ impl<'a> Lexer<'a> {
     }
 }
 
+/// A quote mark in a message, where names go between backticks.
+fn shown(quote: char) -> &'static str {
+    match quote {
+        '`' => "backtick (`)",
+        _ => "`\"`",
+    }
+}
+
 fn is_ident_start(c: char) -> bool {
     c == '_' || c.is_alphabetic()
 }
@@ -304,6 +373,15 @@ fn is_ident_continue(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_byte_order_mark_and_a_shebang_line_are_skipped() {
+        let tokens = tokenize("\u{FEFF}#!/usr/bin/env meowscript\nmew").unwrap();
+        assert_eq!(tokens[0].kind, TokenKind::Mew);
+        assert_eq!(tokens[0].span, Span::new(29, 32));
+        assert_eq!(tokenize("#!meow").unwrap().len(), 1);
+        assert!(tokenize("mew #!").is_err());
+    }
 
     fn kinds(src: &str) -> Vec<TokenKind> {
         tokenize(src).unwrap().into_iter().map(|t| t.kind).collect()

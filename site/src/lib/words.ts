@@ -21,8 +21,8 @@ export const words: Word[] = [
     cat: "amew",
     human: "set",
     does: "Change it.",
-    example: "amew lives = lives - 1;",
-    program: 'scratch lives = 9;\namew lives = lives - 1;\n\nmeow("Fell off the fridge.", lives, "left");\n',
+    example: "amew lives -= 1;",
+    program: 'scratch lives = 9;\namew lives -= 1;\n\nmeow("Fell off the fridge.", lives, "left");\n',
   },
   {
     cat: "pawction",
@@ -53,12 +53,20 @@ export const words: Word[] = [
     program: 'scratch hungry = clawful;\n\npurrhaps hungry {\n    meow("feed me");\n} meowtually {\n    meow("feed me anyway");\n}\n',
   },
   {
+    cat: "sniff",
+    human: "switch",
+    does: "Check it against a few things at once.",
+    example: 'sniff it { "tuna" { eat() } }',
+    program:
+      'scratch bowl = "salad";\n\nsniff bowl {\n    "tuna", "salmon" { meow("Acceptable."); }\n    "kibble" { meow("Again?"); }\n    meowtually { meow("That is not food."); }\n}\n',
+  },
+  {
     cat: "furrever",
     human: "loop",
     does: "Loop. It stops if you give it a condition.",
-    example: "furrever lives > 0 { amew lives = lives - 1; }",
+    example: "furrever lives > 0 { amew lives -= 1; }",
     program:
-      'scratch lives = 9;\n\nfurrever lives > 0 {\n    meow("Knocked something over.", lives, "lives left");\n    amew lives = lives - 1;\n}\n',
+      'scratch lives = 9;\n\nfurrever lives > 0 {\n    meow("Knocked something over.", lives, "lives left");\n    amew lives -= 1;\n}\n',
   },
   {
     cat: "fur ~",
@@ -74,6 +82,28 @@ export const words: Word[] = [
     example: "purrhaps tired { hiss; }",
     program:
       'fur minute ~ 60 {\n    purrhaps minute % 2 == 1 { continue; }\n    purrhaps minute > 6 { hiss; }\n    meow("minute", minute, "of being petted");\n}\nmeow("Enough.");\n',
+  },
+  {
+    cat: "curious",
+    human: "try",
+    does: "Try it. It might break.",
+    example: "curious { push(vase); }",
+    program: 'curious {\n    scratch pieces = "vase" / 2;\n    meow(pieces);\n} caught {\n    meow("It was like that already.");\n}\n',
+  },
+  {
+    cat: "caught",
+    human: "catch",
+    does: "What to do when it did.",
+    example: "caught err { meow(err's message); }",
+    program: 'curious {\n    scratch each = 3 / 0;\n} caught err {\n    meow("Line", err\'s line + ":", err\'s message);\n}\n',
+  },
+  {
+    cat: "yowl",
+    human: "throw",
+    does: "Make it somebody else's problem.",
+    example: 'yowl "The bowl is empty.";',
+    program:
+      'pawction dinner(bowl) {\n    purrhaps length(bowl) == 0 { yowl "The bowl is empty."; }\n    meow("Fine.");\n}\n\ncurious {\n    dinner([]);\n} caught noise {\n    meow(noise);\n}\n',
   },
   {
     cat: "purrfect",
@@ -106,9 +136,9 @@ export const words: Word[] = [
   {
     cat: "whiskers",
     human: "string",
-    does: "Text.",
-    example: '"meow"',
-    program: 'scratch whiskers = "meow";\n\nmeow(whiskers * 3, "-", length(whiskers), "whiskers long");\n',
+    does: "Text. Backticks have room for a value.",
+    example: '"meow"  `${lives} lives`',
+    program: 'scratch whiskers = "meow";\n\nmeow(`${whiskers} has ${length(whiskers)} whiskers`);\n',
   },
   {
     cat: "furrball",
@@ -123,6 +153,13 @@ export const words: Word[] = [
     does: "A property of something.",
     example: "cat's name",
     program: 'scratch cat = { name: "Whiskers", lives: 9 };\n\nmeow(cat\'s name, "has", cat\'s lives, "lives");\n',
+  },
+  {
+    cat: "self",
+    human: "this",
+    does: "Whoever is being asked.",
+    example: "purr(self's name);",
+    program: 'scratch cat = {\n    name: "Luna",\n    greet: pawction() { meow("I am", self\'s name); },\n};\n\ncat\'s greet();\n',
   },
   {
     cat: "pawckage",

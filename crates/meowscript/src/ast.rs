@@ -1,4 +1,5 @@
 use crate::span::Span;
+use crate::text::Str;
 use std::fmt;
 use std::rc::Rc;
 
@@ -15,7 +16,7 @@ pub struct Block {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ident {
-    pub name: Rc<str>,
+    pub name: Str,
     pub span: Span,
 }
 
@@ -31,9 +32,11 @@ pub enum StmtKind {
         name: Ident,
         value: Expr,
     },
-    /// `target` is an `Ident`, `Index`, or `Member` expression; the parser checks.
+    /// `target` is an `Ident`, `Index`, or `Member` expression; the parser checks. `op` is the
+    /// `+` of `+=`.
     Assign {
         target: Expr,
+        op: Option<BinaryOp>,
         value: Expr,
     },
     Return {
@@ -58,15 +61,24 @@ pub enum StmtKind {
         iter: Expr,
         body: Block,
     },
+    Throw {
+        value: Expr,
+    },
     Expr(Expr),
 }
 
 /// Shared through `Rc` so closures don't clone the body on every evaluation of a `pawction` expression.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FuncDef {
-    pub name: Option<Rc<str>>,
-    pub params: Vec<Ident>,
+    pub name: Option<Str>,
+    pub params: Vec<Param>,
     pub body: Block,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Param {
+    pub name: Ident,
+    pub default: Option<Expr>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -80,8 +92,12 @@ pub enum ExprKind {
     Null,
     Bool(bool),
     Number(f64),
-    Str(Rc<str>),
-    Ident(Rc<str>),
+    Str(Str),
+    /// The pieces of a `text with ${values}` in order, the text as `Str`.
+    Template(Vec<Expr>),
+    Ident(Str),
+    /// `self`: what a pawction was called through.
+    Itself,
     Array(Vec<Expr>),
     Object(Vec<(Expr, Expr)>),
     Unary {
@@ -98,6 +114,18 @@ pub enum ExprKind {
         then: Block,
         otherwise: Option<Box<Else>>,
     },
+    /// `sniff`. The labels are literals; the parser checks.
+    Switch {
+        subject: Box<Expr>,
+        arms: Vec<SwitchArm>,
+        otherwise: Option<Block>,
+    },
+    /// `curious` and `caught`.
+    Try {
+        body: Block,
+        binding: Option<Ident>,
+        handler: Block,
+    },
     Function(Rc<FuncDef>),
     Call {
         callee: Box<Expr>,
@@ -111,6 +139,12 @@ pub enum ExprKind {
         object: Box<Expr>,
         name: Ident,
     },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwitchArm {
+    pub labels: Vec<Expr>,
+    pub body: Block,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -149,6 +183,42 @@ pub enum BinaryOp {
     In,
 }
 
+/// `a + b + c` is nested on the left as deep as it is long, and dropping it one inside the other
+/// would need as much stack.
+impl Drop for Expr {
+    fn drop(&mut self) {
+        let mut next = self.kind.take_first();
+        while let Some(mut expr) = next {
+            next = expr.kind.take_first();
+        }
+    }
+}
+
+impl ExprKind {
+    /// Takes out the operand that a chain goes on in.
+    fn take_first(&mut self) -> Option<Expr> {
+        let first = match self {
+            ExprKind::Binary { left: first, .. }
+            | ExprKind::Call { callee: first, .. }
+            | ExprKind::Index { object: first, .. }
+            | ExprKind::Member { object: first, .. } => &mut **first,
+            ExprKind::If {
+                otherwise: Some(otherwise),
+                ..
+            } => match &mut **otherwise {
+                Else::If(next) => next,
+                Else::Block(_) => return None,
+            },
+            _ => return None,
+        };
+        let nothing = Expr {
+            kind: ExprKind::Null,
+            span: first.span,
+        };
+        Some(std::mem::replace(first, nothing))
+    }
+}
+
 impl BinaryOp {
     /// Left and right binding powers. Right is one higher so every operator is left-associative.
     pub fn binding_power(self) -> (u8, u8) {
@@ -166,6 +236,24 @@ impl BinaryOp {
             Mul | Div | Rem => 19,
         };
         (base, base + 1)
+    }
+
+    /// How `amew` writes changing something by this, if it can.
+    pub fn assign_symbol(self) -> Option<&'static str> {
+        use BinaryOp::*;
+        Some(match self {
+            Add => "+=",
+            Sub => "-=",
+            Mul => "*=",
+            Div => "/=",
+            Rem => "%=",
+            BitAnd => "&=",
+            BitOr => "|=",
+            BitXor => "^=",
+            Shl => "<<=",
+            Shr => ">>=",
+            Eq | NotEq | Lt | Gt | LtEq | GtEq | And | Or | In => return None,
+        })
     }
 
     pub fn symbol(self) -> &'static str {
@@ -218,6 +306,12 @@ impl fmt::Display for UnaryOp {
 
 impl Expr {
     pub fn ends_with_block(&self) -> bool {
-        matches!(self.kind, ExprKind::If { .. } | ExprKind::Function(_))
+        matches!(
+            self.kind,
+            ExprKind::If { .. }
+                | ExprKind::Switch { .. }
+                | ExprKind::Try { .. }
+                | ExprKind::Function(_)
+        )
     }
 }

@@ -51,6 +51,24 @@ export const examples: Example[] = [
     "source": "// A tour of the nya:whiskers pawckage.\npawckage \"nya:whiskers\";\n\nscratch greeting = \"  meow meow, purr  \";\npurr(\"[\" + trim(greeting) + \"]\");\npurr(upper(trim(greeting)));\npurr(split(trim(greeting), \" \"));\npurr(replace(trim(greeting), \"meow\", \"nya\"));\npurr(starts_with(trim(greeting), \"meow\"), ends_with(trim(greeting), \"purr\"));\npurr(pawrse(\"42\") + 1, pawrse(\"nine\"));\npurr(pad_start(\"7\", 3, \"0\"), \"|\" + pad_end(\"cat\", 6, \".\") + \"|\");\npurr(reverse(\"stressed\"));\npurr(length(\"🐱 cat\"), \"characters\");\n\nfur letter ~ \"cat\" {\n    purr(letter, \"-\", letter * 3);\n}\n"
   },
   {
+    "id": "cats",
+    "file": "cats.meow",
+    "description": "Cats that do things: pawctions in objects, default values, and text with values in it.",
+    "source": "// Cats that do things: pawctions in objects, default values, and text with values in it.\npawction make_cat(name, lives = 9) {\n    tail {\n        name,\n        lives,\n        naps: 0,\n        describe: pawction() {\n            tail `${self's name} has ${self's lives} lives and took ${self's naps} naps`;\n        },\n        // These return the cat, so that another call can follow.\n        nap: pawction(times = 1) {\n            amew self's naps += times;\n            tail self;\n        },\n        fall: pawction() {\n            purrhaps self's lives == 0 {\n                yowl `${self's name} has no lives left to lose`;\n            }\n            amew self's lives -= 1;\n            tail self;\n        },\n    };\n}\n\nscratch cats = [make_cat(\"Tom\"), make_cat(\"Luna\", 1)];\n\nfur cat ~ cats {\n    cat's nap()'s nap(3)'s fall();\n    meow(cat's describe());\n}\n\ncurious {\n    fur cat ~ cats { cat's fall(); }\n} caught problem {\n    meow(\"Stop!\", problem);\n}\n\n// Tom fell again before Luna's trouble stopped the loop.\nfur cat ~ cats { meow(cat's describe()); }\n"
+  },
+  {
+    "id": "curious",
+    "file": "curious.meow",
+    "description": "Catching trouble with curious and caught, and making your own with yowl.",
+    "source": "// Catching trouble with curious and caught, and making your own with yowl.\npawckage \"nya:whiskers\";\n\npawction portion(order) {\n    scratch grams = pawrse(order);\n    purrhaps grams == mew {\n        yowl { reason: \"that isn't a number\", order };\n    }\n    purrhaps grams > 80 {\n        yowl \"that's more kibble than one cat should eat\";\n    }\n    tail grams;\n}\n\nfur order ~ [\"40\", \"lots\", \"200\"] {\n    curious {\n        meow(\"Serving\", portion(order), \"grams\");\n    } caught problem {\n        purrhaps furreal problem == \"object\" {\n            meow(\"Can't serve\", problem's order + \":\", problem's reason);\n        } meowtually {\n            meow(\"Can't serve\", order + \":\", problem);\n        }\n    }\n}\n\n// Mistakes the interpreter finds arrive as an object with a kind, a message, and a line.\ncurious {\n    scratch bowl = \"full\";\n    amew bowl = bowl - 1;\n} caught err {\n    purr(err's kind, \"error on line\", err's line + \":\", err's message);\n}\n\n// Leave out the name after caught when you don't need it.\ncurious {\n    yowl \"the vase is on the floor\";\n} caught {\n    meow(\"Nothing to see here.\");\n}\n"
+  },
+  {
+    "id": "sightings",
+    "file": "sightings.meow",
+    "description": "Reads what a trail camera saw. On the command line, give it a URL to read a live feed.",
+    "source": "// Reads what a trail camera saw. On the command line, give it a URL to read a live feed.\npawckage \"nya:clawtility\";\npawckage \"nya:jsonya\";\npawckage \"nya:prowl\";\npawckage \"nya:hunt\";\npawckage \"nya:meowment\";\n\nscratch saved = `[\n    { \"at\": \"2024-02-29T23:30:00-02:00\", \"note\": \"cat: Pepper\" },\n    { \"at\": \"2024-03-02T06:15:00Z\", \"note\": \"a hedgehog, probably\" },\n    { \"at\": \"2024-03-02T21:05:00Z\", \"note\": \"cat: Tom, carrying a sock\" }\n]`;\n\npawction read_feed() {\n    purrhaps length(args()) == 0 { tail saved; }\n    scratch reply = fetch(args()[0]);\n    // With a message, `caught` can treat it like any other error.\n    purrhaps !reply's ok { yowl { message: `the camera answered ${reply's status}` }; }\n    tail reply's body;\n}\n\ncurious {\n    fur seen ~ from_json(read_feed()) {\n        scratch cat = regex_find(seen's note, \"cat: (?<name>\\\\w+)\");\n        purrhaps cat {\n            scratch at = format_date(parse_date(seen's at), \"%a %d %b, %H:%M\");\n            purr(`${at}: ${cat's named's name}`);\n        }\n    }\n} caught err {\n    purr(\"Couldn't read the feed:\", err's message);\n}\n"
+  },
+  {
     "id": "toy",
     "file": "toy.meow",
     "description": "Random choices from the nya:rundamn pawckage.",

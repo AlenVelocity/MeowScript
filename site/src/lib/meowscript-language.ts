@@ -11,6 +11,7 @@ export const KEYWORDS = [
   "pawction",
   "purrhaps",
   "meowtually",
+  "sniff",
   "tail",
   "pawckage",
   "purrfect",
@@ -21,12 +22,16 @@ export const KEYWORDS = [
   "fur",
   "hiss",
   "continue",
+  "curious",
+  "caught",
+  "yowl",
+  "self",
 ] as const;
 
 const KEYWORD_SET = new Set<string>(KEYWORDS);
 const ATOMS = new Set(["purrfect", "clawful", "mew"]);
 
-const OPERATORS = ["<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "=", "<", ">", "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"];
+const OPERATORS = ["<<=", ">>=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "=", "<", ">", "+", "-", "*", "/", "%", "!", "&", "|", "^", "~"];
 
 export type TokenKind =
   | "keyword"
@@ -50,11 +55,15 @@ export interface Token {
 export interface TokenizerState {
   inBlockComment: boolean;
   inString: boolean;
+  /** In the text of a template, outside of any `${ }`. */
+  inTemplate: boolean;
+  /** How many braces are open in each `${ }` that isn't closed yet, the outermost first. */
+  holes: number[];
   afterPossessive: boolean;
 }
 
 export function initialState(): TokenizerState {
-  return { inBlockComment: false, inString: false, afterPossessive: false };
+  return { inBlockComment: false, inString: false, inTemplate: false, holes: [], afterPossessive: false };
 }
 
 const IDENT_START = /[\p{L}_]/u;
@@ -75,6 +84,24 @@ function scanString(line: string, pos: number): [number, boolean] {
   return [line.length, false];
 }
 
+/** The text of a template from `pos`, or the end of that text: a backtick or a `${`. */
+function scanTemplate(line: string, pos: number, state: TokenizerState): [TokenKind, number] {
+  if (line.startsWith("${", pos)) {
+    state.inTemplate = false;
+    state.holes.push(0);
+    return ["punctuation", pos + 2];
+  }
+  let i = pos;
+  while (i < line.length && !line.startsWith("${", i)) {
+    if (line[i] === "`") {
+      state.inTemplate = false;
+      return ["string", i + 1];
+    }
+    i += line[i] === "\\" ? 2 : 1;
+  }
+  return ["string", Math.min(i, line.length)];
+}
+
 export function nextToken(line: string, pos: number, state: TokenizerState): [TokenKind, number] {
   if (state.inBlockComment) {
     const close = line.indexOf("*/", pos);
@@ -87,6 +114,8 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
     state.inString = !closed;
     return ["string", end];
   }
+
+  if (state.inTemplate) return scanTemplate(line, pos, state);
 
   const c = line[pos];
 
@@ -106,12 +135,18 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
     return ["comment", close + 2];
   }
 
+  const isProperty = state.afterPossessive;
   state.afterPossessive = false;
 
   if (c === '"') {
     const [end, closed] = scanString(line, pos + 1);
     state.inString = !closed;
     return ["string", end];
+  }
+
+  if (c === "`") {
+    state.inTemplate = true;
+    return ["string", pos + 1];
   }
 
   if (/\d/.test(c)) {
@@ -132,9 +167,8 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
     let i = pos + 1;
     while (i < line.length && IDENT.test(line[i])) i++;
     const word = line.slice(pos, i);
-    // The name after `'s` is a property, never a keyword.
-    const wasProperty = line.slice(Math.max(0, pos - 2), pos) === "'s";
-    if (wasProperty) return ["property", i];
+    // The name after `'s` is a property, never a keyword, and so is a key in an object.
+    if (isProperty || /^(?:\s|\/\*.*?\*\/)*:/.test(line.slice(i))) return ["property", i];
     if (ATOMS.has(word)) return ["atom", i];
     if (KEYWORD_SET.has(word)) return ["keyword", i];
     let j = i;
@@ -144,6 +178,13 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
 
   for (const op of OPERATORS) {
     if (line.startsWith(op, pos)) return ["operator", pos + op.length];
+  }
+
+  const hole = state.holes.length - 1;
+  if (hole >= 0 && c === "{") state.holes[hole]++;
+  if (hole >= 0 && c === "}" && state.holes[hole]-- === 0) {
+    state.holes.pop();
+    state.inTemplate = true;
   }
 
   if ("()[]{},:;".includes(c)) return ["punctuation", pos + 1];
@@ -181,7 +222,7 @@ const STYLE_FOR_KIND: Record<TokenKind, string | null> = {
 const meowStream = StreamLanguage.define<TokenizerState>({
   name: "meowscript",
   startState: initialState,
-  copyState: (s) => ({ ...s }),
+  copyState: (s) => ({ ...s, holes: [...s.holes] }),
   token(stream, state) {
     const [kind, end] = nextToken(stream.string, stream.pos, state);
     stream.pos = end > stream.pos ? end : stream.pos + 1;
@@ -189,7 +230,7 @@ const meowStream = StreamLanguage.define<TokenizerState>({
   },
   languageData: {
     commentTokens: { line: "//", block: { open: "/*", close: "*/" } },
-    closeBrackets: { brackets: ["(", "[", "{", '"'] },
+    closeBrackets: { brackets: ["(", "[", "{", '"', "`"] },
   },
 });
 

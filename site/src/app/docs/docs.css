@@ -146,6 +146,13 @@ body:has(.docs) .site-header {
   font-size: 0.9em;
   white-space: nowrap;
 }
+/* Too long for one line of a phone. */
+.docs-text :not(pre) > code[data-long] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 @media (max-width: 359px) {
   .docs-text :not(pre) > code {
     overflow-wrap: anywhere;

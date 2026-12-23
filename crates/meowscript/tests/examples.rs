@@ -97,3 +97,20 @@ fn examples_run_and_match_their_snapshots() {
     assert!(checked > 0, "every example was skipped");
     assert!(failures.is_empty(), "\n{}", failures.join("\n\n"));
 }
+
+/// The largest program there is in MeowScript: a port of TypeScript's scanner, with what
+/// TypeScript makes of the same text.
+#[test]
+fn the_typescript_scanner_agrees_with_typescript() {
+    let path = examples_dir().join("ts_scanner/test/test.meow");
+    let source = std::fs::read_to_string(&path).unwrap();
+    let host = ExampleHost(BufferHost::new());
+    let mut interp = Interpreter::new(host.clone());
+    interp.set_base_dir(path.parent().map(|dir| dir.to_string_lossy().into_owned()));
+    let result = interp.run(&source);
+    let output = host.0.output();
+    if let Err(e) = result {
+        panic!("{output}\n{}", e.render(&source, Some("test.meow")));
+    }
+    assert!(output.ends_with("the same as TypeScript"), "{output}");
+}

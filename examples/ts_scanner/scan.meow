@@ -1,0 +1,42 @@
+// Prints the tokens in a TypeScript or JavaScript file, and what's wrong with them.
+//
+//     meowscript examples/ts_scanner/scan.meow file.ts
+pawckage "nya:clawtility";
+pawckage "nya:furrball";
+pawckage "nya:scratchpad";
+pawckage "nya:whiskers";
+pawckage "./scanner";
+pawckage "./tokens";
+
+pawction print_tokens(path) {
+    scratch text = read_file(path);
+    // Where each line starts. Tokens come in order, so finding a line only ever moves forward.
+    scratch line_starts = [0];
+    scratch offset = 0;
+    fur line ~ split(text, "\n") {
+        amew offset = offset + length(line) + 1;
+        push(line_starts, offset);
+    }
+    scratch line = 0;
+    pawction place(at) {
+        furrever line_starts[line] > at { amew line = line - 1; }
+        furrever line_starts[line + 1] <= at { amew line = line + 1; }
+        tail (line + 1) + ":" + (at - line_starts[line] + 1);
+    }
+
+    scratch problems = [];
+    scratch scanner = make_scanner(text, {
+        jsx: ends_with(path, "x"),
+        on_error: pawction(problem) { push(problems, problem); },
+    });
+    each_token(scanner, pawction(s) {
+        purr(pad_end(place(s's start()), 9), pad_end(s's token(), 30), replace(s's text(), "\n", "\\n"));
+    });
+    fur problem ~ problems {
+        purr(path + ":" + place(problem's start) + " TS" + problem's code + ": " + problem's message);
+    }
+}
+
+scratch paths = args();
+purrhaps length(paths) == 0 { purr("Which file? Try: meowscript examples/ts_scanner/scan.meow file.ts"); }
+fur path ~ paths { print_tokens(path); }

@@ -7,8 +7,9 @@ const groups = [
   { size: 3, pose: "loll", roll: 2.7, heading: -0.5, tilt: 0.1 },
   { size: 3, pose: "reach", roll: 0.1, heading: 0.9, tilt: 0.35 },
   { size: 4, pose: "spread", roll: -0.4, heading: -0.2, tilt: -0.5 },
-  { size: 3, pose: "tuck", roll: 1.2, heading: 0.6, tilt: 0.2 },
+  { size: 4, pose: "tuck", roll: 1.2, heading: 0.6, tilt: 0.2 },
   { size: 4, pose: "loll", roll: 3.3, heading: 0.4, tilt: -0.2 },
+  { size: 4, pose: "spread", roll: 0.5, heading: -0.6, tilt: 0.3 },
 ] as const;
 
 const sides = groups.map((group, g) => {

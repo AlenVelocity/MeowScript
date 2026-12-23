@@ -1,0 +1,39 @@
+// Cats that do things: pawctions in objects, default values, and text with values in it.
+pawction make_cat(name, lives = 9) {
+    tail {
+        name,
+        lives,
+        naps: 0,
+        describe: pawction() {
+            tail `${self's name} has ${self's lives} lives and took ${self's naps} naps`;
+        },
+        // These return the cat, so that another call can follow.
+        nap: pawction(times = 1) {
+            amew self's naps += times;
+            tail self;
+        },
+        fall: pawction() {
+            purrhaps self's lives == 0 {
+                yowl `${self's name} has no lives left to lose`;
+            }
+            amew self's lives -= 1;
+            tail self;
+        },
+    };
+}
+
+scratch cats = [make_cat("Tom"), make_cat("Luna", 1)];
+
+fur cat ~ cats {
+    cat's nap()'s nap(3)'s fall();
+    meow(cat's describe());
+}
+
+curious {
+    fur cat ~ cats { cat's fall(); }
+} caught problem {
+    meow("Stop!", problem);
+}
+
+// Tom fell again before Luna's trouble stopped the loop.
+fur cat ~ cats { meow(cat's describe()); }

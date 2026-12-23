@@ -33,18 +33,24 @@ Meow! This is Salem (a witch's familiar)
 | --- | --- |
 | `scratch x = 1;` | declare |
 | `amew x = 2;` | assign (also `amew cat's age = 4;` and `amew arr[0] = 1;`) |
-| `pawction f(a, b) { tail a + b; }` | function and return |
+| `amew x += 2;` | change by, with any arithmetic or bitwise operator |
+| `pawction f(a, b = 1) { tail a + b; }` | function and return, with a default for `b` |
 | `purrhaps … { } meowtually { }` | if / else (an expression) |
+| `sniff x { 1, 2 { } meowtually { } }` | switch (also an expression, and no falling through) |
 | `furrever { }`, `furrever cond { }` | loop forever, loop while |
 | `fur item ~ things { }` | for each (furrballs, whiskers, object keys, or `0..n`) |
 | `hiss;` / `continue;` | break / continue |
+| `curious { } caught err { }` | try / catch (an expression too; the name after `caught` is optional) |
+| `yowl value;` | throw any value |
 | `purrfect`, `clawful`, `mew` | true, false, null |
 | `furreal x` | typeof: `"number"`, `"whiskers"`, `"furrball"`, … |
 | `cat's name`, `cat["name"]` | property access |
+| `self` | this: the object that a pawction was called through, as in `cat's speak()` |
+| `` `${name} is ${age + 1}` `` | text with values in it |
 | `x ~ things` | membership |
 | `pawckage "nya:furrball";` | import a built-in library, or `"./file.meow"` |
 
-Strings are *whiskers*, arrays are *furrballs*. Operators follow Python's precedence (`6 & 3 == 2` is `(6 & 3) == 2`), only `mew` and `clawful` are falsy, and dividing by zero is an error. The reference is in the [docs](https://meowscript.vercel.app/docs), or at [`site/content/docs.md`](site/content/docs.md).
+Strings are *whiskers*, arrays are *furrballs*. Operators follow Python's precedence (`6 & 3 == 2` is `(6 & 3) == 2`), only `mew` and `clawful` are falsy, and dividing by zero is an error. The built-in pawckages cover furrballs, whiskers, maths, files, JSON, HTTP, regular expressions and dates. The reference is in the [docs](https://meowscript.vercel.app/docs), or at [`site/content/docs.md`](site/content/docs.md).
 
 Errors point at the problem:
 
@@ -69,6 +75,7 @@ cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.1.0 meow
 ```
 meowscript                    # the REPL
 meowscript hello.meow         # run a file
+meowscript hello.meow a b     # run it with arguments, for args()
 meowscript eval "1 + 2"       # evaluate a snippet
 meowscript packages           # what the nya: pawckages contain
 ```
@@ -78,10 +85,11 @@ Changes between versions are in [CHANGELOG.md](CHANGELOG.md).
 ## Layout
 
 ```
-crates/meowscript        the language: lexer, parser, interpreter, standard library
+crates/meowscript        the language: lexer, parser, compiler, interpreter, standard library
 crates/meowscript-cli    the `meowscript` binary (runner and REPL)
 crates/meowscript-wasm   the wasm-bindgen entry point for the browser
 examples/                programs; those with a .out file are snapshot-tested
+examples/ts_scanner/     TypeScript's scanner, ported to MeowScript and checked against the original
 site/                    the playground and docs (Next.js)
 ```
 
@@ -98,8 +106,12 @@ cargo fmt --all
 
 For the site, see [site/README.md](site/README.md). After changing the Rust code, run `pnpm build:wasm && pnpm sync` there to refresh the WebAssembly and the generated tables.
 
-The first version of this interpreter is in the git history before the rewrite. This one replaces it with a byte-indexed lexer that records spans, a Pratt parser that reports where it got stuck, an evaluator that returns `Result` instead of error values, and a browser build on stable Rust with wasm-bindgen instead of Emscripten.
+The first version of this interpreter is in the git history before the rewrite. This one replaces it with a byte-indexed lexer that records spans, a Pratt parser that reports where it got stuck, a compiler to a small stack machine, errors as `Result` instead of values, and a browser build on stable Rust with wasm-bindgen instead of Emscripten.
 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Cat puns welcome.
+
+## License
+
+MIT, see [LICENSE](LICENSE). `examples/ts_scanner` has [its own notices](examples/ts_scanner/NOTICE.md).

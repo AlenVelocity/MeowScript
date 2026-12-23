@@ -1,3 +1,4 @@
+use crate::ast::BinaryOp;
 use crate::span::Span;
 use std::fmt;
 
@@ -6,6 +7,11 @@ pub enum TokenKind {
     Ident(String),
     Number(f64),
     Str(String),
+    /// The text before the first `${` of a template, between two values, and after the last.
+    /// A template without any `${` is a `Str`.
+    TemplateStart(String),
+    TemplateMiddle(String),
+    TemplateEnd(String),
 
     /// `scratch`: declare
     Scratch,
@@ -17,6 +23,8 @@ pub enum TokenKind {
     Purrhaps,
     /// `meowtually`: else
     Meowtually,
+    /// `sniff`: switch
+    Sniff,
     /// `tail`: return
     Tail,
     /// `pawckage`: import
@@ -36,8 +44,18 @@ pub enum TokenKind {
     /// `hiss`: break
     Hiss,
     Continue,
+    /// `curious`: try
+    Curious,
+    /// `caught`: catch
+    Caught,
+    /// `yowl`: throw
+    Yowl,
+    /// `self`
+    Itself,
 
     Assign,
+    /// `+=` and the like.
+    AssignWith(BinaryOp),
     Eq,
     NotEq,
     Lt,
@@ -83,6 +101,7 @@ impl TokenKind {
             "pawction" => TokenKind::Pawction,
             "purrhaps" => TokenKind::Purrhaps,
             "meowtually" => TokenKind::Meowtually,
+            "sniff" => TokenKind::Sniff,
             "tail" => TokenKind::Tail,
             "pawckage" => TokenKind::Pawckage,
             "purrfect" => TokenKind::Purrfect,
@@ -93,6 +112,10 @@ impl TokenKind {
             "fur" => TokenKind::Fur,
             "hiss" => TokenKind::Hiss,
             "continue" => TokenKind::Continue,
+            "curious" => TokenKind::Curious,
+            "caught" => TokenKind::Caught,
+            "yowl" => TokenKind::Yowl,
+            "self" => TokenKind::Itself,
             _ => return None,
         })
     }
@@ -103,6 +126,7 @@ impl TokenKind {
         "pawction",
         "purrhaps",
         "meowtually",
+        "sniff",
         "tail",
         "pawckage",
         "purrfect",
@@ -113,13 +137,20 @@ impl TokenKind {
         "fur",
         "hiss",
         "continue",
+        "curious",
+        "caught",
+        "yowl",
+        "self",
     ];
 
     pub fn describe(&self) -> String {
         match self {
             TokenKind::Ident(name) => format!("identifier `{name}`"),
             TokenKind::Number(n) => format!("number `{n}`"),
-            TokenKind::Str(_) => "a string".to_string(),
+            TokenKind::Str(_) | TokenKind::TemplateStart(_) => "a string".to_string(),
+            TokenKind::TemplateMiddle(_) | TokenKind::TemplateEnd(_) => {
+                "the `}` that ends a `${`".to_string()
+            }
             TokenKind::Eof => "end of input".to_string(),
             other => format!("`{}`", other.symbol()),
         }
@@ -129,12 +160,14 @@ impl TokenKind {
         match self {
             TokenKind::Ident(_) => "identifier",
             TokenKind::Number(_) => "number",
-            TokenKind::Str(_) => "string",
+            TokenKind::Str(_) | TokenKind::TemplateStart(_) => "string",
+            TokenKind::TemplateMiddle(_) | TokenKind::TemplateEnd(_) => "}",
             TokenKind::Scratch => "scratch",
             TokenKind::Amew => "amew",
             TokenKind::Pawction => "pawction",
             TokenKind::Purrhaps => "purrhaps",
             TokenKind::Meowtually => "meowtually",
+            TokenKind::Sniff => "sniff",
             TokenKind::Tail => "tail",
             TokenKind::Pawckage => "pawckage",
             TokenKind::Purrfect => "purrfect",
@@ -145,7 +178,12 @@ impl TokenKind {
             TokenKind::Fur => "fur",
             TokenKind::Hiss => "hiss",
             TokenKind::Continue => "continue",
+            TokenKind::Curious => "curious",
+            TokenKind::Caught => "caught",
+            TokenKind::Yowl => "yowl",
+            TokenKind::Itself => "self",
             TokenKind::Assign => "=",
+            TokenKind::AssignWith(op) => op.assign_symbol().unwrap_or(op.symbol()),
             TokenKind::Eq => "==",
             TokenKind::NotEq => "!=",
             TokenKind::Lt => "<",

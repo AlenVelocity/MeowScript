@@ -48,6 +48,12 @@ export const badFood: Example[] = [
       "pawckage \"nya:scratchpad\";\n\n// This runs in your browser, so it has no files to read.\nmeow(read_file(\"diary.txt\"));\n",
   },
   {
+    id: "bad-yowl",
+    file: "an empty bowl",
+    description: "Somebody had to say something.",
+    source: "scratch bowl = [];\n\npurrhaps length(bowl) == 0 {\n    yowl \"The bowl is empty.\";\n}\nmeow(\"Dinner.\");\n",
+  },
+  {
     id: "bad-syntax",
     file: "a missing bracket",
     description: "It ran out of bracket.",

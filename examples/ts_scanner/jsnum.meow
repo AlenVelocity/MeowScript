@@ -1,0 +1,115 @@
+// Numbers the way JavaScript reads and prints them, which is what a token's value holds.
+pawckage "nya:catculator";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+
+scratch DIGIT_VALUES = {
+    "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7, "8": 8, "9": 9,
+    a: 10, b: 11, c: 12, d: 13, e: 14, f: 15,
+    A: 10, B: 11, C: 12, D: 13, E: 14, F: 15,
+};
+
+scratch DIGIT_BITS = { "2": 1, "8": 3, "16": 4 };
+
+// The nearest number to `digits` in base 2, 8 or 16. Adding up the digits would round once per
+// digit, so this keeps 53 bits, rounds once, and scales.
+pawction parse_radix(digits, base) {
+    scratch width = DIGIT_BITS["" + base];
+    scratch kept = 0;
+    scratch bits = 0;
+    scratch dropped = 0;
+    scratch half = 0;
+    scratch below_half = 0;
+    fur digit ~ digits {
+        scratch value = DIGIT_VALUES[digit];
+        scratch bit = width - 1;
+        furrever bit >= 0 {
+            scratch next = (value >> bit) & 1;
+            purrhaps bits < 53 {
+                amew kept = kept * 2 + next;
+                purrhaps kept > 0 { amew bits = bits + 1; }
+            } meowtually {
+                purrhaps dropped == 0 {
+                    amew half = next;
+                } meowtually {
+                    amew below_half = below_half | next;
+                }
+                amew dropped = dropped + 1;
+            }
+            amew bit = bit - 1;
+        }
+    }
+    purrhaps half == 1 && (below_half == 1 || kept % 2 == 1) { amew kept = kept + 1; }
+    purrhaps dropped == 0 { tail kept; }
+    purrhaps dropped > 971 { tail pawrse("1e999"); }
+    tail kept * pow(2, dropped);
+}
+
+// The digits in base 10 of a whole number of any size, given in base 2, 8 or 16.
+pawction to_decimal(digits, base) {
+    scratch LIMB = 10000000;
+    scratch limbs = [0];
+    fur digit ~ digits {
+        scratch carry = DIGIT_VALUES[digit];
+        fur i ~ length(limbs) {
+            scratch sum = limbs[i] * base + carry;
+            amew limbs[i] = sum % LIMB;
+            amew carry = floor(sum / LIMB);
+        }
+        purrhaps carry > 0 { push(limbs, carry); }
+    }
+    scratch text = "" + limbs[-1];
+    scratch i = length(limbs) - 2;
+    furrever i >= 0 {
+        amew text = text + pad_start("" + limbs[i], 7, "0");
+        amew i = i - 1;
+    }
+    tail text;
+}
+
+pawction trim_end_zeros(text) {
+    scratch end = length(text);
+    furrever end > 0 && text[end - 1] == "0" { amew end = end - 1; }
+    tail slice(text, 0, end);
+}
+
+// `Number.prototype.toString` for a number that isn't negative. MeowScript prints the same
+// shortest digits but never an exponent, so what's left is to put the point where JavaScript would.
+pawction js_string(number) {
+    scratch text = "" + number;
+    purrhaps text == "Infinity" || text == "0" { tail text; }
+
+    scratch parts = split(text, ".");
+    scratch whole = parts[0];
+    scratch digits = whole;
+    purrhaps length(parts) == 2 { amew digits = digits + parts[1]; }
+
+    // The number is 0.`digits` times 10 to the power of `point`.
+    scratch point = length(whole);
+    scratch zeros = 0;
+    furrever digits[zeros] == "0" { amew zeros = zeros + 1; }
+    amew digits = trim_end_zeros(slice(digits, zeros));
+    amew point = point - zeros;
+    scratch count = length(digits);
+
+    purrhaps count <= point && point <= 21 { tail digits + "0" * (point - count); }
+    purrhaps 0 < point && point <= 21 { tail slice(digits, 0, point) + "." + slice(digits, point); }
+    purrhaps -6 < point && point <= 0 { tail "0." + "0" * (0 - point) + digits; }
+
+    scratch exponent = point - 1;
+    scratch sign = purrhaps exponent < 0 { "-" } meowtually { "+" };
+    scratch fraction = purrhaps count == 1 { "" } meowtually { "." + slice(digits, 1) };
+    tail digits[0] + fraction + "e" + sign + abs(exponent);
+}
+
+// What JavaScript prints for the number a literal holds. `text` has no separators left in it.
+pawction js_number_string(text) {
+    scratch prefix = slice(text, 0, 2);
+    scratch number = sniff prefix {
+        "0x" { parse_radix(slice(text, 2), 16) }
+        "0o" { parse_radix(slice(text, 2), 8) }
+        "0b" { parse_radix(slice(text, 2), 2) }
+        meowtually { pawrse(text) }
+    };
+    tail js_string(number);
+}

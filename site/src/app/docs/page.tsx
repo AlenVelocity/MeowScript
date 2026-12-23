@@ -39,9 +39,9 @@ const components: Components = {
   code: ({ className, children }) => {
     const text = textOf(children);
     const isBlock = text.includes("\n") || (className ?? "").startsWith("language-");
-    if (!isBlock) return <code>{children}</code>;
+    if (!isBlock) return <code data-long={text.length > 28 || undefined}>{children}</code>;
     const lang = (className ?? "").replace("language-", "");
-    return <CodeBlock code={text} plain={lang !== "meow" && lang !== ""} tryIt={lang === "meow"} />;
+    return <CodeBlock code={text} plain={lang !== "meow"} tryIt={lang === "meow"} />;
   },
 };
 
