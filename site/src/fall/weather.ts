@@ -1,6 +1,5 @@
 import { DoubleSide, InstancedBufferAttribute, InstancedBufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial, Texture, Vector2 } from "three";
-import { light } from "./light";
-import type { Lamps } from "./paper";
+import { lamps, light } from "./light";
 
 const quad = () => {
   const geometry = new InstancedBufferGeometry();
@@ -25,8 +24,10 @@ export class Weather {
   readonly iceAmount = { value: 0.5 };
   /** Between which heights of the screen the big letters are. A cloud in front of those would only look like a stain. */
   readonly keep = { value: new Vector2(2, 2) };
+  /** How high the bottom of the menu is. The menu is white, and so is a cloud. */
+  readonly menu = { value: 2 };
 
-  constructor(puffs: Texture, lamps: Lamps, clouds: number, flecks: number) {
+  constructor(puffs: Texture, clouds: number, flecks: number) {
     const cg = quad();
     // Far ones first, so near ones are drawn over them.
     const seeds = scatter(clouds).sort((a, b) => b[2] - a[2]);
@@ -38,7 +39,7 @@ export class Weather {
         transparent: true,
         depthWrite: false,
         side: DoubleSide,
-        uniforms: { uMap: { value: puffs }, uTravel: this.travel, uAmount: this.amount, uKeep: this.keep, ...lamps, uAspect: { value: 1.6 } },
+        uniforms: { uMap: { value: puffs }, uTravel: this.travel, uAmount: this.amount, uKeep: this.keep, uMenu: this.menu, ...lamps, uAspect: { value: 1.6 } },
         vertexShader: /* glsl */ `
 attribute vec4 seed; uniform float uTravel,uAspect; varying vec2 vUv; varying float vA,vDeep,vCell,vHigh;
 void main(){
@@ -55,11 +56,12 @@ void main(){
   gl_Position=projectionMatrix*v; vHigh=gl_Position.y/gl_Position.w;
 }`,
         fragmentShader: /* glsl */ `
-varying vec2 vUv; varying float vA,vDeep,vCell,vHigh; uniform sampler2D uMap; uniform vec2 uKeep; uniform float uAmount; uniform vec3 uSide,uSky,uBehind;
+varying vec2 vUv; varying float vA,vDeep,vCell,vHigh; uniform sampler2D uMap; uniform vec2 uKeep; uniform float uAmount,uMenu; uniform vec3 uSide,uSky,uBehind;
 float row(float n){ return texture2D(uMap,vec2(vUv.x,1.-(vCell*4.+n+clamp(1.-vUv.y,.01,.99))/16.)).r; }
 void main(){
   float a=row(3.)*vA*clamp(uAmount*mix(.75,1.15,smoothstep(8.,40.,vDeep)),0.,1.);
   a*=1.-smoothstep(uKeep.x-.12,uKeep.x,vHigh)*(1.-smoothstep(uKeep.y,uKeep.y+.34,vHigh));
+  a*=1.-smoothstep(uMenu-.16,uMenu,vHigh);
   if(a<.004) discard;
   vec3 l=pow(vec3(row(0.),row(1.),row(2.)),vec3(2.2));
   gl_FragColor=vec4(uSide*l.x+uSky*l.y+uBehind*l.z,a);

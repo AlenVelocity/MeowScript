@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { CloudEdge } from "@/components/CloudEdge";
 import { CodeBlock } from "@/components/CodeBlock";
 import { Contents } from "@/components/Contents";
+import { Dock } from "@/components/Dock";
 import { SiteFooter } from "@/components/SiteFooter";
 import { StdlibReference } from "@/components/StdlibReference";
 import { stdlib } from "@/generated/stdlib";
@@ -55,7 +56,7 @@ export default function DocsPage() {
   );
 
   return (
-    <main id="main" tabIndex={-1} className="docs" data-descent>
+    <main id="main" tabIndex={-1} className="docs" data-act="beside" data-sheet>
       <CloudEdge />
       <h1>
         MeowScript <span>{stdlib.version}</span>
@@ -78,7 +79,7 @@ export default function DocsPage() {
         </section>
         <SiteFooter />
       </div>
-      <i data-perch="title" className="docs-perch" />
+      <Dock />
     </main>
   );
 }

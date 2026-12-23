@@ -1,18 +1,16 @@
 import { Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
-import { EYE, top } from "./boxes";
-import type { Fall, Prop } from "./fall";
+import { EYE, Pile, top, type Goods } from "./boxes";
+import type { Act, Fall, Place, Section } from "./fall";
 
 const { clamp, lerp, smoothstep } = MathUtils;
 
-/** Where in the last part of the page it stops being the page that moves it. */
-const DROP = 0.6;
-
-/** The end of the fall. The page brings the cat down to just above the roof, and then it does the rest itself. */
-export class Roof implements Prop {
-  readonly scene = "night" as const;
-  readonly group = new Group();
+/** The roof again, with a pile of boxes to look through. Nobody scrolled the cat here, so it drops in, and it lands on its feet. */
+export class Roof implements Act {
+  private readonly group = new Group();
+  private readonly pile: Pile;
+  private ledge: Place | null = null;
   private readonly shade: Mesh<PlaneGeometry, ShaderMaterial>;
-  private state: "air" | "drop" | "down" = "air";
+  private state: "drop" | "down" = "drop";
   private since = 0;
   private height = 30;
   private speed = 0;
@@ -23,9 +21,10 @@ export class Roof implements Prop {
   /** What it lands on, and how much nearer that is than the roof was. */
   private floor = -EYE;
   private near = 1;
+  private moon: Vector3 | null = null;
   onLand: (() => void) | null = null;
 
-  constructor() {
+  constructor(fall: Fall, goods: Goods) {
     const material = new ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -43,63 +42,78 @@ void main(){
     this.shade = new Mesh(new PlaneGeometry(7, 7), material);
     this.shade.rotation.x = -Math.PI / 2;
     this.shade.renderOrder = -10;
-    this.group.add(this.shade);
+    this.pile = new Pile(goods);
+    this.group.add(this.shade, this.pile.group);
+    fall.stage.scene.add(this.group);
   }
 
-  /** The camera starts among the stars and ends up looking across the roof. */
-  pitch(fall: Fall) {
-    let down = fall.portrait ? -5 : -4;
-    if (fall.ledge) {
-      // The sign has to stay above the box that is coming up. Once that has gone past, it looks straight at the ones below.
-      const { height } = fall.stage, up = 1 - (fall.ledge.y - fall.ledge.h / 2 - fall.scroll) / height;
-      down -= 13 * smoothstep(up, 0.35, 0.66) * (1 - smoothstep(up, 0.86, 1.4));
-    }
-    return fall.resting ? down : lerp(26, down, smoothstep(fall.through, 0.12, 0.62));
+  leave(fall: Fall) {
+    this.pile.settle();
+    fall.stage.scene.remove(this.group);
   }
 
-  direct(fall: Fall, dt: number, t: number) {
-    const { cat } = fall, f = fall.resting ? 1 : fall.through;
+  sections(): Section[] {
+    return [{ name: "night", from: -1 }];
+  }
+
+  settle() {
+    this.pile.settle();
+  }
+
+  measure(fall: Fall) {
+    // Standing up, the moon would be behind the menu.
+    const tan = Math.tan((fall.lens * Math.PI) / 360);
+    this.moon = fall.portrait ? new Vector3(0.56 * tan * fall.stage.camera.aspect, 0.46 * tan, -1).applyAxisAngle(new Vector3(1, 0, 0), (-5 * Math.PI) / 180).normalize() : null;
+    const ledge = document.querySelector("[data-ledge]");
+    this.ledge = ledge && fall.portrait ? fall.place(ledge) : null;
+    this.pile.measure(fall);
+  }
+
+  title() {
+    return "Download";
+  }
+
+  write(fall: Fall, text: string, now: number, quick: boolean) {
+    const { letters, stage } = fall, depth = 42;
+    letters.neon = true;
+    letters.group.position.set(0, 2.5, -depth);
+    letters.write(text, Math.min(2 * depth * Math.tan((fall.lens * Math.PI) / 360) * stage.camera.aspect * 0.86, 29), 5, 1, now, quick);
+  }
+
+  private pitch(fall: Fall) {
+    const down = fall.portrait ? -5 : -4, { ledge } = this;
+    if (!ledge) return down;
+    // The sign has to stay above the box that is coming up. Once that has gone past, it looks straight at the ones below.
+    const up = 1 - (ledge.y - ledge.h / 2 - fall.scroll) / fall.stage.height;
+    return down - 13 * smoothstep(up, 0.35, 0.66) * (1 - smoothstep(up, 0.86, 1.4));
+  }
+
+  step(fall: Fall, dt: number, t: number) {
+    const { cat } = fall, { ledge } = this;
+    fall.give = 0.5;
+    if (this.moon) Object.assign(fall.stage.dome.u.uMoon.value, { x: this.moon.x, y: this.moon.y, z: this.moon.z });
+    fall.look(this.pitch(fall), t);
     const across = fall.portrait ? 0.02 : 0.17;
     const depth = fall.portrait ? 11.5 : 10.4;
     this.spot.set(Math.sin(across) * depth, -EYE, -Math.cos(across) * depth);
     this.floor = -EYE;
     this.near = 1;
-    if (fall.ledge) {
+    if (ledge) {
       // On a phone the box comes up over the roof, and the cat gets on it. It is as big on the screen as it was.
-      top(fall, fall.ledge, this.lid);
+      top(fall, ledge, this.lid);
       const on = smoothstep(this.lid.y, -EYE - 1.2, -EYE + 0.2);
       this.near = lerp(1, -this.lid.z / -this.spot.z, on);
       this.spot.multiplyScalar(this.near);
       this.floor = Math.max(-EYE * this.near, this.lid.y);
     }
     cat.size = (fall.portrait ? 0.9 : 1) * this.near;
-    const page = 1.6 + 11 * (1 - smoothstep(f, 0.02, DROP)) * (1.12 - f);
-
-    if (fall.jumping || fall.still) {
-      this.state = f > DROP ? "down" : "air";
-      this.height = this.state === "down" ? 0 : page;
-      this.since = t - 9;
+    if (fall.jumping) {
+      this.state = fall.still ? "down" : "drop";
+      this.height = fall.still ? 0 : 13;
       this.speed = 0;
-      if (fall.resting && !fall.still) {
-        // Nobody scrolled it here, so it drops in.
-        this.state = "drop";
-        this.height = 13;
-      }
+      this.since = t - 9;
     }
-    if (this.state !== "air" && f < DROP - 0.06) {
-      // Going back up. It does not explain how.
-      this.state = "air";
-      this.since = t;
-    } else if (this.state === "air" && f > DROP) {
-      this.state = "drop";
-      this.speed = 4;
-    }
-    if (this.state === "air") {
-      this.height += (page - this.height) * (1 - Math.exp(-dt * 7));
-      cat.rush = 0.95;
-      cat.hold("spread", 6);
-      cat.tilt = 0.1;
-    } else if (this.state === "drop") {
+    if (this.state === "drop") {
       this.speed += 26 * dt;
       this.height -= this.speed * dt;
       cat.hold("reach", 13);
@@ -119,16 +133,11 @@ void main(){
       else if (s < 1.5) cat.hold("stand", 9);
       else cat.hold("sit", 3.4);
     }
-    cat.heading = this.state === "down" ? -0.42 : -0.5;
-    cat.roll = this.state === "air" ? 0.25 : 0;
-    cat.at.set(this.spot.x, this.floor + this.height * this.near, this.spot.z).add(fall.pushing(this.state === "down"));
-    if (cat.at.y < this.floor) cat.at.y = this.floor;
+    cat.heading = -0.42;
+    cat.roll = 0;
+    cat.at.set(this.spot.x + fall.pushed.x, Math.max(this.floor, this.floor + this.height * this.near + fall.pushed.y), this.spot.z);
     cat.at.y += this.stand;
-    return true;
-  }
-
-  update(fall: Fall, dt: number, t: number) {
-    const { cat } = fall;
+    this.pile.update(fall);
     // However it is holding its legs, the lowest paw is what touches the roof.
     this.stand += (cat.soles - this.stand) * (fall.jumping ? 1 : 1 - Math.exp(-dt * 24));
     const lift = Math.max(0, cat.at.y - this.floor - this.stand);

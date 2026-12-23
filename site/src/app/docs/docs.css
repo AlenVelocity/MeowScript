@@ -24,8 +24,6 @@ body:has(.docs) .sky {
 }
 body:has(.docs) .site-header {
   --sky-text: var(--color-ink);
-  --sky-shadow: none;
-  --sky-scrim: none;
   right: calc(var(--strip) + 40px);
 }
 /* The same bank as the one at the foot of the screen, on its side. */
@@ -52,13 +50,6 @@ body:has(.docs) .site-header {
 }
 .docs > :is(h1, .docs-body) {
   grid-column: -2;
-}
-.docs-perch {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 1px;
-  height: 1px;
 }
 
 .docs h1 {
@@ -107,9 +98,8 @@ body:has(.docs) .site-header {
   width: 9px;
   height: 9px;
   margin: 0 8px 2px -17px;
-  border-radius: 2px;
+  border-radius: 50%;
   background: var(--color-coral);
-  box-shadow: 0 2px 0 var(--side);
 }
 .toc-parts {
   padding: 2px 0 6px 14px;
@@ -285,8 +275,6 @@ body:has(.docs) .site-header {
   }
   body:has(.docs) .site-header {
     --sky-text: #fff;
-    --sky-shadow: initial;
-    --sky-scrim: initial;
     right: 0;
   }
   .toc {

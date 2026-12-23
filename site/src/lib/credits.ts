@@ -45,11 +45,16 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
   },
   {
     title: "The boxes",
-    changed: "The boxes have labels now, and one has its front folded down so you can see who is in it. The parachute used to be green. Now it is striped, which the army would not allow.",
+    changed: "Printed on, and one has been left open for the cat. The parachute used to be green. Now it is striped, which the army would not allow.",
     works: [
       sketchfab("Cardboard Boxes", "cardboard-boxes-b0e935d3008b4c2f866e1a8fffe2bc1f", "AbyssFoxDev", "AbyssFoxDev"),
       sketchfab("Army Parachute", "army-parachute-af52e08feebc4d94a244692212ac25bb", "amaraklov", "amaraklov"),
     ],
+  },
+  {
+    title: "The television",
+    changed: "Widened, wiped down and repainted. It gets one channel.",
+    works: [polyhaven("television_02", "Benny Weimer")],
   },
   {
     title: "The city",
@@ -94,7 +99,7 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
   },
   {
     title: "The letters",
-    changed: "The big ones are Anton, made thick. The rest is Figtree, and code is in Fira Code.",
-    works: [font("Anton", "Vernon Adams"), font("Figtree", "Erik Kennedy"), font("Fira Code", "Nikita Prokopov and the Fira authors")],
+    changed: "The big ones are Bagel Fat One, made thick. The rest is Onest, and code is in Fira Code.",
+    works: [font("Bagel Fat One", "Kyungwon Kim and JAMO"), font("Onest", "Dmitri Voloshin and Andrey Kudryavtsev"), font("Fira Code", "Nikita Prokopov and the Fira authors")],
   },
 ];

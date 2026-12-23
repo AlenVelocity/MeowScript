@@ -83,3 +83,7 @@
     margin-top: 72px;
   }
 }
+/* It is on the roof, and the roof is wet. */
+.download > .site-footer {
+  color: #dfe0f3;
+}

@@ -6,12 +6,12 @@ import "@/app/docs/docs.css";
 
 export const metadata: Metadata = {
   title: "Credits",
-  description: "Who made the cat, the clouds, the boxes and the city on the MeowScript site.",
+  description: "Who made the cat, the clouds, the boxes, the television and the city on the MeowScript site.",
 };
 
 export default function CreditsPage() {
   return (
-    <main id="main" tabIndex={-1} className="docs credits" data-descent>
+    <main id="main" tabIndex={-1} className="docs credits" data-act="beside" data-sheet>
       <CloudEdge />
       <h1>Credits</h1>
       <div className="docs-body">
@@ -38,7 +38,6 @@ export default function CreditsPage() {
         ))}
         <SiteFooter credits={false} />
       </div>
-      <i data-perch="title" className="docs-perch" />
     </main>
   );
 }

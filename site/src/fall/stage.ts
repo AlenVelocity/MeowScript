@@ -76,6 +76,8 @@ export class Stage {
   readonly look = { bloom: { value: 0.32 }, rush: { value: 0 }, vignette: { value: 0.28 } };
   width = 1;
   height = 1;
+  /** How far down the picture has been slid, in pixels. Nothing in it turns, the way it would if the camera did. */
+  slide = 0;
   private ratio = 1;
   private readonly screen = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly quad: Mesh<BufferGeometry, ShaderMaterial>;
@@ -132,6 +134,17 @@ export class Stage {
     this.passes.finish.uniforms.uSize.value.set(w, h);
   }
 
+  /** Gets the camera ready, for whatever has to know where things are on the screen before they are drawn. */
+  aim(fov: number, slide: number) {
+    const { camera, width, height } = this;
+    this.slide = slide;
+    camera.fov = fov;
+    if (slide) camera.setViewOffset(width, height, 0, slide, width, height);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  }
+
   get pixelRatio() {
     return this.ratio;
   }
@@ -145,9 +158,8 @@ export class Stage {
   render(seconds: number) {
     const { camera, dome } = this;
     this.time.value = seconds % 100;
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    const tan = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom;
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    dome.u.uShift.value = (this.slide / this.height) * 2 * tan;
     dome.u.uToWorld.value = camera.matrixWorld;
     dome.u.uTan.value = new Vector2(tan * camera.aspect, tan);
     dome.u.uTime.value = seconds;

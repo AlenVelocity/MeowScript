@@ -4,7 +4,6 @@
 @theme {
   --color-*: initial;
 
-  /* The dock, and anything else that has to be read against a sky. */
   --color-ink: #0d1430;
   --color-paper: #f3f6fb;
   --color-soft: #55617f;
@@ -17,8 +16,8 @@
 }
 
 @theme inline {
-  --font-display: var(--font-anton), Impact, "Arial Narrow", sans-serif;
-  --font-body: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-bagel), "Arial Rounded MT Bold", "Arial Black", sans-serif;
+  --font-body: var(--font-onest), "Helvetica Neue", Arial, sans-serif;
   --font-mono: var(--font-fira), ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
   --font-sans: var(--font-body);
 }
@@ -38,7 +37,8 @@
   :root,
   [data-scene="dawn"],
   :root[data-light="dawn"] {
-    --air: #223a7a;
+    --air: #30579d;
+    --foot: #ccd2e6;
     --backdrop: linear-gradient(var(--air), #a08ac4 28%, #f0a08a 48%, #ffc07c 58%, #7fa9de 72%, #b9cbea);
     --cloud: #ffefe6;
     --cloud-shade: #a9b6e2;
@@ -46,11 +46,11 @@
     --color-ink: #1b1638;
     --color-soft: #5d5478;
     --color-line: #1b163826;
-    --side: #a8351c;
   }
   [data-scene="sky"],
   :root[data-light="sky"] {
     --air: #2460b0;
+    --foot: #e3ebf6;
     --backdrop: linear-gradient(var(--air), #7fb0e2 55%, #dbe8f6);
     --cloud: #ffffff;
     --cloud-shade: #a5c8f0;
@@ -58,11 +58,11 @@
     --color-ink: #0d1940;
     --color-soft: #475579;
     --color-line: #0d194026;
-    --side: #b03a20;
   }
   [data-scene="dusk"],
   :root[data-light="dusk"] {
     --air: #5a4796;
+    --foot: #8d7ab4;
     --backdrop: linear-gradient(var(--air), #cf628f 42%, #f3a36c 58%, #8a76b4 78%);
     --cloud: #ffdccb;
     --cloud-shade: #9a7cc0;
@@ -72,12 +72,12 @@
     --color-ink: #231038;
     --color-soft: #573b63;
     --color-line: #23103829;
-    --side: #97303a;
   }
   [data-scene="night"],
-  :root:not([data-light]):has([data-rest="night"]),
+  :root:not([data-light]):has([data-act="roof"]),
   :root[data-light="night"] {
-    --air: #2b2a55;
+    --air: #553c50;
+    --foot: #261231;
     --backdrop: linear-gradient(var(--air), #5b2d47 50%, #1b1534);
     --cloud: #14173a;
     --cloud-shade: #0b0d26;
@@ -85,11 +85,11 @@
     --color-ink: #f1edf8;
     --color-soft: #b6bcde;
     --color-line: #ffffff24;
-    --side: #7c2416;
   }
-  :root:not([data-light]):has([data-rest="space"]),
+  :root:not([data-light]):has([data-act="lost"]),
   :root[data-light="space"] {
     --air: #0a121e;
+    --foot: #153466;
     --backdrop: linear-gradient(var(--air) 40%, #1c3d70);
     --cloud: #0c1a3c;
     --cloud-shade: #050b1f;
@@ -97,9 +97,8 @@
     --color-ink: #eef3ff;
     --color-soft: #a5b6da;
     --color-line: #ffffff24;
-    --side: #7c2416;
   }
-  :is([data-scene="night"], :root[data-light="night"], :root[data-light="space"], :root:not([data-light]):has([data-rest])) {
+  :is([data-scene="night"], :root[data-light="night"], :root[data-light="space"], :root:not([data-light]):has([data-act="roof"], [data-act="lost"])) {
     --code-word: #ff8d6b;
     --code-text: #ffd59a;
     --code-number: #9ed1ff;
@@ -109,10 +108,31 @@
   html {
     background: var(--air);
     scroll-behavior: smooth;
-    /* What gets focus stops above the playground. */
-    scroll-padding-bottom: 112px;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+  }
+  /* The last of the roof, and not the sky over it. */
+  html[data-low]:has([data-act="roof"], [data-act="trip"]) {
+    background: var(--foot);
+  }
+  html[data-light="night"]:has([data-act="trip"]) {
+    --foot: #4b5482;
+  }
+  /* Reading is inside a cloud, all the way to the edges. On a phone there is sky over that, until you get to it. */
+  html:root:has([data-sheet]) {
+    --foot: var(--cloud);
+    background: var(--cloud);
+  }
+  @media (max-width: 799px) {
+    html:root:has([data-sheet]):not([data-covered]) {
+      background: var(--air);
+    }
+  }
+  /* A mouse has no use for pulling a page past its end. A thumb does: that is how it asks for the page again. */
+  @media (hover: hover) and (pointer: fine) {
+    html {
+      overscroll-behavior-y: none;
+    }
   }
 
   body {
@@ -155,7 +175,7 @@
 
   ::selection {
     background: var(--color-coral);
-    color: var(--color-ink);
+    color: #180a08;
   }
 
   a {
@@ -186,11 +206,6 @@
   }
 }
 
-/* On a phone the docs can cover all of it. */
-:root[data-covered] {
-  --air: var(--cloud);
-}
-
 /* The sky behind every page. It is as tall as the screen gets, so a phone hiding its bars does not resize it. */
 .sky {
   position: fixed;
@@ -202,9 +217,6 @@
   overflow: hidden;
   background: var(--air) var(--backdrop);
   pointer-events: none;
-}
-:root:not([data-sky]) [data-scene] {
-  background: var(--backdrop);
 }
 .sky canvas {
   display: block;
@@ -219,6 +231,16 @@
 
 .sky[data-state="off"] {
   background: url("/fall/dawn-small.webp") center / cover;
+}
+
+/* Nobody sees this. Safari on a phone does, and gives the bar along the bottom the same colour. */
+.sky-foot {
+  position: fixed;
+  inset: auto 0 0;
+  height: 12px;
+  background: var(--foot);
+  mask: linear-gradient(#0000, #0001);
+  pointer-events: none;
 }
 
 /* A see-through button that lies over the cat. */
@@ -261,20 +283,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: max(10px, env(safe-area-inset-top)) var(--edge) 10px;
+  padding: max(12px, env(safe-area-inset-top)) var(--edge) 12px;
   color: var(--sky-text, #fff);
   font-weight: 600;
-  text-shadow: var(--sky-shadow, 0 0 3px #1c2a6680, 0 0 14px #1c2a66b3);
-}
-/* The sky is darker up there, which is also what makes white legible in front of a cloud or the moon. */
-.site-header::before {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: 128px;
-  background: var(--sky-scrim, linear-gradient(#17215cb8, #17215c94 38%, #17215c38 72%, #17215c00));
-  content: "";
-  pointer-events: none;
 }
 .site-header nav {
   display: flex;
@@ -300,41 +311,65 @@
   text-decoration-thickness: 2px;
 }
 .site-header .site-name {
-  font-weight: 700;
+  font: 20px/1 var(--font-display);
 }
-@media (max-width: 479px) {
-  .site-header a.site-source {
+@media (max-width: 519px) {
+  .site-header a:is(.site-source, .site-try) {
     display: none;
   }
 }
+@media (max-width: 359px) {
+  .site-header {
+    gap: 8px;
+  }
+  .site-header nav {
+    gap: 10px;
+    font-size: 16px;
+  }
+  .site-header .site-name {
+    font-size: 18px;
+  }
+}
 
-/* ————— things made of the same stuff as the letters ————— */
+/* ————— buttons ————— */
 
 .key {
-  position: relative;
+  user-select: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-width: 76px;
-  min-height: 44px;
-  padding: 0 18px;
-  border-radius: 5px;
-  background: linear-gradient(#ff7550, #ff5a34 34%);
-  /* It is as thick as they are, and lit from above. */
-  box-shadow: inset 0 1px 0 #ffc3ac, 0 5px 0 var(--side), 0 12px 14px -4px #1b163859;
-  color: #180a08;
-  font: 19px/1 var(--font-display);
-  letter-spacing: 0.02em;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 24px;
+  border-radius: 999px;
+  background: linear-gradient(#d63f16, #c43510);
+  box-shadow: inset 0 1px 0 #ffb59a80, inset 0 -1px 0 #7c1d0459, 0 1px 2px #3a0c0459, 0 10px 20px -10px #3a0c04b3;
+  color: #fff;
+  font-weight: 650;
+  font-size: 17px;
   text-decoration: none;
-  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+  transition: transform 140ms ease-out, filter 140ms ease-out;
 }
-.key:hover {
-  background: linear-gradient(#ff8b69, #ff6f4a 34%);
+@media (hover: hover) {
+  .key:hover {
+    filter: brightness(1.12);
+  }
 }
 .key:active {
-  transform: translateY(4px);
-  box-shadow: inset 0 1px 0 #ffc3ac, 0 1px 0 var(--side), 0 3px 5px -1px #1b163859;
+  transform: scale(0.97);
+}
+.key:disabled {
+  opacity: 0.5;
+}
+.key-small {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 16px;
+}
+.key-big {
+  min-height: 58px;
+  padding: 0 34px;
+  font-size: 20px;
 }
 
 /* ————— labels —————
@@ -345,32 +380,99 @@
   --color-ink: #2a1712;
   --color-soft: #54301f;
   --color-line: #2a171240;
-  --color-coral-text: #a52a0e;
-  --side: #97303a;
   width: 100%;
-  padding: clamp(24px, 2.1vw, 32px) clamp(20px, 2vw, 30px) clamp(16px, 1.5vw, 22px);
+  padding: clamp(26px, 2.2vw, 34px) clamp(20px, 2.1vw, 32px) clamp(18px, 1.6vw, 24px);
   color: var(--color-ink);
 }
-/* Until there are clouds, and if there never are, what goes on them needs some paper. None of this moves anything. */
-:root:not([data-sky="on"]) [data-written] > * {
-  border-radius: 2px;
-  background: #ffefe6;
-  box-shadow: 0 0 0 14px #ffefe6;
-  --color-ink: #1b1638;
-  --color-soft: #51456b;
-  color: var(--color-ink);
-}
+/* Until there are boxes, and if there never are, what goes on them needs some paper. None of this moves anything. */
 :root:not([data-sky="on"]) .label {
   background: linear-gradient(var(--color-coral) 7px, #ffe9d6 7px);
 }
+
 /* Over the button that lies on the cat. */
-:is([data-written], [data-box]) > * {
+[data-box] > * {
   z-index: 2;
 }
 
-/* ————— the bank at the foot of the screen ————— */
+/* ————— the playground ————— */
 
-/* A long cloud with a flat front. Three pictures: how solid it is, and where it is lit from the side and from behind. */
+.play-run {
+  min-width: 104px;
+  padding: 0 20px 0 16px;
+}
+.play-run[data-running="true"] {
+  background: #fff;
+  color: #180a08;
+}
+.play-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.play-pick select {
+  min-height: 44px;
+  max-width: 190px;
+  padding: 0 32px 0 12px;
+  appearance: none;
+  background: none;
+  color: var(--color-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.play-pick select:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.play-pick option,
+.play-pick optgroup {
+  color: #0d1430;
+}
+.play-pick .icon {
+  position: absolute;
+  right: 10px;
+  pointer-events: none;
+}
+.play-state {
+  overflow: hidden;
+  color: var(--color-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play-log {
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+}
+.play-log,
+:is(.tv, .dock) .cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+.play-log p {
+  color: var(--color-soft);
+}
+.play-log pre {
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.play-log .diagnostic pre:first-child {
+  color: var(--code-word);
+  font-weight: 600;
+}
+.play-log .diagnostic pre + pre {
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--color-soft);
+}
+:is(.tv, .dock) .cm-content:focus-visible {
+  outline: none;
+}
+
+/* In the docs it is a bank of the cloud you are reading in, and it is only there when it has been asked for something.
+   Three pictures: how solid it is, and where it is lit from the side and from behind. */
 .bank {
   position: absolute;
   inset: 0;
@@ -400,227 +502,71 @@
   background: var(--cloud);
   mask: linear-gradient(transparent, #000 60px);
 }
-
 .dock {
   --color-paper: transparent;
   position: fixed;
   inset: auto 0 0;
   z-index: 10;
   isolation: isolate;
-  padding: 92px var(--edge) max(14px, env(safe-area-inset-bottom));
+  padding: 124px var(--edge) max(14px, env(safe-area-inset-bottom));
   color: var(--color-ink);
   pointer-events: none;
 }
+.dock:not([hidden]) {
+  animation: up 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes up {
+  from {
+    transform: translateY(60%);
+    opacity: 0;
+  }
+}
+.dock .bank b {
+  top: 80px;
+}
 .dock-desk {
-  display: grid;
-  grid-template: "code bar" auto "log log" auto / minmax(0, 1fr) auto;
-  width: min(640px, 100%);
+  width: min(760px, 100%);
   margin: 0 auto;
   pointer-events: auto;
 }
-.dock .cm-content:focus-visible {
-  outline: none;
-}
 .dock-code {
-  grid-area: code;
-  align-self: center;
   min-width: 0;
   font-size: 16px;
 }
-.dock .cm-scroller,
-.dock-log {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-line) transparent;
+.dock .cm-scroller {
+  max-height: min(38dvh, 340px);
+  min-height: 62px;
+}
+.dock .cm-gutters {
+  background: var(--cloud);
+  transition: background-color 700ms;
 }
 .dock-bar {
-  grid-area: bar;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 4px 0 8px;
+  gap: 6px;
+  padding: 6px 0 8px;
 }
-.dock-run {
-  min-width: 96px;
+.dock .play-state {
+  flex: 1;
 }
-.dock-run[data-running="true"] {
-  background: #fff;
+.dock .play-log {
+  max-height: min(24dvh, 200px);
+  padding: 8px 0;
 }
-.dock-run:disabled {
-  opacity: 0.5;
-}
-.dock-toggle {
+.dock-close {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   color: var(--color-soft);
 }
-.dock-toggle:hover {
+.dock-close:hover {
   color: var(--color-ink);
 }
-.dock-more,
-.dock-state {
-  display: none;
-}
-.dock-log {
-  grid-area: log;
-  display: none;
-  max-height: min(24dvh, 200px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 8px 0;
-  font-size: 15px;
-}
-.dock-log p {
-  color: var(--color-soft);
-}
-.dock-log pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.dock-log .diagnostic pre:first-child {
-  color: var(--code-word);
-  font-weight: 600;
-}
-.dock-log .diagnostic pre + pre {
-  overflow-x: auto;
-  white-space: pre;
-  color: var(--color-soft);
-}
-.dock[data-open="false"]:has(.dock-log pre) .dock-log {
-  display: block;
-  padding: 0;
-}
-.dock[data-open="false"] .dock-log pre {
-  overflow: hidden;
-  white-space: pre;
-  text-overflow: ellipsis;
-}
-.dock[data-open="false"] .cm-gutters {
-  display: none;
-}
-.dock[data-open="false"] .cm-scroller {
-  max-height: 31px;
-  overflow: hidden;
-}
-.dock[data-open="false"] .cm-activeLine {
-  background: none;
-}
-
-.dock[data-open="true"] {
-  padding-top: 124px;
-}
-.dock[data-open="true"] .bank b {
-  top: 80px;
-}
-.dock[data-open="true"] .dock-desk {
-  grid-template: "code" auto "bar" auto "log" auto / minmax(0, 1fr);
-  width: min(760px, 100%);
-}
-.dock[data-open="true"] .cm-gutters {
-  background: var(--cloud);
-  transition: background-color 700ms;
-}
-.dock[data-open="true"] .cm-scroller {
-  max-height: min(38dvh, 340px);
-  min-height: 62px;
-}
-.dock[data-open="true"] .dock-more,
-.dock[data-open="true"] .dock-log {
-  display: block;
-}
-.dock[data-open="true"] .dock-state {
-  display: block;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  padding: 0 6px;
-  color: var(--color-soft);
-  font-size: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.dock-pick {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.dock-pick select {
-  min-height: 44px;
-  max-width: 200px;
-  padding: 0 30px 0 10px;
-  appearance: none;
-  background: none;
-  color: var(--color-ink);
-  font-size: 16px;
-  font-weight: 600;
-}
-.dock-pick select:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
-}
-.dock-pick option,
-.dock-pick optgroup {
-  color: #0d1430;
-}
-.dock-pick .icon {
-  position: absolute;
-  right: 8px;
-  pointer-events: none;
-}
-
-/* How far there is to go, on the bank as well. */
-.altitude {
-  position: absolute;
-  right: var(--edge);
-  bottom: max(18px, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  pointer-events: auto;
-}
-.altitude .icon {
-  color: var(--color-soft);
-}
-.altitude:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.22em;
-}
-@media (max-width: 1099px) {
-  .altitude {
-    display: none;
-  }
-}
-
-.dock[data-tucked="true"] {
-  /* No wider than it needs to be, or Safari thinks this is what is at the foot of the page. */
-  left: auto;
-  padding: 0 var(--edge) max(18px, env(safe-area-inset-bottom));
-  text-align: right;
-}
-.dock[data-tucked="true"] .bank {
-  display: none;
-}
-.dock-untuck {
-  pointer-events: auto;
-}
-
 @media (max-width: 479px) {
-  .dock-bar {
-    gap: 4px;
-  }
-  .dock[data-open="true"] .dock-state {
-    padding: 0 2px;
-    font-size: 13px;
-  }
-  .dock[data-open="false"] .dock-toggle {
-    display: none;
-  }
-  .dock-pick select {
-    max-width: 132px;
+  .play-pick select {
+    max-width: 136px;
   }
 }
 
@@ -685,21 +631,9 @@
   margin-top: 4px;
 }
 
-.key-big {
-  min-height: 54px;
-  margin-top: 18px;
-  padding: 0 28px;
-  font-size: 23px;
-}
-@media (max-width: 359px) {
-  .key-big {
-    padding: 0 16px;
-    font-size: 21px;
-  }
-}
-
 /* A heading that is up on the sign, for as long as there is one. */
 .sign {
+  user-select: none;
   position: absolute;
   width: 1px;
   height: 1px;
@@ -713,7 +647,7 @@
   height: auto;
   clip-path: none;
   color: var(--color-coral);
-  font: min(150px, 17vw)/1 var(--font-display);
+  font: min(150px, 15vw)/1 var(--font-display);
   text-align: center;
   animation: late 500ms 1.2s backwards;
 }
@@ -729,5 +663,5 @@
   clip-path: none;
   color: var(--color-coral);
   text-shadow: 0 1px 0 #a8321f, 0 3px 0 #a8321f;
-  font: 56px/1 var(--font-display);
+  font: clamp(48px, 9vw, 96px)/1 var(--font-display);
 }

@@ -12,6 +12,7 @@ Only the cat is in the repository, because `cargo install --git` downloads all o
 | Stylized clouds | `models/clouds/stylized-clouds.glb` |
 | Cardboard Boxes | `models/boxes/cardboard-boxes.glb` |
 | Army Parachute | `models/boxes/army-parachute.glb` |
+| Television 02 | `models/tv/television_02/`, the 1K glTF as it comes |
 | Everything in "The city" and "The roof" | `models/city/`, see below |
 
 All of it runs in Blender 5 without opening a window:
@@ -59,31 +60,29 @@ They were all made in daylight. `night()` in `city.py` finds the windows, by the
 
 To look at part of it, add `persp=1 yaw=-20 pitch=6 fov=30 w=900 h=600 spp=24`.
 
-## The clouds you read from, and the ones that go past
+## The clouds that go past, and the edge of the docs
 
 These are rendered three times, lit from the side, by the sky and from behind, so that the page can mix the light itself and one picture does for every time of day.
 
 ```sh
 for l in 1 2 3; do
-  for v in 1 2; do b blender/clouds.py -- models/clouds words$v$l.exr one=1 seed=$v lamp=$l w=1200 h=480 spp=32 bounces=20 dens=4 clear=1 span=21; done
   for v in 3 4 5 6; do b blender/clouds.py -- models/clouds loose$v$l.exr one=3 seed=$v lamp=$l w=640 h=420 spp=24 bounces=20 dens=2.6 clear=1 span=15; done
   b blender/clouds.py -- models/clouds bank$l.exr one=2 seed=4 lamp=$l w=1800 h=360 spp=24 bounces=20 dens=4 clear=1 span=40
 done
 
-b blender/lamps.py -- atlas paper.png 1024 384 words1 words2
 b blender/lamps.py -- atlas puffs.png 448 256 loose3 loose4 loose5 loose6
 b blender/lamps.py -- edge . bank
 ```
 
-Then turn the PNGs into WebP: `paper` and `puffs` at about 80, and the three `bank-*` at 60 with the alpha at 40. The banks are CSS masks, for the edge of the playground and of the docs.
+Then turn the PNGs into WebP: `puffs` at about 80, and the three `bank-*` at 60 with the alpha at 40. The banks are CSS masks, for the edge of the docs and of the playground there.
 
-## The boxes and the parachute
+## The boxes, the parachute and the television
 
 ```sh
-b blender/boxes.py -- models/boxes/cardboard-boxes.glb models/boxes/army-parachute.glb ../public/fall pictures
+b blender/boxes.py -- models/boxes/cardboard-boxes.glb models/boxes/army-parachute.glb models/tv/television_02/television_02.gltf ../public/fall pictures
 ```
 
-That writes `boxes.bin`, and `box.png` and `chute.png` to turn into WebP at 76 and 60. The stripes on the parachute are put on in `src/fall/boxes.ts`.
+That writes `boxes.bin`, and `box.png`, `chute.png` and `tv.png` to turn into WebP at 80, 60 and 82. It takes the handwriting off the cardboard and the maker's name off the television, and folds down the front of the open box. The stripes on the parachute are put on in `src/fall/boxes.ts`, and the television gets wider in `src/fall/television.ts`.
 
 ## The cat
 
@@ -98,4 +97,4 @@ The coat, nose and ears come across. The eyes and eyelids are drawn by `src/fall
 
 ## The letters
 
-`letters.json` is the outlines of Anton (SIL Open Font License), made with `glyphs.mjs`.
+`letters.json` is the outlines of Bagel Fat One (SIL Open Font License), made with `glyphs.mjs`.

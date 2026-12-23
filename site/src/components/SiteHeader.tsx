@@ -18,6 +18,9 @@ export function SiteHeader() {
         MeowScript
       </Link>
       <nav aria-label="Site">
+        <Link href="/#playground" className="site-try">
+          Try it
+        </Link>
         <Link href="/docs" aria-current={here("/docs")}>
           Docs
         </Link>

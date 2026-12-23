@@ -1,5 +1,5 @@
 import { ShaderMaterial, UniformsLib, UniformsUtils } from "three";
-import { glslLight, lightUniforms } from "./light";
+import { glslLight, lightUniforms, glslTub, tub } from "./light";
 
 const vertex = /* glsl */ `
 #include <common>
@@ -25,7 +25,9 @@ const fragment = /* glsl */ `
 #include <shadowmask_pars_fragment>
 ${glslLight}
 varying vec3 vN,vW,vCoat;
+${glslTub}
 void main(){
+  if(stuck(vW)) discard;
   vec3 N=normalize(vN), V=normalize(cameraPosition-vW);
   float nl=dot(N,uSunDir), nv=max(0.,dot(N,V)), shadow=getShadowMask();
   // Soft all over, like a toy: light wraps round it, and the edges are a little brighter than they should be.
@@ -38,4 +40,4 @@ void main(){
 }`;
 
 export const coatMaterial = () =>
-  new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, lights: true, uniforms: { ...UniformsUtils.clone(UniformsLib.lights), ...lightUniforms() } });
+  new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, lights: true, uniforms: { ...UniformsUtils.clone(UniformsLib.lights), ...lightUniforms(), ...tub } });

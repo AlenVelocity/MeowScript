@@ -9,16 +9,15 @@ import { useReducedMotion } from "@/lib/use-reduced-motion";
 /** Whether this is likely a device that would rather draw less. */
 const isSmall = () => window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 560;
 
-/**
- * Keeps whatever the keyboard has got to between the top of the page and the playground. What is written on a box moves
- * with the box, so it goes by the place that box has on the page.
- */
-function bringIntoView({ target }: FocusEvent) {
-  if (!(target instanceof HTMLElement) || !target.closest("main") || !target.matches(":focus-visible")) return;
+/** Keeps whatever the keyboard has got to between the top of the page and the playground. Things in the sky say themselves where they are. */
+function bringIntoView(el: EventTarget | null, fall: Fall | null) {
+  if (!(el instanceof HTMLElement) || !el.closest("main") || !el.matches(":focus-visible")) return;
   requestAnimationFrame(() => {
-    const top = 72, bottom = window.innerHeight - (document.getElementById("playground")?.offsetHeight ?? 0) - 16;
-    let at = (target.closest("[data-asks], [data-box], [data-written]") ?? target).getBoundingClientRect();
-    if (at.height > bottom - top) at = target.getBoundingClientRect();
+    const best = fall?.best(el);
+    if (best != null) return window.scrollTo({ top: best });
+    const dock = document.querySelector<HTMLElement>(".dock:not([hidden])");
+    if (dock?.contains(el)) return;
+    const top = 72, bottom = window.innerHeight - (dock?.offsetHeight ?? 0) - 16, at = el.getBoundingClientRect();
     if (at.top < top || at.bottom > bottom) window.scrollTo({ top: window.scrollY + (at.top + at.bottom - top - bottom) / 2 });
   });
 }
@@ -79,7 +78,8 @@ export function Sky() {
       f.pointer.seen = true;
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
-    window.addEventListener("focusin", bringIntoView);
+    const onFocus = (event: FocusEvent) => bringIntoView(event.target, fall.current);
+    window.addEventListener("focusin", onFocus);
     const onVisibility = () => (document.hidden ? fall.current?.pause() : fall.current?.resume());
     document.addEventListener("visibilitychange", onVisibility);
     void document.fonts?.ready.then(measure);
@@ -89,7 +89,7 @@ export function Sky() {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pointermove", onPointer);
-      window.removeEventListener("focusin", bringIntoView);
+      window.removeEventListener("focusin", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
       off.forEach((f) => f());
       fall.current?.dispose();
@@ -112,6 +112,7 @@ export function Sky() {
       <div className="sky" data-state={state} aria-hidden>
         <canvas ref={canvas} />
       </div>
+      <div className="sky-foot" aria-hidden />
       <button
         ref={handle}
         type="button"

@@ -29,7 +29,7 @@ export interface Plate {
 const fragment = /* glsl */ `
 varying vec2 vUv;
 uniform mat4 uToWorld; uniform vec2 uTan;
-uniform vec4 uMoon; uniform vec3 uTop,uHigh,uLow,uEdge,uGlow,uBelow,uSunDir; uniform vec3 uSunLook; uniform float uTime,uWhite; uniform vec3 uMist;
+uniform vec4 uMoon; uniform vec3 uTop,uHigh,uLow,uEdge,uGlow,uBelow,uSunDir; uniform vec3 uSunLook; uniform float uTime,uShift; uniform vec3 uMist,uDeck;
 uniform sampler2D uPlate; uniform vec4 uRange; uniform float uShow; uniform vec4 uHaze;
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float soft(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
@@ -45,7 +45,7 @@ vec4 plate(sampler2D t, vec4 r, float lon, float lat, vec4 haze){
   return c;
 }
 void main(){
-  vec3 d=normalize((uToWorld*vec4((vUv*2.-1.)*uTan,-1.,0.)).xyz);
+  vec3 d=normalize((uToWorld*vec4((vUv*2.-1.)*uTan-vec2(0.,uShift),-1.,0.)).xyz);
   float y=d.y;
   float s=max(0.,dot(d,uSunDir));
   vec3 col=mix(uEdge,uLow,smoothstep(0.,.13,y)); col=mix(col,uHigh,smoothstep(.06,.36,y)); col=mix(col,uTop,smoothstep(.25,.85,y));
@@ -67,7 +67,13 @@ void main(){
   }
   float lon=degrees(atan(d.x,-d.z)), lat=degrees(asin(clamp(d.y,-1.,1.)));
   if(uShow>.5){ vec4 a=plate(uPlate,uRange,lon,lat,uHaze); col=mix(col,a.rgb,a.a); }
-  col=mix(col,uMist,uWhite);
+  // Inside a cloud there is only cloud. This is the part of it that nobody can see through.
+  if(uDeck.y>.0){
+    vec2 q=vUv*2.-1.; q.x*=uDeck.z; float up=q.y-uDeck.x;
+    float edge=uDeck.y-abs(up+(soft(vec2(q.x*1.7+3.,up*.7))-.5)*.42+(soft(vec2(q.x*4.4,up*1.6+9.))-.5)*.16);
+    float billow=soft(vec2(q.x*.9+5.,up*1.5))*.62+soft(vec2(q.x*2.3,up*3.3+2.))*.38;
+    col=mix(col,uMist*(.84+.26*billow+.05*up),smoothstep(0.,.5,edge));
+  }
   gl_FragColor=vec4(col,1.);
 }`;
 
@@ -80,7 +86,7 @@ export class Dome {
     geometry.setAttribute("position", new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
     const c = () => ({ value: new Color() });
     this.u = {
-      uToWorld: { value: null }, uTan: { value: null }, uTime: { value: 0 }, uWhite: { value: 0 }, uMist: { value: new Color(1, 1, 1) },
+      uToWorld: { value: null }, uTan: { value: null }, uTime: { value: 0 }, uShift: { value: 0 }, uMist: { value: new Color(1, 1, 1) }, uDeck: { value: new Vector3() },
       uMoon: { value: new Vector4() }, uTop: c(), uHigh: c(), uLow: c(), uEdge: c(), uGlow: c(), uBelow: c(),
       uSunDir: light.sunDir, uSunLook: { value: new Vector3(1, 1, 0) },
       uPlate: { value: new Texture() }, uRange: { value: new Vector4(-60, 60, -60, 30) }, uShow: { value: 0 }, uHaze: { value: new Vector4(1, 0.8, 0.7, 5) },

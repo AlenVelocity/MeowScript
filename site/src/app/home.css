@@ -1,403 +1,384 @@
-.fall section {
+.fall section[data-scene] {
   position: relative;
 }
-
-/* ————— above the clouds ————— */
-
+/* How long each part of the way down is. Fall.sections reads it from here. */
 .dawn {
-  height: 210lvh;
+  height: 150lvh;
 }
-.dawn [data-perch] {
-  position: absolute;
-  left: 50%;
-  top: 33svh;
-  width: clamp(280px, 29vw, 460px);
-  transform: translateX(-50%);
-}
-/* The sentence is said on either side of the cat. */
-.dawn-says {
-  position: absolute;
-  inset: 0 var(--edge) auto;
-  top: 26svh;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 0 clamp(20px, 3vw, 60px);
-  font-weight: 600;
-  font-size: clamp(19px, 1.7vw, 27px);
-  line-height: 1.2;
-  text-align: center;
-  text-wrap: balance;
-}
-.dawn-says > span {
-  width: min(24vw, 9.6em);
-}
-.dawn-says > span + span {
-  margin-top: 9svh;
-}
-.dawn-says span span {
-  display: block;
-}
-@media (max-width: 799px) {
-  .dawn-says {
-    top: calc(env(safe-area-inset-top) + 104px);
-    padding: 0;
-    font-size: 18px;
-  }
-  .dawn-says > span {
-    width: 8.6em;
-  }
-  .dawn-says > span + span {
-    margin-top: 56px;
-  }
-}
-/* Most phones, once the browser has taken its share. */
-@media (max-width: 799px) and (max-height: 730px) {
-  .dawn-says {
-    top: calc(env(safe-area-inset-top) + 76px);
-    font-size: clamp(15px, 2.45svh, 17px);
-  }
-  .dawn-says > span + span {
-    margin-top: 40px;
-  }
-  .dawn [data-perch] {
-    top: 37svh;
-    width: clamp(170px, 30svh, 214px);
-  }
-}
-:root:not([data-sky="on"]) .dawn h1 {
-  position: absolute;
-  inset: 47svh 0 auto;
-  width: auto;
-  height: auto;
-  clip-path: none;
-  font: 19vw/1 var(--font-display);
-  text-align: center;
-  color: var(--color-coral);
-}
-
-/* ————— words ————— */
-
 .words {
-  padding: 92lvh 0 60lvh;
+  height: 275lvh;
 }
-/* A heading made of the same stuff as the words, and a card for what has to be read. */
-.intro {
+.packages {
+  height: 240lvh;
+}
+.let-go {
+  position: absolute;
+  top: calc(100svh - 58px - max(5svh, 22px));
+  left: 50%;
+  translate: -50%;
+}
+
+/* These are up in the sky, in letters. This is for whoever can't see those. */
+.words dl {
+  user-select: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ————— printed on a box ————— */
+
+.crate,
+.free {
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 22lvh;
-  padding: 0 var(--edge);
-}
-.intro-title {
-  width: min(900px, 86vw);
-  height: clamp(130px, 32lvh, 300px);
-  color: transparent;
-  font: min(12vw, 120px) / 1 var(--font-display);
-  text-align: center;
-}
-[data-sky="off"] .intro-title {
-  height: auto;
-}
-.words-group {
-  position: relative;
-  padding: 6lvh var(--edge);
-}
-.words-group > i {
-  position: absolute;
-  top: 50%;
-  width: clamp(230px, 26vw, 400px);
-}
-.words-group[data-side="left"] > i {
-  right: 10vw;
-}
-.words-group[data-side="right"] > i {
-  left: 10vw;
-}
-.word {
-  width: min(50vw, 700px);
-  padding: 9lvh 0;
-}
-.words-group[data-side="right"] .word {
-  margin-left: auto;
-}
-.words-group[data-side="left"] .word {
-  margin-left: 3vw;
-}
-.word-cat {
-  display: block;
-  height: clamp(110px, 24lvh, 230px);
-  color: transparent;
-  font: 100px/1 var(--font-display);
-  overflow: hidden;
-}
-[data-sky="off"] .word-cat {
-  height: auto;
-  padding-bottom: 0.2em;
-}
-.intro-says {
-  position: relative;
-  width: min(440px, 100%);
-  font-size: 18px;
-  text-align: center;
-  text-wrap: balance;
-}
-.word-says {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  margin: 26px auto 0;
-}
-.word-slip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 22px;
-  align-items: center;
-}
-.word-slip p {
-  color: var(--color-soft);
-}
-.word-slip b {
-  margin-right: 6px;
-  color: var(--color-ink);
-}
-.word-slip pre {
-  grid-row: 2;
-  overflow-x: auto;
-  font-size: 14.5px;
-}
-.word-run {
-  grid-row: 1 / 3;
-  grid-column: 2;
-}
-
-@media (max-width: 799px) {
-  .words-group {
-    padding-top: 62lvh;
-  }
-  .words-group > i {
-    top: 27lvh;
-    width: min(64vw, 300px);
-  }
-  .words-group[data-side="left"] > i,
-  .words-group[data-side="right"] > i {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-  }
-  .words-group[data-side] .word {
-    width: auto;
-    margin: 0;
-    padding: 6lvh 0;
-  }
-  .word-cat {
-    height: 20lvh;
-  }
-  .word-slip pre {
-    white-space: pre-wrap;
-  }
-}
-
-/* ————— packages ————— */
-
-.packages {
-  padding: 90lvh 0 70lvh;
-}
-.packages .intro {
-  margin-bottom: 80lvh;
-}
-.packages-ride {
-  display: flex;
   justify-content: center;
-  align-items: center;
-  height: 110lvh;
+  color: #2b1409;
+  text-align: center;
+  text-decoration: none;
 }
-.packages-ride > i {
-  width: clamp(320px, 38vw, 560px);
-  height: 1px;
+.crate small {
+  margin-bottom: 8px;
+  padding: 2px 10px 3px;
+  border: 2px solid;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
 }
-.package {
-  position: relative;
-  display: flex;
-  padding: 58lvh max(var(--edge), 11vw) 0;
+.crate b {
+  font: 46px/1 var(--font-display);
 }
-.package[data-side="right"] {
-  flex-direction: row-reverse;
+.crate[data-long] b {
+  font-size: 37px;
 }
-.package-box {
-  position: relative;
-  flex: none;
-  width: clamp(410px, 34vw, 560px);
-}
-.package .label {
-  display: grid;
-  grid-template: auto 1fr auto / 1fr auto;
-  gap: 6px 14px;
-  min-height: clamp(250px, 19vw, 310px);
-}
-.label h3 {
-  grid-column: 1 / 3;
-  font: clamp(30px, 2.8vw, 44px) / 1.1 var(--font-display);
-}
-.label h3 a {
-  color: inherit;
-  text-decoration-thickness: 2px;
-}
-.label-says {
-  position: relative;
-  grid-column: 1 / 3;
-  font-size: clamp(18px, 1.4vw, 21px);
-  line-height: 1.35;
-}
-.label-says > * {
-  transition: opacity 160ms;
-}
-.label-names {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 14px;
+.crate span {
   margin-top: 8px;
-  color: var(--color-soft);
-  font-size: 16px;
+  font-weight: 600;
+  font-size: 23px;
+  line-height: 1.1;
 }
-.label-names code {
-  color: inherit;
+/* The boxes have it printed on them. This is what can be clicked, and read out. */
+[data-sky="on"] :is(.crate, .free) {
+  color: transparent;
+  user-select: none;
 }
-/* What its program printed goes where the small print was. */
-.label-print {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  font: 40px/1.12 var(--font-display);
-  color: var(--color-coral-text);
+.free {
+  gap: 20px;
+}
+.free p {
+  font: 47px/1.02 var(--font-display);
+}
+.free .key {
+  min-height: 58px;
+  padding: 0 34px;
+  font-size: 23px;
+  transition: opacity 300ms, transform 140ms ease-out, filter 140ms ease-out;
+}
+.free:not([data-landed]) .key {
   opacity: 0;
-  overflow-wrap: anywhere;
-}
-.label[data-said] .label-says > :not(.label-print) {
-  opacity: 0;
-}
-.label[data-said] .label-print {
-  opacity: 1;
-}
-.label-run {
-  grid-column: 2;
-  justify-self: end;
-}
-/* The cat's own box needs the sky to itself for a while. */
-.package:has(> i) {
-  padding-bottom: 150lvh;
-}
-.package > i {
-  position: absolute;
-  bottom: 62lvh;
-  left: 50%;
-  width: clamp(280px, 30vw, 460px);
-  height: 1px;
-  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* ————— the roof ————— */
 
-.night {
-  height: 330lvh;
+/* It stays where it is while the camera comes down to it. */
+.night::after {
+  display: block;
+  height: 120lvh;
+  content: "";
 }
-.night-end {
+/* The television is where the page ends. It only looks as if it was somewhere before that. */
+#playground {
   position: absolute;
-  inset: auto 0 0;
+  bottom: 0;
+}
+.roof {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 600px;
+  overflow: clip;
+  /* Over the button that lies on the cat, but only where there is something. */
+  z-index: 2;
+  pointer-events: none;
+}
+.roof > :not(.lands) {
+  pointer-events: auto;
+}
+.roof .site-footer {
+  position: absolute;
+  inset: auto var(--edge) max(16px, env(safe-area-inset-bottom));
+  max-width: none;
+  color: #efecf9;
+  font-size: 14px;
+}
+.roof .site-footer p {
+  display: inline;
+}
+.roof .site-footer p + p {
+  margin-left: 0.3em;
+}
+
+/* As wide as it is because the program has to fit on it. The rest of these are where the glass and the controls are on the model. */
+.tv {
+  --tall: min(62svh, 38vw, 600px);
+  --color-paper: transparent;
+  --color-ink: #f6eedf;
+  --color-soft: #a3accb;
+  --color-line: #ffffff2e;
+  --code-word: #ff9273;
+  --code-text: #ffd59a;
+  --code-number: #9ed1ff;
+  --code-pick: #4a3a70;
+  position: absolute;
+  bottom: max(9.5svh, 64px);
+  left: max(var(--edge), 7vw);
+  width: calc(var(--tall) * 1.3);
+  height: var(--tall);
+  color: var(--color-ink);
+}
+.tv-glass {
+  position: absolute;
+  inset: 10.4% 12.8% 35.8% 13.2%;
   display: flex;
   flex-direction: column;
+  padding: 6px 4px 4px;
+}
+.tv-code {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 15.5px;
+}
+.tv-code .cm-editor {
+  height: 100%;
+}
+.tv .cm-gutters {
+  background: none;
+}
+.tv .play-log {
+  flex: 0 1 auto;
+  /* Four lines of it. */
+  max-height: 95px;
+  min-height: 48px;
+  margin-top: 4px;
+  padding: 7px 8px 0;
+  border-top: 1px solid var(--color-line);
+}
+.tv-panel {
+  position: absolute;
+  inset: 79.7% 4.2% 6.6% 47.5%;
+  display: flex;
+  align-items: center;
   justify-content: flex-end;
-  gap: 22px;
-  min-height: 100svh;
-  padding: 0 var(--edge) 108px;
+  gap: 2px;
 }
-.home-box {
-  width: min(480px, 90vw);
-  margin-left: clamp(0px, 3vw, 60px);
+.tv-panel .play-pick {
+  order: -1;
+  flex: 0 1 auto;
+  min-width: 0;
 }
-.home-box .command {
-  margin-top: 24px;
+.tv-panel select {
+  width: 100%;
+  max-width: 164px;
 }
-.night-end .site-footer {
-  margin-top: 26px;
+.tv-panel .play-state {
+  order: -2;
+  flex: 1 1 0;
+  text-align: right;
 }
-@media (max-width: 799px) {
-  .packages-ride > i {
-    width: min(80vw, 350px);
+/* It comes on when there is somebody to look at it. */
+.roof > .tv {
+  transition: opacity 260ms;
+}
+[data-sky="on"] .roof:not([data-on]) > .tv {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Where the box comes down, and how wide it is. */
+.lands {
+  position: absolute;
+  bottom: max(12svh, 84px);
+  left: 63.5%;
+  width: min(23vw, 36svh, 340px);
+  aspect-ratio: 1.5 / 1.26;
+}
+
+@media (max-aspect-ratio: 1) {
+  .roof {
+    --wide: min(120vw, 640px);
+    height: auto;
+    min-height: 0;
+    padding-top: max(66svh, 430px);
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
   }
-  .package,
-  .package[data-side="right"] {
-    flex-direction: column;
-    align-items: center;
-    padding-inline: 0;
-    padding-top: calc(92vw + 90px);
+  .lands {
+    top: calc(max(66svh, 430px) - 34px - min(50vw, 26svh) * 0.84);
+    bottom: auto;
+    left: calc(50% - min(25vw, 13svh));
+    width: min(50vw, 26svh);
   }
-  .package-box {
-    width: min(82vw, 420px);
+  /* The box is small here, and a thumb isn't. */
+  .free {
+    gap: 14px;
   }
-  .package .label {
-    min-height: 250px;
+  .free .key {
+    min-height: 86px;
+    padding: 0 48px;
+    font-size: 33px;
   }
-  .label-says {
-    font-size: 16.5px;
+  .tv {
+    position: relative;
+    left: calc(50% - var(--wide) / 2);
+    bottom: auto;
+    width: var(--wide);
+    height: calc(var(--wide) * 1.06);
   }
-  .package > i {
-    width: min(70vw, 320px);
+  .tv-glass {
+    inset-inline: 12.6% 12.2%;
   }
-  .home-box {
-    margin: 0 auto;
+  .tv-code {
+    font-size: 16px;
   }
-  .night-end {
-    padding-bottom: 100px;
+  .tv-panel {
+    left: 47%;
+    right: max(4.2%, calc((var(--wide) - 100vw) / 2 + 12px));
+  }
+  .tv .play-run {
+    min-width: 90px;
+    padding: 0 16px 0 12px;
+  }
+  .tv .play-pick select {
+    max-width: 104px;
+    padding: 0 22px 0 6px;
+  }
+  .tv .play-pick .icon {
+    right: 2px;
+  }
+  .tv-panel .play-state {
+    display: none;
+  }
+  .roof .site-footer {
+    position: static;
+    padding: 18px var(--edge) 0;
+  }
+}
+
+/* No room for the word next to all that. */
+@media (max-width: 359px) {
+  .tv .play-run {
+    min-width: 52px;
+    padding: 0;
+    font-size: 0;
+  }
+}
+/* A phone on its side. */
+@media (min-aspect-ratio: 1) and (max-height: 520px) {
+  .let-go {
+    top: calc(100svh - 52px);
+    min-height: 44px;
+    padding: 0 26px;
+    font-size: 17px;
+  }
+  .roof {
+    min-height: 640px;
+  }
+  .tv {
+    --tall: min(44vw, 380px);
+    left: 4vw;
   }
 }
 
 /* ————— without the sky ————— */
 
-:root:not([data-sky="on"]) :is(.dawn h1, .intro-title, .word-cat) {
-  color: var(--color-coral);
-  text-shadow: 0 0.02em 0 #a8321f, 0 0.04em 0 #a8321f, 0 0.06em 0 #a8321f;
+[data-sky="off"] .fall section[data-scene] {
+  height: auto;
+  padding: 10svh var(--edge);
 }
-:root:not([data-sky]) :is(.dawn h1, .intro-title, .word-cat) {
-  animation: late 500ms 1.2s backwards;
-}
-/* It is a shorter way down when there is nothing to look at on it. */
 [data-sky="off"] .dawn {
-  height: 100svh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 32px;
+  min-height: 100svh;
+  text-align: center;
 }
-[data-sky="off"] :is(.words, .packages) {
-  padding: 16lvh 0;
-}
-[data-sky="off"] .fall .intro {
-  margin-bottom: 8lvh;
-}
-[data-sky="off"] .word-cat {
-  font-size: min(100px, 21vw);
-}
-[data-sky="off"] .word {
-  padding: 4lvh 0;
-}
-[data-sky="off"] .words-group[data-side] {
-  padding-block: 0;
-}
-[data-sky="off"] .packages-ride {
+[data-sky="off"] .let-go {
   display: none;
 }
-[data-sky="off"] .package {
-  justify-content: center;
-  padding-block: 3lvh;
+[data-sky="off"] .words dl {
+  position: static;
+  display: grid;
+  gap: 20px;
+  width: min(640px, 100%);
+  height: auto;
+  clip-path: none;
+  margin: 0 auto;
+  padding: 40px 20px;
+  background: var(--cloud);
+  color: var(--color-ink);
+  font: clamp(30px, 7vw, 64px)/1.1 var(--font-display);
+  text-align: center;
 }
-[data-sky="off"] .night {
+[data-sky="off"] .words dd {
+  color: var(--code-word);
+}
+[data-sky="off"] .lands {
+  display: grid;
+  justify-items: center;
+}
+[data-sky="off"] .roof .site-footer {
+  padding: 16px 20px;
+  background: #1b2137;
+}
+[data-sky="off"] .packages ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+[data-sky="off"] :is(.crate, .free) {
+  width: 300px;
+  padding: 34px 20px;
+  background: #d29a63;
+}
+[data-sky="off"] .night::after {
+  content: none;
+}
+[data-sky="off"] .roof {
+  position: static;
+  display: grid;
+  justify-items: center;
+  gap: 32px;
+  height: auto;
+  padding: 0;
+  text-align: center;
+}
+[data-sky="off"] .roof > * {
+  position: static;
+  width: min(640px, 100%);
   height: auto;
 }
-[data-sky="off"] .night-end {
-  position: static;
-  min-height: 0;
-  padding-block: 10lvh 200px;
+[data-sky="off"] .tv {
+  padding: 12px;
+  background: #1b2137;
+  text-align: left;
 }
-[data-sky="off"] .night .sign {
-  margin-bottom: 14px;
+[data-sky="off"] .tv > * {
+  position: static;
+}
+[data-sky="off"] .tv-panel {
+  --color-ink: #f6eedf;
+  --color-soft: #a3accb;
+  padding-top: 12px;
+}
+[data-sky="off"] .free .key {
+  opacity: 1;
+  pointer-events: auto;
 }

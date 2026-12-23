@@ -20,7 +20,7 @@ void main(){
 
 const fragment = /* glsl */ `
 varying vec3 vN,vW,vO; varying float vUp; ${glslLight}
-uniform sampler2D uVeil; uniform vec4 uVeilRange; uniform vec3 uColor,uShade; uniform float uAir,uAlpha,uNeon,uLit; uniform vec2 uFeet;
+uniform sampler2D uVeil; uniform vec4 uVeilRange; uniform vec3 uColor,uShade; uniform float uAir,uNeon,uLit; uniform vec2 uFeet;
 void main(){
   vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
   float sun=clamp(dot(N,uSunDir)*.85+.15,0.,1.), face=clamp(dot(N,uFillDir)*.75+.25,0.,1.);
@@ -42,15 +42,26 @@ void main(){
   float lon=degrees(atan(d.x,-d.z)), lat=degrees(asin(clamp(d.y,-1.,1.)));
   vec2 uv=vec2((lon-uVeilRange.x)/(uVeilRange.y-uVeilRange.x),(lat-uVeilRange.z)/(uVeilRange.w-uVeilRange.z));
   float veil=texture2D(uVeil,clamp(uv,.001,.999)).r; if(uv.y>.999) veil=0.;
-  float a=(1.-veil)*uAlpha;
+  float a=1.-veil;
   if(a<.01) discard;
   gl_FragColor=vec4(c,a);
 }`;
 
+/** One letter that can be thrown about by itself. */
+export interface Piece {
+  holder: Group;
+  /** Where the middle of it goes in the word, whose own middle is 0. */
+  x: number;
+}
+
 /** Letters the size of buildings, standing in the clouds. Whatever is printed is written with these. */
 export class Letters {
   readonly group = new Group();
-  readonly material: ShaderMaterial;
+  readonly uniforms: ShaderMaterial["uniforms"];
+  private readonly material: ShaderMaterial;
+  private readonly depth: number;
+  /** How round the edges are. */
+  private readonly bevel: number;
   private readonly shapes = new Map<string, ExtrudeGeometry | null>();
   private rows: { mesh: Mesh; home: Vector3; delay: number }[] = [];
   private leaving: { mesh: Mesh; home: Vector3; delay: number; at: number }[] = [];
@@ -66,20 +77,26 @@ export class Letters {
   tall = 0;
   high = 0;
 
-  constructor(private readonly face: Face, private readonly depth = 260, private readonly bevel = 26) {
+  constructor(private readonly face: Face) {
+    this.depth = face.em * 0.13;
+    this.bevel = face.em * 0.055;
     // A gap that stays a gap.
     face.glyphs["\u00a0"] = face.glyphs[" "];
-    this.material = new ShaderMaterial({
-      vertexShader: vertex,
-      fragmentShader: fragment,
-      transparent: true,
-      uniforms: {
-        ...lightUniforms(),
-        uVeil: { value: new Texture() }, uVeilRange: { value: new Vector4(-60, 60, -60, 30) },
-        uColor: { value: new Color("#fff4ea") }, uShade: { value: new Color("#c9b4d6") },
-        /** Between these heights it fades into whatever it stands in. */
-        uFeet: { value: { x: -17, y: -4 } }, uAir: { value: 0.03 }, uAlpha: { value: 1 }, uNeon: { value: 0 }, uLit: { value: 1 },
-      },
+    this.uniforms = {
+      ...lightUniforms(),
+      uVeil: { value: new Texture() }, uVeilRange: { value: new Vector4(-60, 60, -60, 30) },
+      uColor: { value: new Color("#fff4ea") }, uShade: { value: new Color("#c9b4d6") },
+      /** Between these heights it fades into whatever it stands in. */
+      uFeet: { value: { x: -17, y: -4 } }, uAir: { value: 0.03 }, uNeon: { value: 0 }, uLit: { value: 1 },
+    };
+    this.material = new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, transparent: true, uniforms: this.uniforms });
+  }
+
+  /** The same stuff in another colour, for letters that are close enough to touch and have nothing in front of them. */
+  dye(colour: string, shade: string) {
+    return new ShaderMaterial({
+      vertexShader: vertex, fragmentShader: fragment,
+      uniforms: { ...lightUniforms(), uVeil: { value: new Texture() }, uVeilRange: { value: new Vector4(-60, 60, -60, -59) }, uColor: { value: new Color(colour) }, uShade: { value: new Color(shade) }, uFeet: { value: { x: -99, y: -98 } }, uAir: { value: 0.02 }, uNeon: { value: 0 }, uLit: { value: 1 } },
     });
   }
 
@@ -100,7 +117,7 @@ export class Letters {
         else if (op === "C") path.bezierCurveTo(num(), num(), num(), num(), num(), num());
       }
       geometry = new ExtrudeGeometry(path.toShapes(), {
-        depth: this.depth, bevelEnabled: true, bevelThickness: this.bevel, bevelSize: this.bevel * 0.8, bevelOffset: -this.bevel * 0.5, bevelSegments: 4, curveSegments: 8,
+        depth: this.depth, bevelEnabled: true, bevelThickness: this.bevel, bevelSize: this.bevel * 0.62, bevelOffset: -this.bevel * 0.5, bevelSegments: 5, curveSegments: 7,
       });
       geometry.translate(0, 0, -this.depth / 2);
     }
@@ -174,7 +191,7 @@ export class Letters {
           mesh.renderOrder = -50;
           this.group.add(mesh);
           mesh.onBeforeRender = () => {
-            const { uLit } = this.material.uniforms;
+            const { uLit } = this.uniforms;
             uLit.value = mesh.userData.lit ?? 1;
             this.material.uniformsNeedUpdate = true;
           };
@@ -186,23 +203,23 @@ export class Letters {
     return lines.length;
   }
 
-  /** One line of these letters on its own, centred, a unit high. */
-  block(text: string): { group: Group; width: number } {
-    const group = new Group();
-    const scale = 1 / this.face.cap;
-    let x = -this.measure(text) / 2;
+  /** A word as loose letters, one unit high, each with its middle where it can be turned. */
+  spell(text: string, material: ShaderMaterial): { pieces: Piece[]; width: number } {
+    const scale = 1 / this.face.cap, width = this.measure(text), pieces: Piece[] = [];
+    let x = -width / 2;
     for (const char of text) {
-      const geometry = this.glyph(char);
+      const [advance] = this.face.glyphs[char] ?? this.face.glyphs["?"], geometry = this.glyph(char);
       if (geometry) {
-        const mesh = new Mesh(geometry, this.material);
+        const mesh = new Mesh(geometry, material), holder = new Group();
         mesh.scale.setScalar(scale);
-        mesh.position.set(x * scale, -0.5, 0);
+        mesh.position.set((-advance / 2) * scale, -0.5, 0);
         mesh.frustumCulled = false;
-        group.add(mesh);
+        holder.add(mesh);
+        pieces.push({ holder, x: (x + advance / 2) * scale });
       }
-      x += (this.face.glyphs[char] ?? this.face.glyphs["?"])[0];
+      x += advance;
     }
-    return { group, width: this.measure(text) * scale };
+    return { pieces, width: width * scale };
   }
 
   get showing() {
@@ -217,7 +234,7 @@ export class Letters {
   }
 
   update(now: number, still = false) {
-    this.material.uniforms.uNeon.value = this.neon ? 1 : 0;
+    this.uniforms.uNeon.value = this.neon ? 1 : 0;
     if (this.neon) return this.flicker(now, still);
     for (const { mesh, home, delay } of this.rows) {
       const t = still ? 1 : clamp((now - this.since - 0.16 - delay) / 1.15, 0, 1);

@@ -38,7 +38,7 @@ const systems: System[] = [
 export default function DownloadPage() {
   const version = `v${stdlib.version}`;
   return (
-    <main id="main" tabIndex={-1} className="download" data-rest="night" data-sign="Download">
+    <main id="main" tabIndex={-1} className="download" data-act="roof">
       <h1 className="sign">Download</h1>
       <section data-box="builds" aria-label="Builds" data-ledge>
         <div className="label">
@@ -90,7 +90,7 @@ export default function DownloadPage() {
           </p>
         </div>
       </section>
-      <SiteFooter afloat />
+      <SiteFooter />
     </main>
   );
 }

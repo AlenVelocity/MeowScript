@@ -9,6 +9,7 @@
   color: #fff;
   text-align: center;
 }
+/* Where the cat goes. */
 .lost > i {
   position: absolute;
   top: 40lvh;
@@ -24,6 +25,9 @@
   margin-top: 12px;
   text-wrap: balance;
 }
+.lost .key {
+  margin-top: 24px;
+}
 @media (max-height: 660px) {
   .lost {
     padding-bottom: 84px;
@@ -34,5 +38,8 @@
   .lost p {
     margin-top: 6px;
     font-size: 15.5px;
+  }
+  .lost .key {
+    margin-top: 14px;
   }
 }

@@ -1,11 +1,11 @@
-// Lets any part of the site hand a program to the dock and have it run.
+// Lets a listing hand its program to the playground and have it run.
 
-/** `from` is the thing on the page that asked, so that the answer can be written there. */
+/** `from` is the button that asked, so that it can be kept in sight. */
 export type Meal = { code: string; from?: Element | null };
 type Listener = (meal: Meal) => void;
 
 let listener: Listener | null = null;
-/** Something handed over before the dock was there to take it. */
+/** Something handed over before there was anybody to take it. */
 let waiting: Meal | null = null;
 
 export function feed(code: string, from?: Element | null): void {
