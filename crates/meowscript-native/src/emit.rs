@@ -3,12 +3,13 @@
 //! out again.
 
 use crate::builtins;
+use crate::captures::{self, Captures};
 use crate::hir::*;
 use crate::infer::{Inferred, Want};
 use crate::layout::{self, Layout};
 use crate::types::*;
 use meowscript::ast::{BinaryOp, UnaryOp};
-use meowscript::span::position;
+use meowscript::span::Lines;
 use meowscript::types::{Kind, Type};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
@@ -40,6 +41,9 @@ impl fmt::Display for Spot {
     }
 }
 
+/// The most bytes that an object may have to be handed around instead of a pointer to it.
+const LARGEST_COPY: usize = 32;
+
 /// Where the value of a block goes.
 #[derive(Clone)]
 enum To {
@@ -53,6 +57,7 @@ pub struct Emit<'a> {
     pub inferred: Inferred,
     /// Which rounds and calls have variables that others use, and which of those outlive them.
     has_env: Vec<bool>,
+    captures: Captures,
     outlives: Vec<bool>,
     /// Nodes for values that the compiler makes itself.
     pub int: NodeId,
@@ -67,6 +72,8 @@ pub struct Emit<'a> {
     place_of: HashMap<At, usize>,
     recs: BTreeSet<ObjId>,
     layouts: HashMap<ObjId, Rc<Layout>>,
+    /// Objects that are structs in C instead of pointers to one.
+    copies: HashSet<ObjId>,
     tys: BTreeMap<String, NodeId>,
     infos: BTreeSet<FnId>,
     data: String,
@@ -119,9 +126,12 @@ pub fn emit(program: &Program, mut inferred: Inferred, together: HashSet<usize>)
     };
     let (int, num, str) = (constant(INT), constant(NUM), constant(STR));
     let (letter, bool, null) = (constant(LETTER), constant(BOOL), constant(NULL));
+    let captures = captures::judge(program, &inferred);
     let mut has_env = vec![false; program.envs.len()];
-    for var in &program.vars {
-        if let (Some(env), true, None) = (var.env, var.captured, var.pawction()) {
+    for (id, var) in program.vars.iter().enumerate() {
+        if let (Some(env), true, None) = (var.env, var.captured, var.pawction())
+            && !captures.copied[id]
+        {
             has_env[env] = true;
         }
     }
@@ -130,6 +140,7 @@ pub fn emit(program: &Program, mut inferred: Inferred, together: HashSet<usize>)
         inferred,
         outlives: vec![false; has_env.len()],
         has_env,
+        captures,
         int,
         num,
         str,
@@ -141,6 +152,7 @@ pub fn emit(program: &Program, mut inferred: Inferred, together: HashSet<usize>)
         place_of: HashMap::new(),
         recs: BTreeSet::new(),
         layouts: HashMap::new(),
+        copies: HashSet::new(),
         tys: BTreeMap::new(),
         infos: BTreeSet::new(),
         data: String::new(),
@@ -160,7 +172,10 @@ pub fn emit(program: &Program, mut inferred: Inferred, together: HashSet<usize>)
         result: None,
         compared: None,
     };
-    for func in emit.inferred.valued.clone() {
+    let mut copies = emit.inferred.types.passed_as_copies();
+    copies.retain(|obj| emit.layout(*obj).sizes[0] <= LARGEST_COPY);
+    emit.copies = copies;
+    for func in emit.captures.kept.clone() {
         let mut env = emit.nearest(program.fns[func].outside);
         while let Some(around) = env {
             emit.outlives[around] = true;
@@ -248,7 +263,10 @@ impl Emit<'_> {
             Rep::Arr(_) => "Arr *",
             Rep::Rec(obj) => {
                 self.recs.insert(obj);
-                return format!("struct R{obj} *");
+                return match self.copies.contains(&obj) {
+                    true => format!("struct R{obj} "),
+                    false => format!("struct R{obj} *"),
+                };
             }
             Rep::Dict(_) => "Dict *",
             Rep::Fun(_) => "Fn ",
@@ -273,6 +291,7 @@ impl Emit<'_> {
             Rep::Letter => "LETTER_MEW".to_string(),
             Rep::Fun(_) => "FN_MEW".to_string(),
             Rep::Any => "MEW".to_string(),
+            Rep::Rec(obj) if self.copies.contains(&obj) => format!("(({}){{0}})", self.ctype(node)),
             _ => format!("(({})0)", self.ctype(node)),
         }
     }
@@ -388,7 +407,11 @@ impl Emit<'_> {
         let layout = self.layout(obj);
         let place = layout.places.get(&name)?;
         let Some(only_in) = &place.only_in else {
-            return Some((format!("{c}->f{name}"), None));
+            let dot = match self.copies.contains(&obj) {
+                true => ".",
+                false => "->",
+            };
+            return Some((format!("{c}{dot}f{name}"), None));
         };
         let ctype = self.cell_type(place.node);
         let there = format!("(*({ctype}*)((char *){c} + {}))", place.offset);
@@ -412,6 +435,17 @@ impl Emit<'_> {
             }
         };
         Some((there, Some(test)))
+    }
+
+    /// The C for the pointer to the keys that an object got later, and for where the key is if `L`
+    /// is that. `None` if it can't be one of those.
+    fn late_place(&mut self, c: &str, obj: ObjId, name: Text) -> Option<(String, String)> {
+        let layout = self.layout(obj);
+        let late = layout.late.as_ref()?;
+        let (_, node, offset) = late.places.iter().find(|(late, ..)| *late == name)?;
+        let ctype = self.cell_type(*node);
+        let pointer = format!("(*(char **)((char *){c} + {}))", late.offset);
+        Some((pointer, format!("(*({ctype}*)(L + {offset}))")))
     }
 
     /// The description of a type that the runtime reads.
@@ -446,6 +480,7 @@ impl Emit<'_> {
             Rep::Letter => format!("V_letter({c})"),
             Rep::Str => format!("V_ptr(T_STR, {c})"),
             Rep::Arr(_) => format!("V_ptr(T_ARR, {c})"),
+            Rep::Rec(obj) if self.copies.contains(&obj) => "V_ptr(T_OBJ, &G)".to_string(),
             Rep::Rec(_) | Rep::Dict(_) => format!("V_ptr(T_OBJ, {c})"),
             Rep::Fun(_) => format!("V_fn({c})"),
             Rep::Any => c.clone(),
@@ -577,17 +612,40 @@ impl Emit<'_> {
         c
     }
 
-    /// What the variables from outside a pawction are found through.
-    fn env_of(&self, func: FnId) -> String {
-        match self.nearest(self.program.fns[func].outside) {
-            Some(env) => self.env(env),
-            None => "0".to_string(),
+    /// What the variables from outside a pawction are found through. It is gone at the end of the
+    /// block being written, unless it `stays`.
+    fn env_of(&mut self, func: FnId, stays: bool) -> String {
+        let up = self.nearest(self.program.fns[func].outside);
+        let up = up.map(|env| self.env(env));
+        let Some(taken) = self.captures.taken.get(&func).cloned() else {
+            return up.unwrap_or("0".to_string());
+        };
+        if func == self.func {
+            return "taken".to_string();
         }
+        let copies = taken.iter().map(|var| self.var(*var));
+        let copies: Vec<String> = up.into_iter().chain(copies).collect();
+        let (name, copies) = (self.name(), copies.join(", "));
+        put!(self, "struct C{func} {name}_ = {{{copies}}};");
+        if !stays {
+            return format!("&{name}_");
+        }
+        put!(self, "struct C{func} *{name} = NEW(struct C{func});");
+        put!(self, "*{name} = {name}_;");
+        name
+    }
+
+    /// Whether a variable is one in C, too.
+    fn is_plain_var(&self, var: VarId) -> bool {
+        !self.program.vars[var].captured || self.captures.copied[var]
     }
 
     fn var(&self, var: VarId) -> String {
         let about = &self.program.vars[var];
-        match (about.captured, about.env) {
+        if self.captures.copied[var] && about.func != self.func {
+            return format!("taken->v{var}");
+        }
+        match (!self.is_plain_var(var), about.env) {
             (false, _) => format!("v{var}"),
             (true, None) => format!("G.v{var}"),
             (true, Some(env)) => format!("{}->v{var}", self.env(env)),
@@ -752,7 +810,7 @@ impl Emit<'_> {
             } = stmt.kind
             {
                 let about = &self.program.vars[var];
-                let here = !about.captured && !about.param && about.pawction().is_none();
+                let here = self.is_plain_var(var) && !about.param && about.pawction().is_none();
                 if here && declared.insert(var) {
                     self.declare(var);
                 }
@@ -999,7 +1057,7 @@ impl Emit<'_> {
         };
         self.enter_loop();
         let opened = self.open_env(Some(env));
-        if !self.program.vars[var].captured {
+        if self.is_plain_var(var) {
             self.declare(var);
         }
         let value = self.convert(&item, self.inferred.vars[var]);
@@ -1161,9 +1219,21 @@ impl Emit<'_> {
         let ctype = self.cell_type(node);
         let new = self.stored(node, &new);
         match self.rep(object.node) {
-            Rep::Rec(_) => {
+            Rep::Rec(obj) => {
                 self.guard_object(&object, &key, at, "assign");
-                put!(self, "{}->f{name} = {new};", object.c);
+                let known = "it was gone over";
+                match self.key_place(&object.c, obj, name).expect(known) {
+                    (there, None) => put!(self, "{there} = {new};"),
+                    (there, Some(test)) => {
+                        let late = self.late_place(&object.c, obj, name).expect(known);
+                        let (pointer, late) = late;
+                        put!(self, "if (LIKELY({test})) {there} = {new};");
+                        put!(
+                            self,
+                            "else {{ if (!{pointer}) late{obj}(&{pointer}); char *L = {pointer}; {late} = {new}; }}"
+                        );
+                    }
+                }
             }
             Rep::Dict(_) => {
                 self.guard_object(&object, &key, at, "assign");
@@ -1361,7 +1431,7 @@ impl Emit<'_> {
                 put!(self, "}} else {{");
                 put!(self, "mw_me()->handler = {h}.outer;");
                 if let Some(var) = *var {
-                    if !self.program.vars[var].captured {
+                    if self.is_plain_var(var) {
                         self.declare(var);
                     }
                     let place = self.var(var);
@@ -1440,10 +1510,10 @@ impl Emit<'_> {
                 }
             }
             ExprKind::Var(var) => match self.program.vars[*var].pawction() {
-                Some(func) => self.pawction(func),
+                Some(func) => self.pawction(func, expr.id),
                 None => return self.read(*var, at),
             },
-            ExprKind::Pawction(func) => self.pawction(*func),
+            ExprKind::Pawction(func) => self.pawction(*func, expr.id),
             ExprKind::Builtin(_) => unreachable!("only a call has one"),
             ExprKind::Unknown(message) => {
                 let message = quoted(message);
@@ -1575,9 +1645,10 @@ impl Emit<'_> {
     }
 
     /// A pawction as a value.
-    fn pawction(&mut self, func: FnId) -> String {
+    fn pawction(&mut self, func: FnId, id: usize) -> String {
         self.infos.insert(func);
-        format!("(Fn){{&i{func}, {}}}", self.env_of(func))
+        let stays = !self.captures.lent.contains(&id);
+        format!("(Fn){{&i{func}, {}}}", self.env_of(func, stays))
     }
 
     fn and_or(&mut self, op: BinaryOp, left: &Expr, right: &Expr, node: NodeId, want: Want) -> Val {
@@ -1729,11 +1800,23 @@ impl Emit<'_> {
             .map(|(name, place)| (place.offset, *name, place.node))
             .collect();
         keys.sort_unstable();
-        let plain = keys.iter().all(|(_, _, node)| self.is_plain(*node));
+        let pointer = (layout.late.as_ref())
+            .filter(|late| late.shapes.contains(&number))
+            .map(|late| late.offset);
+        let plain = pointer.is_none() && keys.iter().all(|(_, _, node)| self.is_plain(*node));
         let size = layout.sizes[number];
-        let new = self.keep(node, &format!("mw_alloc({size}, {plain})"));
+        let new = match self.copies.contains(&obj) {
+            true => {
+                let c = self.mew(node);
+                self.keep(node, &c)
+            }
+            false => self.keep(node, &format!("mw_alloc({size}, {plain})")),
+        };
         if layout.tagged {
             put!(self, "{}->shape = {number};", new.c);
+        }
+        if let Some(offset) = pointer {
+            put!(self, "*(char **)((char *){} + {offset}) = 0;", new.c);
         }
         for (_, name, node) in keys {
             let value = match values.remove(&name) {
@@ -2107,6 +2190,23 @@ impl Emit<'_> {
         }
     }
 
+    /// The C for whether two values are one and the same furrball or object.
+    pub fn same(&mut self, l: &Val, r: &Val) -> String {
+        if self.is_null(l.node) || self.is_null(r.node) {
+            return self.equal(l, r);
+        }
+        match (self.rep(l.node), self.rep(r.node)) {
+            (Rep::Arr(_), Rep::Arr(_))
+            | (Rep::Rec(_) | Rep::Dict(_), Rep::Rec(_) | Rep::Dict(_)) => {
+                format!("((void *){} == (void *){})", l.c, r.c)
+            }
+            (Rep::Any, _) | (_, Rep::Any) => {
+                format!("mw_is_same({}, {})", self.boxed(l), self.boxed(r))
+            }
+            _ => self.equal(l, r),
+        }
+    }
+
     fn is_in(&mut self, l: &Val, r: &Val, node: NodeId, at: Spot) -> Val {
         let nulls = self.is_null(r.node);
         let c = match (self.rep(l.node), self.rep(r.node)) {
@@ -2322,7 +2422,15 @@ impl Emit<'_> {
                     Some((there, None)) => self.load(field, &there),
                     Some((there, Some(test))) => {
                         let (there, mew) = (self.load(field, &there), self.mew(field));
-                        format!("{test} ? {there} : {mew}")
+                        match self.late_place(&object.c, obj, name) {
+                            None => format!("{test} ? {there} : {mew}"),
+                            Some((pointer, late)) => {
+                                let late = self.load(field, &late);
+                                format!(
+                                    "{test} ? {there} : ({{ char *L = {pointer}; L ? {late} : {mew}; }})"
+                                )
+                            }
+                        }
                     }
                 };
                 self.keep(field, &c)
@@ -2370,7 +2478,7 @@ impl Emit<'_> {
                     }
                 }
             }
-            let env = self.env_of(func);
+            let env = self.env_of(func, false);
             return self.call_direct(func, &env, None, values, args.len(), at);
         }
         let (method, through) = match &callee.kind {
@@ -2449,8 +2557,8 @@ impl Emit<'_> {
                 }
                 let itself = self.inferred.types.itself(fun);
                 let itself = match through {
-                    Some(object) => self.convert(object, itself),
-                    None => self.mew(itself),
+                    Some(object) if !self.is_null(itself) => self.convert(object, itself),
+                    _ => self.mew(itself),
                 };
                 let fns = self.inferred.types.fns(fun).clone();
                 let dynamic = self.inferred.types.is_dynamic(fun);
@@ -2611,19 +2719,25 @@ impl Emit<'_> {
         self.envs.clear();
         let program = self.program;
         let about = &program.fns[func];
-        if let Some(env) = self.nearest(about.outside) {
-            put!(self, "struct E{env} *e{env} MAYBE_UNUSED = env;");
+        let up = self.nearest(about.outside);
+        if self.captures.taken.contains_key(&func) {
+            put!(self, "struct C{func} *taken = env;");
+            if let Some(up) = up {
+                put!(self, "struct E{up} *e{up} MAYBE_UNUSED = taken->up;");
+            }
+        } else if let Some(up) = up {
+            put!(self, "struct E{up} *e{up} MAYBE_UNUSED = env;");
         }
         self.open_env(about.env);
         if let Some(itself) = about.itself {
-            if !program.vars[itself].captured {
+            if self.is_plain_var(itself) {
                 self.declare(itself);
             }
             let place = self.var(itself);
             put!(self, "{place} = self;");
         }
         for (i, param) in about.params.iter().enumerate() {
-            if !program.vars[param.var].captured {
+            if self.is_plain_var(param.var) {
                 self.declare(param.var);
             }
             let place = self.var(param.var);
@@ -2638,7 +2752,7 @@ impl Emit<'_> {
                 }
             }
             if let Some((checked, at)) = param.checked {
-                if !program.vars[checked].captured {
+                if self.is_plain_var(checked) {
                     self.declare(checked);
                 }
                 let raw = Val {
@@ -2833,7 +2947,7 @@ impl Emit<'_> {
         let program = self.program;
         for (id, var) in program.vars.iter().enumerate() {
             let Some(env) = var.env else { continue };
-            if !var.captured || var.pawction().is_some() {
+            if self.is_plain_var(id) || var.pawction().is_some() {
                 continue;
             }
             let ctype = self.ctype(self.inferred.vars[id]);
@@ -2852,6 +2966,20 @@ impl Emit<'_> {
                 let _ = writeln!(out, "    struct E{up} *up;");
             }
             out.push_str(fields.get(&env).map_or("", |f| f.as_str()));
+            let _ = writeln!(out, "}};");
+        }
+        for func in self.inferred.reached.clone() {
+            let Some(taken) = self.captures.taken.get(&func).cloned() else {
+                continue;
+            };
+            let _ = writeln!(out, "struct C{func} {{");
+            if let Some(up) = self.nearest(program.fns[func].outside) {
+                let _ = writeln!(out, "    struct E{up} *up;");
+            }
+            for var in taken {
+                let ctype = self.ctype(self.inferred.vars[var]);
+                let _ = writeln!(out, "    {ctype}v{var}; // {}", program.vars[var].name);
+            }
             let _ = writeln!(out, "}};");
         }
         out
@@ -2895,6 +3023,19 @@ impl Emit<'_> {
             }
             out.push_str("\n};\n");
             out.push_str(&checks);
+            if let Some(late) = &layout.late {
+                let _ = writeln!(
+                    out,
+                    "COLD MAYBE_UNUSED static void late{obj}(char **to) {{\n    char *L = mw_alloc({}, false);",
+                    late.size
+                );
+                for (_, node, offset) in &late.places {
+                    let (ctype, mew) = (self.cell_type(*node), self.mew(*node));
+                    let mew = self.stored(*node, &mew);
+                    let _ = writeln!(out, "    *({ctype}*)(L + {offset}) = {mew};");
+                }
+                out.push_str("    *to = L;\n}\n");
+            }
             done.insert(obj, out);
         }
         let mut out = String::new();
@@ -2986,9 +3127,10 @@ impl Emit<'_> {
 
     fn place_tables(&self) -> String {
         let mut out = String::from("const Place mw_places[] = {\n");
+        let files = &self.program.files;
+        let lines: Vec<Lines> = files.iter().map(|file| Lines::new(&file.source)).collect();
         for (i, at) in self.places.iter().enumerate() {
-            let source = &self.program.files[at.file].source;
-            let place = position(source, at.start);
+            let place = lines[at.file].position(at.start);
             let width = match i {
                 0 => 0,
                 _ => at.end - at.start,

@@ -6,6 +6,7 @@
 //! interpreter does, only slower than usual.
 
 mod builtins;
+mod captures;
 mod emit;
 mod hir;
 mod infer;
@@ -18,9 +19,9 @@ mod types;
 use meowscript::span::{Span, line_text, position};
 use std::collections::HashMap;
 use std::fmt;
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Why a program can't be compiled, with the line that is to blame.
 #[derive(Debug)]
@@ -113,55 +114,153 @@ pub fn compile(
 }
 
 /// Turns C from [`compile`] into a program, with the C compiler in `CC` or else `clang` or `cc`.
-pub fn build(c: &str, out: &Path) -> std::result::Result<(), String> {
+///
+/// With `practice`, it first makes a program that counts what it does and runs it with those
+/// arguments. The C compiler then knows which parts have to be fast.
+pub fn build(c: &str, out: &Path, practice: Option<&[String]>) -> std::result::Result<(), String> {
     if cfg!(windows) {
         return Err("compiled programs don't run on Windows yet".to_string());
     }
+    let compiler = find_compiler()?;
+    let workshop = Workshop::new().map_err(|e| format!("could not make a folder: {e}"))?;
+    let source = workshop.0.join("program.c");
+    std::fs::write(&source, c).map_err(|e| format!("could not write the C: {e}"))?;
+    match practice {
+        None => workshop.run(&compiler, &[])?,
+        Some(args) => {
+            workshop.run(&compiler, &["-fprofile-generate", "-DMW_PRACTICE"])?;
+            let learned = workshop.practise(&compiler, args)?;
+            let learned: Vec<&str> = learned.iter().map(String::as_str).collect();
+            workshop.run(&compiler, &learned)?;
+        }
+    }
+    // macOS remembers what it ran at a place, and kills a program that is written over it.
+    let _ = std::fs::remove_file(out);
+    std::fs::copy(workshop.0.join(PROGRAM), out)
+        .map_err(|e| format!("could not write `{}`: {e}", out.display()))?;
+    Ok(())
+}
+
+fn find_compiler() -> std::result::Result<String, String> {
     let named = std::env::var("CC").ok().filter(|name| !name.is_empty());
     let compilers = match &named {
         Some(name) => vec![name.as_str()],
         None => vec!["clang", "cc"],
     };
     for name in compilers {
-        let started = Command::new(name)
-            .args([
-                "-std=gnu11",
-                "-O3",
-                "-fno-stack-protector",
-                "-w",
-                "-x",
-                "c",
-                "-o",
-            ])
-            .arg(out)
-            .args(["-", "-lm", "-lpthread"])
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn();
-        let mut compiler = match started {
-            Ok(compiler) => compiler,
+        match output(Command::new(name).arg("--version")) {
+            Ok(_) => return Ok(name.to_string()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(format!("could not start `{name}`: {e}")),
-        };
-        // It may stop reading early, and then what it says about that matters more.
-        let mut input = compiler.stdin.take().expect("it is piped");
-        let _ = input.write_all(c.as_bytes());
-        drop(input);
-        let done = compiler.wait_with_output();
-        let done = done.map_err(|e| format!("could not wait for `{name}`: {e}"))?;
-        return match done.status.success() {
-            true => Ok(()),
-            false => Err(format!(
-                "`{name}` could not compile the program:\n{}",
-                String::from_utf8_lossy(&done.stderr).trim_end()
-            )),
-        };
+        }
     }
     let missing = named.map_or("`clang` or `cc`".to_string(), |name| format!("`{name}`"));
     Err(format!(
         "compiling needs a C compiler, and I can't find {missing}; install one, or name yours in \
          the `CC` environment variable"
     ))
+}
+
+fn output(command: &mut Command) -> std::io::Result<Output> {
+    command.stdin(Stdio::null()).output()
+}
+
+const PROGRAM: &str = "program";
+const COUNTS: &str = "counts";
+const LEARNED: &str = "program.profdata";
+
+/// The folder where a program is put together. It is gone afterwards.
+///
+/// gcc finds what a practice run counted by the names of the files, so they are always the same.
+struct Workshop(PathBuf);
+
+impl Workshop {
+    fn new() -> std::io::Result<Workshop> {
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let made = MADE.fetch_add(1, Ordering::Relaxed);
+        let name = format!("meowscript-{}-{made}", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&path)?;
+        Ok(Workshop(path))
+    }
+
+    fn run(&self, compiler: &str, extra: &[&str]) -> std::result::Result<(), String> {
+        let flags = ["-std=gnu11", "-O3", "-fno-stack-protector", "-w"];
+        let mut command = Command::new(self.compiler_from_here(compiler));
+        command.current_dir(&self.0).args(flags).args(extra).args([
+            "-o",
+            PROGRAM,
+            "program.c",
+            "-lm",
+            "-lpthread",
+        ]);
+        let done =
+            output(&mut command).map_err(|e| format!("could not start `{compiler}`: {e}"))?;
+        match done.status.success() {
+            true => Ok(()),
+            false => Err(format!(
+                "`{compiler}` could not compile the program:\n{}",
+                String::from_utf8_lossy(&done.stderr).trim_end()
+            )),
+        }
+    }
+
+    /// `CC=./my-clang` is a path from where the user is.
+    fn compiler_from_here(&self, compiler: &str) -> PathBuf {
+        match compiler.contains('/') {
+            true => std::fs::canonicalize(compiler).unwrap_or(compiler.into()),
+            false => compiler.into(),
+        }
+    }
+
+    /// Runs the program that counts, and gives the flags that make use of its counts.
+    fn practise(
+        &self,
+        compiler: &str,
+        args: &[String],
+    ) -> std::result::Result<Vec<String>, String> {
+        // `%m` has all copies of the program add to the same file.
+        let status = Command::new(self.0.join(PROGRAM))
+            .args(args)
+            .env("LLVM_PROFILE_FILE", self.0.join(COUNTS).join("%m.profraw"))
+            .status()
+            .map_err(|e| format!("could not start the practice run: {e}"))?;
+        if !status.success() {
+            return Err("the practice run ended with an error, so I stopped there".to_string());
+        }
+        // Only clang writes this one. gcc looks for its counts where it left them.
+        if !self.0.join(COUNTS).exists() {
+            return Ok(vec![
+                "-fprofile-use".to_string(),
+                "-fprofile-correction".to_string(),
+            ]);
+        }
+        let tool = output(Command::new(compiler).arg("-print-prog-name=llvm-profdata"))
+            .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string())
+            .unwrap_or_default();
+        let merged = output(
+            Command::new(&tool)
+                .current_dir(&self.0)
+                .args(["merge", "-o", LEARNED, COUNTS]),
+        );
+        match merged {
+            Ok(done) if done.status.success() => Ok(vec![format!("-fprofile-use={LEARNED}")]),
+            Ok(done) => Err(format!(
+                "`llvm-profdata` could not read the practice run:\n{}",
+                String::from_utf8_lossy(&done.stderr).trim_end()
+            )),
+            Err(_) => Err(format!(
+                "a practice run needs `llvm-profdata`, and `{compiler}` came without it; it is \
+                 in the `llvm` package of most systems"
+            )),
+        }
+    }
+}
+
+impl Drop for Workshop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 /// Splits nodes into groups that lead to each other in circles, each after the groups that it

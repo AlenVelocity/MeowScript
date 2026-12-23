@@ -34,6 +34,7 @@ cargo test --workspace
 | `examples/` | programs run by the test suite; a `.out` file is a snapshot |
 | `examples/ts_scanner/` | a port of TypeScript's scanner, with its own checks |
 | `examples/ts_parser/` | a port of TypeScript's parser, which shows how fast a compiled program is |
+| `examples/ts_checker/` | TypeScript's checker. `checker.meow` is written by the program in `port/`, so change that instead |
 | `site/` | the Next.js playground and docs |
 
 ## Making changes

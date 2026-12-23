@@ -3,7 +3,7 @@
 use crate::emit::{Emit, Spot, Val, put};
 use crate::hir::*;
 use crate::infer::{Infer, Want};
-use crate::ranges::Fact;
+use crate::ranges::{EXACT, Fact};
 use crate::types::*;
 use meowscript::ast::BinaryOp;
 use meowscript::stdlib;
@@ -102,6 +102,10 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
                 infer.types.add_arr(own, arr);
             }
         }
+        "is_same" => {
+            nodes.iter().for_each(|node| infer.types.tell_apart(*node));
+            infer.types.add(own, BOOL);
+        }
         "assert" => {
             nodes.iter().for_each(|node| infer.types.use_whole(*node));
             infer.types.add(own, NULL);
@@ -112,7 +116,7 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
                 .for_each(|node| infer.types.flow(*node, infer.any));
             infer.types.add(own, ANY);
         }
-        "args" | "split" | "chars" => {
+        "args" | "split" | "chars" | "list_files" => {
             let arr = infer.own_arr(call.id);
             let item = infer.types.item(arr);
             infer
@@ -177,6 +181,29 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
             }
             infer.types.add_arr(own, arr);
         }
+        "litter" => {
+            let arr = infer.own_arr(call.id);
+            if let ExprKind::Call { callee, .. } = &call.kind
+                && bits(infer, 0) & (NUMBERS | ANY) != 0
+                && bits(infer, 1) & (FUN | ANY) != 0
+            {
+                let number = infer.own(callee.id);
+                infer.types.add(number, INT);
+                infer.fact(Fact::AtMost(number, f64::from(u32::MAX)));
+                let result = infer.call_back(nodes[1], &[number]);
+                infer.types.use_whole(result);
+                infer.types.flow(result, infer.types.item(arr));
+            }
+            infer.types.add_arr(own, arr);
+        }
+        "cores" => {
+            infer.types.add(own, INT);
+            infer.fact(Fact::AtMost(own, 1000.0));
+        }
+        "dibs" => {
+            infer.types.add(own, INT);
+            infer.fact(Fact::AtMost(own, f64::from(u32::MAX)));
+        }
         "filter" | "each" | "find" => {
             if let Some(item) = item(infer, 0)
                 && bits(infer, 1) & (FUN | ANY) != 0
@@ -232,6 +259,11 @@ pub fn infer(infer: &mut Infer, name: &'static str, args: &[Expr], call: &Expr) 
         "skip_to" | "skip_past" => {
             infer.types.add(own, INT);
             infer.fact(Fact::AtMost(own, MOST_CHARS));
+        }
+        "full_path" => infer.types.add(own, STR | NULL),
+        "changed_at" => {
+            infer.types.add(own, INT | NULL);
+            infer.fact(Fact::AtMost(own, EXACT));
         }
         "code_at" => {
             infer.types.add(own, INT | NULL);
@@ -365,9 +397,11 @@ fn is_new(expr: &Expr) -> bool {
                     | "concat"
                     | "map"
                     | "map_together"
+                    | "litter"
                     | "filter"
                     | "range"
                     | "split"
+                    | "list_files"
                     | "chars"
                     | "keys"
                     | "values"
@@ -774,6 +808,11 @@ impl Args<'_, '_> {
                 );
                 result
             }
+            "is_same" => {
+                let (a, b) = (self.vals[0].clone(), self.vals[1].clone());
+                let same = self.emit.same(&a, &b);
+                self.give(bool, &format!("(Bool){same}"), own)
+            }
             "apply" => {
                 let any = self.emit.inferred.any;
                 let f = self.callable(0);
@@ -961,6 +1000,12 @@ impl Args<'_, '_> {
             }
             "includes" | "index_of" => self.look_for(own),
             "map_together" if self.emit.together.contains(&call) => self.map_together(own),
+            "litter" => self.litter(own),
+            "dibs" => {
+                let c = format!("(int64_t)mw_dibs({})", self.at);
+                self.give(int, &c, own)
+            }
+            "cores" => self.give(int, "(int64_t)mw_cores", own),
             "map" | "map_together" => {
                 let items = self.items(0);
                 let f = self.callable(1);
@@ -1234,20 +1279,63 @@ impl Args<'_, '_> {
                 let path = self.text(0);
                 self.give(bool, &format!("(Bool)mw_exists({path})"), own)
             }
+            "list_files" => {
+                let path = self.text(0);
+                self.give_items(str, &format!("mw_list_files({path}, {at})"), own)
+            }
+            "full_path" => {
+                let path = self.text(0);
+                self.give(str, &format!("mw_full_path({path})"), own)
+            }
+            "changed_at" => {
+                let path = self.text(0);
+                self.emit.keep(own, &format!("mw_changed_at({path})"))
+            }
             name => unreachable!("inference refuses `{name}`"),
         }
     }
 
     /// `map` with its loop in a pawction of its own, which threads call for the items they take.
     fn map_together(&mut self, own: NodeId) -> Val {
-        let at = self.at;
         let (Some(items), Some(f)) = (self.items(0), self.callable(1)) else {
             return self.emit.nothing(own);
         };
+        let count = format!("{}->len", items.c);
+        let (made, job) = self.job(Some(&items), &count, &f, own);
+        put!(self.emit, "mw_run_all(&{job}.job);");
+        self.furrball(&made, own)
+    }
+
+    /// The same for the numbers below one, each in a copy of the program.
+    fn litter(&mut self, own: NodeId) -> Val {
+        let at = self.at;
+        let count = self.number(0);
+        let Some(f) = self.callable(1) else {
+            return self.emit.nothing(own);
+        };
+        let count = format!("mw_kitten_count({count}, {at})");
+        let count = self.emit.keep_as("uint32_t ", &count);
+        let (made, job) = self.job(None, &count, &f, own);
         let to = self.items_of(own);
-        let made = self.new_items(to, &format!("{}->len", items.c));
+        let ty = self.emit.cell_ty(to);
+        put!(self.emit, "mw_litter(&{job}.job, {made}, {ty});");
+        self.furrball(&made, own)
+    }
+
+    /// A pawction in C that puts what `f` makes of item `i` in place `i` of a new furrball. Returns
+    /// that and the job that knows them all. Without items, `i` itself is the item.
+    fn job(
+        &mut self,
+        items: Option<&Items>,
+        count: &str,
+        f: &Val,
+        own: NodeId,
+    ) -> (String, String) {
+        let at = self.at;
+        let to = self.items_of(own);
+        let made = self.new_items(to, count);
         let id = self.emit.next_job();
-        let (from_type, to_type) = (self.emit.cell_type(items.node), self.emit.cell_type(to));
+        let to_type = self.emit.cell_type(to);
         let f_type = self.emit.ctype(f.node);
 
         let outside = std::mem::take(&mut self.emit.out);
@@ -1258,12 +1346,19 @@ impl Args<'_, '_> {
         put!(self.emit, "static void job{id}(Job *job, uint32_t i) {{");
         put!(self.emit, "struct J{id} *all = (struct J{id} *)job;");
         put!(self.emit, "uint32_t at MAYBE_UNUSED = all->at;");
-        let item = self
-            .emit
-            .load(items.node, &format!("(({from_type}*)all->items->data)[i]"));
-        let item = self.emit.keep(items.node, &item);
+        let item = match items {
+            Some(items) => {
+                let from_type = self.emit.cell_type(items.node);
+                let place = format!("(({from_type}*)all->items->data)[i]");
+                let item = self.emit.load(items.node, &place);
+                self.emit.keep(items.node, &item)
+            }
+            None => self.emit.keep(self.emit.int, "(int64_t)i"),
+        };
         let c = self.emit.keep_as(&f_type, "all->f");
-        let result = self.emit.call_back(&Val { c, node: f.node }, &[&item], at);
+        let result = self
+            .emit
+            .call_back(&Val { c, node: f.node }, &[&item], Spot::Caller);
         let result = self.emit.convert(&result, to);
         let result = self.emit.stored(to, &result);
         put!(self.emit, "(({to_type}*)all->made->data)[i] = {result};");
@@ -1271,14 +1366,13 @@ impl Args<'_, '_> {
         let job = std::mem::replace(&mut self.emit.out, outside);
         self.emit.jobs.push_str(&job);
 
-        let (items, f) = (items.c, f.c);
-        put!(self.emit, "{made}->len = {items}->len;");
+        let (items, f) = (items.map_or("0", |items| &items.c), &f.c);
+        put!(self.emit, "{made}->len = {count};");
         put!(
             self.emit,
-            "struct J{id} all{id} = {{{{.run = job{id}, .count = {items}->len}}, {items}, {made}, {f}, {at}}};"
+            "struct J{id} all{id} = {{{{.run = job{id}, .count = {count}, .at = {at}}}, {items}, {made}, {f}, {at}}};"
         );
-        put!(self.emit, "mw_run_all(&all{id}.job);");
-        self.furrball(&made, own)
+        (made, format!("all{id}"))
     }
 
     /// A double that stands for a whole number if the call gives those.

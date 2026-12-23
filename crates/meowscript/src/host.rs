@@ -67,6 +67,24 @@ pub trait Host {
         false
     }
 
+    /// The sorted names of what's in a directory. Those of directories end with `/`.
+    fn list_files(&mut self, path: &str) -> Result<Vec<String>> {
+        let _ = path;
+        Err(Error::io("there is no scratchpad (filesystem) here"))
+    }
+
+    /// Where a file really is, from the root and without links.
+    fn full_path(&mut self, path: &str) -> Option<String> {
+        let _ = path;
+        None
+    }
+
+    /// When a file last changed, in whole milliseconds since 1970.
+    fn changed_at(&mut self, path: &str) -> Option<f64> {
+        let _ = path;
+        None
+    }
+
     /// One spelling for all the paths to a file, so that a pawckage imported as both `./cat.meow`
     /// and `../cats/cat.meow` is loaded once.
     fn canonical_path(&mut self, path: &str) -> String {
@@ -91,6 +109,11 @@ pub trait Host {
 
     fn random_seed(&mut self) -> u64 {
         0x9E37_79B9_7F4A_7C15
+    }
+
+    /// How many threads can run at the same time.
+    fn cores(&mut self) -> usize {
+        1
     }
 }
 
@@ -237,6 +260,40 @@ impl Host for NativeHost {
         std::path::Path::new(path).exists()
     }
 
+    fn list_files(&mut self, path: &str) -> Result<Vec<String>> {
+        let failed = |e| Error::io(format!("could not list `{path}`: {e}"));
+        let mut names = Vec::new();
+        for entry in std::fs::read_dir(path).map_err(failed)? {
+            let entry = entry.map_err(failed)?;
+            // A name that isn't text can't be whiskers.
+            if let Ok(mut name) = entry.file_name().into_string() {
+                if entry.path().is_dir() {
+                    name.push('/');
+                }
+                names.push(name);
+            }
+        }
+        names.sort_unstable();
+        Ok(names)
+    }
+
+    fn full_path(&mut self, path: &str) -> Option<String> {
+        std::fs::canonicalize(path)
+            .ok()?
+            .into_os_string()
+            .into_string()
+            .ok()
+    }
+
+    fn changed_at(&mut self, path: &str) -> Option<f64> {
+        let changed = std::fs::metadata(path).ok()?.modified().ok()?;
+        let millis = match changed.duration_since(std::time::UNIX_EPOCH) {
+            Ok(after) => after.as_millis() as f64,
+            Err(before) => -before.duration().as_secs_f64() * 1000.0,
+        };
+        Some(millis.floor())
+    }
+
     fn canonical_path(&mut self, path: &str) -> String {
         match std::fs::canonicalize(path) {
             Ok(full) => full.to_string_lossy().into_owned(),
@@ -246,6 +303,10 @@ impl Host for NativeHost {
 
     fn args(&mut self) -> Vec<String> {
         self.args.clone()
+    }
+
+    fn cores(&mut self) -> usize {
+        std::thread::available_parallelism().map_or(1, |cores| cores.get())
     }
 
     fn random_seed(&mut self) -> u64 {

@@ -90,6 +90,11 @@ export const stdlib: StdlibDoc = {
           "doc": "Remove a key from an object. Returns the removed value, or mew."
         },
         {
+          "name": "is_same",
+          "arity": "exactly 2 arguments",
+          "doc": "Whether two values are one and the same furrball or object, so that a change to one is a change to the other. `==` compares what is in them. For anything else, this is `==`."
+        },
+        {
           "name": "assert",
           "arity": "between 1 and 2 arguments",
           "doc": "Stop with an error unless the first argument is truthy."
@@ -500,6 +505,21 @@ export const stdlib: StdlibDoc = {
           "name": "exists",
           "arity": "exactly 1 argument",
           "doc": "Whether a file or directory is there."
+        },
+        {
+          "name": "list_files",
+          "arity": "exactly 1 argument",
+          "doc": "The names of what's in a directory, in order. Those of directories end with `/`."
+        },
+        {
+          "name": "full_path",
+          "arity": "exactly 1 argument",
+          "doc": "Where a file really is, from the root and without links, or mew if it isn't there."
+        },
+        {
+          "name": "changed_at",
+          "arity": "exactly 1 argument",
+          "doc": "When a file last changed, in milliseconds since 1970, or mew if it isn't there."
         }
       ],
       "constants": []
@@ -600,6 +620,21 @@ export const stdlib: StdlibDoc = {
           "name": "map_together",
           "arity": "exactly 2 arguments",
           "doc": "The same as `map`. A compiled program works on several items at once if that can't change what comes out."
+        },
+        {
+          "name": "litter",
+          "arity": "exactly 2 arguments",
+          "doc": "Calls a pawction with 0, 1, 2 and so on, that many times, and gives a furrball of what came out. Every call has a copy of the whole program to itself, so nothing that it changes is seen by the others or afterwards. In a compiled program they all run at once."
+        },
+        {
+          "name": "dibs",
+          "arity": "exactly 0 arguments",
+          "doc": "For the pawctions that `litter` calls: gives 0 to whoever asks first, then 1, 2 and so on, so that they can share out work while they are at it. Nobody else in the litter gets the same number."
+        },
+        {
+          "name": "cores",
+          "arity": "exactly 0 arguments",
+          "doc": "How many things the computer can do at once."
         }
       ],
       "constants": []

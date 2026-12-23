@@ -1,0 +1,94 @@
+pawckage "nya:clowder";
+pawckage "nya:furrball";
+pawckage "nya:clawtility";
+
+// Each kitten has its own copy of what the program had so far, and nobody else sees its changes.
+scratch seen = [1, 2];
+scratch total = 10;
+scratch squares = litter(4, pawction(i) {
+    push(seen, i);
+    amew total += i;
+    meow("kitten " + i + " sees " + seen + " and " + total);
+    tail i * i;
+});
+meow(squares);
+meow(seen);
+meow(total);
+
+meow(litter(0, pawction(i) { tail i; }));
+meow(litter(3, pawction(i) { tail i / 4; }));
+meow(litter(3, pawction(i) { tail i == 1; }));
+meow(litter(3, pawction(i) { tail "whiskers " + i; }));
+meow(litter(3, pawction(i) { }));
+
+// Anything but a pawction can come back.
+pawction cat(name, lives) { tail {name: name, lives: lives, friends: [], best: mew}; }
+scratch cats = litter(3, pawction(i) {
+    scratch tom = cat("Tom " + i, 9 - i);
+    scratch kit = cat("Kit " + i, i);
+    push(tom's friends, kit);
+    push(kit's friends, tom);
+    push(kit's friends, tom);
+    amew tom's best = kit;
+    tail tom;
+});
+fur c ~ cats {
+    meow(c's name + " has " + c's lives + " lives and knows " + c's best's name);
+    meow(c's best's friends[0] == c);
+    amew c's lives = 1;
+    meow(c's best's friends[1]'s lives);
+}
+
+meow(litter(2, pawction(i) {
+    purrhaps i == 0 { tail {tail_length: 3, "a key": ["x", mew, clawful, 2.5]}; }
+    tail "nothing";
+}));
+
+scratch lots = litter(3, pawction(i) {
+    scratch numbers = [];
+    fur n ~ 50000 { push(numbers, "n" + n * i); }
+    tail numbers;
+});
+meow(length(lots) + " " + length(lots[2]) + " " + lots[2][49999]);
+
+// The first one that fails decides, after what those before it had to say.
+curious {
+    litter(5, pawction(i) {
+        meow("trying " + i);
+        purrhaps i == 2 { yowl {code: i, why: "a hairball"}; }
+        purrhaps i == 3 { yowl "too late"; }
+        tail i;
+    });
+} caught e {
+    meow(e);
+}
+curious { litter(2, pawction(i) { tail seen[i * 100]; }); } caught e { meow(e); }
+curious { litter(2, pawction(i) { tail pawction() { tail i; }; }); } caught e { meow(e); }
+curious { litter(2, pawction(i) { yowl [pawction() { tail i; }]; }); } caught e { meow(e); }
+curious { litter(2.5, pawction(i) { tail i; }); } caught e { meow(e); }
+curious { litter(0 - 1, pawction(i) { tail i; }); } caught e { meow(e); }
+curious { litter(1, pawction(i) { tail kibble("name? "); }); } caught e { meow(e); }
+
+// A kitten may have kittens, and may do many things at once.
+meow(litter(3, pawction(i) {
+    tail litter(2, pawction(k) { tail map_together([1, 2, 3], pawction(x) { tail x * i + k; }); });
+}));
+meow(cores() >= 1);
+
+// Nobody gets the same number twice, whoever gets which.
+pawction taken(kittens, jobs) {
+    scratch all = [];
+    fur mine ~ litter(kittens, pawction(i) {
+        scratch mine = [];
+        scratch next = dibs();
+        furrever next < jobs { push(mine, next); amew next = dibs(); }
+        tail mine;
+    }) { fur n ~ mine { push(all, n); } }
+    tail sort(all);
+}
+meow(taken(4, 30));
+meow(taken(1, 3), taken(3, 0));
+meow(litter(2, pawction(i) { tail length(taken(2, 5)) + dibs() * 0; }));
+curious { meow(dibs()); } caught e { meow(e); }
+purr("no end of line ");
+meow(litter(2, pawction(i) { purr(i); tail i; }));

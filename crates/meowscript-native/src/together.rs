@@ -226,16 +226,19 @@ fn effect(name: &str) -> Option<&'static str> {
             "gives other numbers in another order"
         }
         "write_file" | "append_file" => "writes to a file, and that has to stay in order",
+        "dibs" => "takes a number that the others can't have then",
+        "litter" => "makes copies of the whole program",
         "apply" => "calls a pawction that the compiler can't tell",
         _ => return None,
     })
 }
 
 /// Which argument of a built-in is a pawction that it calls.
-fn call_back(name: &str) -> Option<usize> {
+pub fn call_back(name: &str) -> Option<usize> {
     let calls = [
         "map",
         "map_together",
+        "litter",
         "filter",
         "each",
         "find",

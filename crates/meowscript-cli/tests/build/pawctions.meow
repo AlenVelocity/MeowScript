@@ -61,3 +61,14 @@ purr(named("cat"), named(7), named(101), named([1, 2]), named(8));
 curious { named(9); } caught e { purr(e's message); }
 scratch LATER = 9;
 purr(named(9), named(10));
+
+// Objects with nothing in common but a pawction, one that looks at its object and one that doesn't.
+pawction shout(text) { upper(text) }
+pawction own_name() { self's name }
+scratch horn = { call: shout, volume: 11 };
+scratch mia = { call: shout, volume: "low", tail: [1] };
+purr(horn's call("a"), mia's call("b"), horn, mia);
+scratch tom = { name: "Tom", who: own_name, lives: 9 };
+scratch box = { name: 4, who: own_name, lives: "none" };
+purr(tom's who(), box's who(), tom's lives, box's lives);
+fur one ~ [tom, box] { purr(one's who(), one's lives); }

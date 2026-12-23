@@ -169,6 +169,18 @@ fn the_typescript_parser_agrees_with_tsrs() {
     );
 }
 
+/// Interpreted, since compiling this much takes a while.
+#[test]
+fn the_typescript_checker_agrees_with_typescript() {
+    let sample = examples().join("ts_checker/test/sample");
+    let out = run(meowscript()
+        .args(["run", "../../main.meow", "--lib=.", "-p", "."])
+        .current_dir(&sample));
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let wanted = fs::read_to_string(sample.join("expected.txt")).unwrap();
+    assert_eq!(printed, wanted, "{}", said(&out));
+}
+
 #[test]
 fn values() {
     check("values", include_str!("build/values.meow"));
@@ -192,6 +204,12 @@ fn sniffing() {
 #[test]
 fn pawctions() {
     check("pawctions", include_str!("build/pawctions.meow"));
+    check("captures", include_str!("build/captures.meow"));
+}
+
+#[test]
+fn copies_of_the_program() {
+    check("litter", include_str!("build/litter.meow"));
 }
 
 #[test]
@@ -238,6 +256,40 @@ fn threads_share_the_memory() {
         }
     "#;
     check("threads", source);
+}
+
+/// A practice run may only change how fast a program is.
+#[test]
+fn practice_changes_nothing_but_the_speed() {
+    let folder = Folder::new("practice");
+    let program = folder.write(
+        "practice.meow",
+        "pawckage \"nya:clawtility\";\npawckage \"nya:clowder\";\npawckage \"nya:furrball\";\n\
+         purrhaps args() == [\"--bad\"] { yowl 1; }\n\
+         purr(args(), map_together(range(40), pawction(n) { n * n })[-1]);\n",
+    );
+    let out = folder.0.join("practised");
+    let build = |args: &[&str]| {
+        let mut build = meowscript();
+        build.current_dir(&folder.0).arg("build").arg(&program);
+        run(build.arg("-o").arg(&out).arg("--practice").args(args))
+    };
+    // An older program in the same place must not get in the way of a new one.
+    for _ in 0..2 {
+        let built = build(&["--fast", "Tom"]);
+        assert!(built.status.success(), "{}", said(&built));
+        assert_eq!(
+            String::from_utf8_lossy(&built.stdout),
+            "[\"--fast\", \"Tom\"] 1521\n"
+        );
+        let ran = run(Command::new(&out).arg("Mia"));
+        assert_eq!(said(&ran), "[\"Mia\"] 1521\nSome(0)");
+    }
+    fs::remove_file(&out).unwrap();
+    let built = build(&["--bad"]);
+    assert_eq!(built.status.code(), Some(1));
+    assert!(said(&built).contains("the practice run ended with an error"));
+    assert!(!out.exists());
 }
 
 /// Building says which calls it leaves one at a time, and why.
@@ -313,6 +365,56 @@ fn pawckages_from_files() {
     check_file(&program, &[]);
 }
 
+/// A file can have names of its own for what it imports, from the moment that they are there.
+#[test]
+fn names_that_replace_imported_ones() {
+    let folder = Folder::new("replaced");
+    folder.write(
+        "cats.meow",
+        "scratch LIVES = 9;\nscratch SOUND = \"meow\";\nscratch toys = [\"yarn\"];\n\
+         pawction speak() { SOUND }\npawction count() { LIVES }\n",
+    );
+    folder.write(
+        "more.meow",
+        "scratch SOUND = \"purr\";\npawction count() { 1 }\n",
+    );
+    let program = folder.write(
+        "replaced.meow",
+        r#"pawckage "cats";
+pawction early() { [SOUND, LIVES, count(), toys] }
+scratch LIVES = 7;
+scratch toys = toys + ["box"];
+pawction count() { LIVES * 2 }
+purr(early(), speak(), count());
+pawckage "more";
+purr(early(), speak(), count());
+scratch SOUND = "hiss";
+purr(early(), speak());
+pawction later() { LATER }
+curious { later() } caught e { purr(e's message) }
+scratch LATER = "now";
+purr(later());
+"#,
+    );
+    check_file(&program, &[]);
+    for (name, source) in [
+        (
+            "above",
+            "pawckage \"cats\";\npurr(count(), LIVES);\nscratch LIVES = 7;\npawction count() { LIVES }\npurr(count(), LIVES);\n",
+        ),
+        (
+            "late",
+            "pawction all() { [LIVES, SOUND] }\nscratch LIVES = 1;\nscratch SOUND = \"mrrp\";\npawckage \"cats\";\npurr(all());\nscratch LIVES = 2;\npurr(all());\n",
+        ),
+        (
+            "changes",
+            "pawction all() { [LIVES, OTHER] }\nscratch LIVES = 1;\nscratch OTHER = mew;\npurr(all());\namew LIVES = 2;\nscratch OTHER = 3;\npurr(all());\n",
+        ),
+    ] {
+        check_file(&folder.write(&format!("{name}.meow"), source), &[]);
+    }
+}
+
 /// Far more goes to waste here than stays, and what stays is held in every way there is.
 #[test]
 fn memory_is_used_again() {
@@ -381,11 +483,14 @@ fn endless_recursion_is_an_error() {
 fn what_it_cant_compile_it_refuses() {
     let folder = Folder::new("refused");
     folder.write("cats.meow", "1;");
+    folder.write("counts.meow", "pawction count() { 9 }");
     let programs = [
         "pawckage \"nya:jsonya\";\nfrom_json(\"1\");",
         "purrhaps purrfect { pawckage \"cats\"; }",
         "pawckage \"nowhere\";",
         "scratch = 1;",
+        "pawction early() { count() }\npawckage \"counts\";\nearly();",
+        "pawction early() { floor(1.5) }\npawckage \"nya:catculator\";\nearly();",
     ];
     for source in programs {
         let program = folder.write("refused.meow", source);
@@ -421,4 +526,43 @@ fn a_program_never_replaces_its_source() {
         fs::read_to_string(folder.0.join("cat")).unwrap(),
         "purr(1);"
     );
+}
+
+#[test]
+fn directories_and_when_files_changed() {
+    let folder = Folder::new("directory");
+    fs::create_dir_all(folder.0.join("box/nap")).unwrap();
+    fs::create_dir_all(folder.0.join("empty")).unwrap();
+    for name in ["box/tom.ts", "box/Mia.ts", "box/zwölf", "box/a"] {
+        folder.write(name, "purr");
+    }
+    std::os::unix::fs::symlink("nap", folder.0.join("box/link")).unwrap();
+    std::os::unix::fs::symlink("nowhere", folder.0.join("box/lost")).unwrap();
+    let old = std::time::UNIX_EPOCH + std::time::Duration::from_millis(1_234_567_890_123);
+    let tom = fs::File::options()
+        .write(true)
+        .open(folder.0.join("box/tom.ts"))
+        .unwrap();
+    tom.set_modified(old).unwrap();
+    let program = folder.write(
+        "directory.meow",
+        r#"
+        pawckage "nya:scratchpad";
+        scratch box = kibble() + "/box";
+        fur name ~ list_files(box) { purr(name); }
+        purr(list_files(box + "/nap"));
+        purr(changed_at(box + "/tom.ts"), changed_at(box + "/no.ts") == mew);
+        scratch times = {};
+        amew times["tom"] = changed_at(box + "/tom.ts");
+        purr(times);
+        purr(changed_at(box + "/Mia.ts") > changed_at(box + "/tom.ts"));
+        purr(full_path(box + "/link/../tom.ts") == full_path(box) + "/tom.ts", full_path("no"));
+        curious { list_files("no/such/box"); } caught e { purr(e); }
+        "#
+        .replace("kibble()", &format!("{:?}", folder.0))
+        .as_str(),
+    );
+    let said = check_file(&program, &[]);
+    let names = "Mia.ts\na\nlink/\nlost\nnap/\ntom.ts\nzwölf\n[]\n1234567890123 purrfect\n{tom: 1234567890123}\npurrfect\npurrfect mew";
+    assert!(said.starts_with(names), "{said}");
 }

@@ -55,6 +55,15 @@ impl Host for CliHost {
     fn file_exists(&mut self, path: &str) -> bool {
         self.native.file_exists(path)
     }
+    fn list_files(&mut self, path: &str) -> Result<Vec<String>> {
+        self.native.list_files(path)
+    }
+    fn full_path(&mut self, path: &str) -> Option<String> {
+        self.native.full_path(path)
+    }
+    fn changed_at(&mut self, path: &str) -> Option<f64> {
+        self.native.changed_at(path)
+    }
     fn canonical_path(&mut self, path: &str) -> String {
         self.native.canonical_path(path)
     }

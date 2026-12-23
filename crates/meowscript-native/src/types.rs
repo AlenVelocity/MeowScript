@@ -7,7 +7,7 @@
 
 use crate::hir::{FnId, Text};
 use meowscript::types::{Kind, Type};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub type NodeId = usize;
 pub type ArrId = usize;
@@ -67,6 +67,8 @@ struct Obj {
     dict: bool,
     /// Something goes over all of its keys.
     whole: bool,
+    /// Something asks whether two of them are the same one.
+    is_told_apart: bool,
     /// What the values of a `dict` are.
     value: NodeId,
 }
@@ -405,6 +407,7 @@ impl Types {
             stored: BTreeSet::new(),
             dict: false,
             whole: false,
+            is_told_apart: false,
             value,
         });
         self.objs.len() - 1
@@ -430,6 +433,7 @@ impl Types {
         let stored = std::mem::take(&mut self.objs[a].stored);
         self.objs[b].stored.extend(stored);
         self.objs[b].whole |= self.objs[a].whole;
+        self.objs[b].is_told_apart |= self.objs[a].is_told_apart;
         let dict = self.objs[a].dict | self.objs[b].dict;
         for (name, node) in fields {
             let b = self.find_obj(b);
@@ -521,6 +525,45 @@ impl Types {
 
     pub fn is_whole(&self, obj: ObjId) -> bool {
         self.objs[self.find_obj(obj)].whole
+    }
+
+    pub fn tell_apart(&mut self, node: NodeId) {
+        if let Some(obj) = self.nodes[self.find(node)].obj {
+            let obj = self.find_obj(obj);
+            self.changed |= !std::mem::replace(&mut self.objs[obj].is_told_apart, true);
+        }
+    }
+
+    /// The objects that need no memory of their own, since nobody could tell a copy from the
+    /// original: they never change, and only variables and pawctions have them.
+    pub fn passed_as_copies(&self) -> HashSet<ObjId> {
+        let mut out: HashSet<ObjId> = (0..self.objs.len())
+            .filter(|obj| {
+                let obj = &self.objs[*obj];
+                let is_known = obj.same.is_none() && !obj.dict && obj.shapes.len() == 1;
+                let has_all = (obj.shapes.iter())
+                    .all(|shape| obj.fields.iter().all(|(name, _)| shape.contains(name)));
+                is_known && has_all && !obj.whole && !obj.is_told_apart && obj.stored.is_empty()
+            })
+            .collect();
+        let mut keep = |node: NodeId| {
+            if let Rep::Rec(obj) = self.rep(node) {
+                out.remove(&obj);
+            }
+        };
+        for (id, node) in self.nodes.iter().enumerate() {
+            if node.same.is_none() && node.bits & NULL != 0 {
+                keep(id);
+            }
+        }
+        for arr in self.arrs.iter().filter(|arr| arr.same.is_none()) {
+            keep(arr.item);
+        }
+        for obj in self.objs.iter().filter(|obj| obj.same.is_none()) {
+            keep(obj.value);
+            obj.fields.iter().for_each(|(_, node)| keep(*node));
+        }
+        out
     }
 
     /// Something shows, compares or goes through the whole of what is in here.

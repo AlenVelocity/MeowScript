@@ -79,6 +79,22 @@ impl Module {
         self.set(place, value, None);
     }
 
+    /// Gives another module all the names of this one, at the same places.
+    pub(crate) fn copy_to(&self, to: &Module, mut copy: impl FnMut(&Value) -> Value) {
+        let names = self.names.borrow();
+        let copies = names.iter().map(|(name, known)| {
+            let value = known.value.as_ref().map(&mut copy);
+            (
+                name.clone(),
+                Name {
+                    value,
+                    ty: known.ty,
+                },
+            )
+        });
+        *to.names.borrow_mut() = copies.collect();
+    }
+
     pub fn bindings(&self) -> Vec<(Str, Value)> {
         let names = self.names.borrow();
         names

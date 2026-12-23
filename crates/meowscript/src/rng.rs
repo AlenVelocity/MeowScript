@@ -1,5 +1,6 @@
 //! xoshiro256**. Fine for picking a toy out of the toy box, not for cryptography.
 
+#[derive(Clone)]
 pub struct Rng {
     state: [u64; 4],
 }

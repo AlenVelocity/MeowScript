@@ -28,8 +28,6 @@ pub struct Inferred {
     pub exprs: Vec<Option<NodeId>>,
     /// The pawctions that something can call.
     pub reached: Vec<FnId>,
-    /// The ones among them that are handed around as values.
-    pub valued: HashSet<FnId>,
     /// Additions of whole numbers that have to be checked while the program runs.
     pub checked: HashSet<usize>,
     pub any: NodeId,
@@ -47,7 +45,6 @@ pub struct Infer<'a> {
     objs: HashMap<usize, ObjId>,
     reached: Vec<FnId>,
     is_reached: HashSet<FnId>,
-    valued: HashSet<FnId>,
     pub facts: Option<Vec<Fact>>,
     /// The node of everything that is only known when the program runs.
     pub any: NodeId,
@@ -95,7 +92,6 @@ pub fn infer(program: &Program) -> Result<Inferred, Refusal> {
         objs: HashMap::new(),
         reached: Vec::new(),
         is_reached: HashSet::new(),
-        valued: HashSet::new(),
         facts: None,
         any,
         func: 0,
@@ -129,7 +125,6 @@ pub fn infer(program: &Program) -> Result<Inferred, Refusal> {
         results: infer.results,
         exprs: infer.exprs,
         reached: infer.reached,
-        valued: infer.valued,
         checked,
         any,
     })
@@ -455,7 +450,6 @@ impl Infer<'_> {
 
     fn pawction_value(&mut self, func: FnId, id: usize) -> NodeId {
         self.reach(func);
-        self.types.changed |= self.valued.insert(func);
         let own = self.own(id);
         self.types.add_fun(own, self.funs[func]);
         own
@@ -684,7 +678,11 @@ impl Infer<'_> {
             let param = self.types.param(fun, i);
             self.into(arg, param);
         }
-        if let Some(through) = through {
+        // Objects that have the same pawction needn't have anything else in common unless it looks.
+        let looks = |func: &FnId| self.program.fns[*func].itself.is_some();
+        if let Some(through) = through
+            && (self.types.is_dynamic(fun) || self.types.fns(fun).iter().any(looks))
+        {
             self.types.flow_part(through, self.types.itself(fun), OBJ);
         }
         if want != Want::Nothing {

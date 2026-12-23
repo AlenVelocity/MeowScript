@@ -457,6 +457,30 @@ You can't tell from the results that this happened. They come in the order of th
 
 The interpreter always works on one item after the other.
 
+When the work has to change things, `litter` does it in copies of the whole program. `litter(n, pawction)` calls the pawction with 0, 1, 2 and so on up to `n - 1`, and gives a furrball of what came out. Each call has a copy to itself, so what it changes is gone afterwards, and the others never see it. In a compiled program they all run at once.
+
+```meow
+pawckage "nya:clowder";
+pawckage "nya:furrball";
+
+scratch bowls = [30, 5, 80, 45, 10, 60, 25];
+scratch eaten = 0;
+
+pawction eat(cat) {
+    scratch next = dibs();
+    furrever next < length(bowls) {
+        amew eaten += bowls[next];
+        amew next = dibs();
+    }
+    eaten
+}
+
+purr(reduce(litter(3, eat), pawction(a, b) { a + b }));    // 255, whoever got what
+purr(eaten);                                              // 0, for only the copies ate
+```
+
+`dibs` gives the next number that no other copy has had, which is how they share out work when nobody knows how long each piece takes. `cores` says how many things the computer can do at once. A kitten can bring back anything but a pawction. It can't use `kibble`, and what it prints comes out when it's done, in the order of the numbers.
+
 ## Errors
 
 Every error says what went wrong and points at where:
@@ -558,10 +582,18 @@ The REPL keeps reading lines while a block is open, prints the value of each exp
 
 `meowscript build hello.meow` writes a program called `hello` that runs without MeowScript, often many times faster. `-o` picks another name. It needs a C compiler, `clang` or `gcc`, and works on macOS and Linux. On a Mac, `xcode-select --install` gets you one.
 
+A program can get faster still if the compiler sees it at work first. Put `--practice` and the arguments for one run at the end:
+
+```
+meowscript build hello.meow --practice a b
+```
+
+That builds the program, runs it once with `a b`, and builds it again with what it was busy with in mind. It really runs, so whatever it writes gets written. The type checker in `examples/ts_checker` gains about 10% from this.
+
 A compiled program does what the interpreter does with the same file. What the compiler can't do that for, it turns down with an error:
 
 - JSON, HTTP, regular expressions and dates (`nya:jsonya`, `nya:prowl`, `nya:hunt` and `nya:meowment`).
-- Importing a file anywhere but at the top level.
+- Importing a file anywhere but at the top level, or below a pawction that uses something from it.
 - A name that could mean two different variables, depending on when a pawction is called.
 
 A few things differ:

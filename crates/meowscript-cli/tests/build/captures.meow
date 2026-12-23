@@ -1,0 +1,165 @@
+// What pawctions take with them, and whether it is still there when they need it.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+
+// Copies of what never changes, which outlive the call that made them.
+pawction greeter(name, mark) {
+    scratch start = "hi " + name;
+    pawction(times) {
+        scratch out = "";
+        fur i ~ times { amew out += start + mark; }
+        out
+    }
+}
+scratch greet = greeter("Tom", "!");
+scratch other = greeter("Mia", "?");
+meow(greet(2), other(1), greet(1));
+
+// One that changes is shared.
+pawction counter(step) {
+    scratch n = 0;
+    { up: pawction() { amew n += step; n }, now: pawction() { n } }
+}
+scratch a = counter(2);
+scratch b = counter(5);
+meow(a's up(), a's up(), b's up(), a's now(), b's now());
+
+// Copied and shared ones together, at different depths.
+pawction layers(a) {
+    scratch total = 0;
+    pawction(b) {
+        scratch both = a + b;
+        pawction(c) {
+            amew total += both + c;
+            [a, b, c, both, total]
+        }
+    }
+}
+scratch layer = layers(1);
+scratch first = layer(10);
+scratch second = layer(20);
+meow(first(100), second(200), first(300));
+
+// A pawction that is written before what it uses.
+pawction early() {
+    pawction show() { later + inner() }
+    scratch later = "later";
+    pawction inner() { later + "!" }
+    show()
+}
+meow(early());
+
+pawction in_between(flag) {
+    pawction ask() { answer() }
+    pawction answer() { [flag, size] }
+    scratch size = 3;
+    scratch kept = ask;
+    [ask(), kept()]
+}
+meow(in_between(purrfect));
+
+// Every round of a loop has its own.
+pawction rounds(names) {
+    scratch out = [];
+    fur name ~ names {
+        scratch loud = upper(name);
+        amew out += [pawction() { loud + name + length(names) }];
+    }
+    scratch i = 0;
+    furrever i < 2 {
+        scratch at = i * 10;
+        amew out += [pawction() { "round " + at }];
+        amew i += 1;
+    }
+    out
+}
+fur f ~ rounds(["a", "b"]) { meow(f()); }
+
+// Pawctions that only are called, and ones that are kept after all.
+pawction each_of(items, f) { fur item ~ items { f(item); } }
+pawction some_of(items, f) {
+    fur item ~ items { purrhaps f(item) { tail purrfect; } }
+    clawful
+}
+pawction through(items, f) { some_of(items, pawction(x) { f(x + 1) }) }
+pawction maybe(f, x) { purrhaps f == mew { "none" } meowtually { f(x) } }
+scratch shelf = [];
+pawction keep(f) { amew shelf += [f]; f(0) }
+pawction keep_too(f) { keep(pawction(x) { f(x) + 1 }) }
+pawction try_out(limit) {
+    scratch seen = 0;
+    each_of([1, 2, 3], pawction(x) { amew seen += x * limit; });
+    scratch found = some_of([1, 2, 3], pawction(x) { x > limit });
+    scratch deep = through([1, 2, 3], pawction(x) { x > limit + 1 });
+    pawction named(x) { x + limit + seen }
+    [seen, found, deep, maybe(mew, 1), maybe(named, 1), keep(named), keep_too(pawction(x) { x - limit })]
+}
+meow(try_out(1), try_out(2), try_out(3));
+fur f ~ shelf { meow(f(1000)); }
+
+// One that calls itself and one that the other calls.
+pawction walk(tree, wanted) {
+    scratch path = [];
+    pawction go(at, depth) {
+        purrhaps at == mew { tail 0; }
+        purrhaps at's name == wanted { amew path += [depth]; }
+        1 + down(at, depth)
+    }
+    pawction down(at, depth) { go(at's left, depth + 1) + go(at's right, depth + 1) }
+    [go(tree, 0), path]
+}
+scratch leaf = { name: "x", left: mew, right: mew };
+meow(walk({ name: "top", left: { name: "x", left: leaf, right: mew }, right: leaf }, "x"));
+
+// The same pawction is equal to itself, however often its name is said.
+pawction same(n) {
+    pawction f() { n }
+    scratch one = f;
+    scratch two = f;
+    [one == two, one == same, (pawction() { n }) == f]
+}
+meow(same([1]));
+
+// In built-ins, and with a `self`.
+pawction ordered(items, by) {
+    [
+        map(items, pawction(x) { x * by }),
+        filter(items, pawction(x) { x % by == 0 }),
+        sort(items, pawction(a, b) { (a % by - b % by) * 10 + a - b }),
+        reduce(items, pawction(sum, x) { sum + x * by }, 0),
+        find(items, pawction(x) { x > by }),
+    ]
+}
+meow(ordered([5, 3, 4, 1, 2, 6], 2), ordered([5, 3, 4, 1, 2, 6], 3));
+
+scratch cat = {
+    name: "Neko",
+    says: pawction(words) { map(words, pawction(word) { self's name + ": " + word }) },
+    later: pawction(word) { scratch me = self; pawction() { me's name + " later: " + word } },
+};
+meow(cat's says(["meow", "purr"]), cat's later("hiss")());
+
+// When something goes wrong in one.
+pawction careful(limit) {
+    scratch tries = 0;
+    pawction risky(x) {
+        amew tries += 1;
+        purrhaps x > limit { yowl "over " + limit; }
+        x
+    }
+    scratch out = map([1, 5, 2], pawction(x) { curious { risky(x) } caught e { `${e} by ${x}` } });
+    [out, tries]
+}
+meow(careful(3));
+
+// Enough of them that old ones have to make place.
+pawction many(n) {
+    scratch last = [];
+    fur i ~ n {
+        scratch text = "number " + i;
+        scratch f = pawction() { text + (i + n) };
+        purrhaps i % 5000 == 0 { amew last += [f]; }
+    }
+    map(last, pawction(f) { f() })
+}
+meow(many(40000));

@@ -131,6 +131,8 @@ pub struct Var {
     pub ty: Option<Type>,
     /// The one plain value that it ever has.
     pub constant: Option<Constant>,
+    /// The same, for pawctions that are written before its `scratch` but can't run before it.
+    pub ahead: Option<Constant>,
 }
 
 #[derive(Clone, Copy)]
@@ -202,6 +204,7 @@ impl Program {
             init: None,
             ty: None,
             constant: None,
+            ahead: None,
         });
         self.vars.len() - 1
     }

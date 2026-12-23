@@ -15,7 +15,8 @@ use crate::span::{SourceFile, Span, line_number};
 use crate::stdlib;
 use crate::text::Str;
 use crate::value::{
-    Arity, Captured, Closure, Map, Shared, Value, check_item_count, check_text_size, format_number,
+    Arity, Captured, Closure, Copier, Map, Shared, Value, check_item_count, check_text_size,
+    format_number,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -104,6 +105,8 @@ pub struct Interpreter {
     /// The files whose import is still going on, with the path that asked for each.
     loading: Vec<(String, String)>,
     rng: Rng,
+    /// The `litter`s that are going on, one inside the other, with the next number to call `dibs` on.
+    pub(crate) litters: Vec<u32>,
     stack: Vec<Slot>,
     /// The calls that wait for the one that is running.
     calls: Vec<Call>,
@@ -129,6 +132,7 @@ impl Interpreter {
             module: Module::new(),
             base_dir: None,
             loaded: HashMap::new(),
+            litters: Vec::new(),
             loading: Vec::new(),
             rng: Rng::seeded(seed),
             stack: Vec::new(),
@@ -222,6 +226,37 @@ impl Interpreter {
         };
         self.stack.truncate(below);
         result
+    }
+
+    /// Calls a pawction in a copy of the program, which is gone afterwards.
+    pub(crate) fn call_apart(&mut self, callee: &Value, args: &[Value]) -> Result<Value> {
+        let mut copier = Copier::default();
+        let callee = copier.value(callee);
+        let loaded = self.loaded.iter().map(|(path, loaded)| {
+            let (file, module) = (loaded.file.clone(), copier.module(&loaded.module));
+            (path.clone(), Loaded { file, module })
+        });
+        let loaded = loaded.collect();
+        let module = copier.module(&self.module);
+        copier.finish();
+        drop(copier);
+
+        let loaded = std::mem::replace(&mut self.loaded, loaded);
+        let module = std::mem::replace(&mut self.module, module);
+        let rng = self.rng.clone();
+        let result = self.call(&callee, args, None);
+        self.rng = rng;
+        let own = std::mem::replace(&mut self.loaded, loaded);
+        for loaded in own.into_values() {
+            loaded.module.clear();
+        }
+        std::mem::replace(&mut self.module, module).clear();
+        result
+    }
+
+    /// Whether a pawction that `litter` called is running.
+    pub(crate) fn is_apart(&self) -> bool {
+        !self.litters.is_empty()
     }
 
     pub fn print(&mut self, line: &str) {

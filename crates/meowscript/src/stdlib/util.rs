@@ -2,6 +2,7 @@ use super::{Package, callable, number, object, string, wrong_type};
 use crate::error::{Error, Result};
 use crate::interpreter::Interpreter;
 use crate::value::{Arity, Builtin, Value};
+use std::rc::Rc;
 
 pub const LENGTH: Builtin = Builtin {
     name: "length",
@@ -52,6 +53,12 @@ pub static PACKAGE: Package = Package {
             doc: "Remove a key from an object. Returns the removed value, or mew.",
         },
         Builtin {
+            name: "is_same",
+            arity: Arity::Exact(2),
+            func: is_same,
+            doc: "Whether two values are one and the same furrball or object, so that a change to one is a change to the other. `==` compares what is in them. For anything else, this is `==`.",
+        },
+        Builtin {
             name: "assert",
             arity: Arity::Between(1, 2),
             func: assert,
@@ -94,6 +101,9 @@ fn kibble(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
         Some(v) => v.to_string(),
         None => String::new(),
     };
+    if interp.is_apart() {
+        return Err(Error::io("a kitten of `litter` can't use `kibble`"));
+    }
     interp.host().read_line(&prompt).map(Value::from)
 }
 
@@ -129,6 +139,14 @@ fn remove(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let key = string("remove", args, 1)?;
     let removed = o.borrow_mut().shift_remove(&key);
     Ok(removed.unwrap_or(Value::Null))
+}
+
+fn is_same(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    Ok(Value::Bool(match (&args[0], &args[1]) {
+        (Value::Array(a), Value::Array(b)) => Rc::ptr_eq(a, b),
+        (Value::Object(a), Value::Object(b)) => Rc::ptr_eq(a, b),
+        (a, b) => a == b,
+    }))
 }
 
 fn assert(_: &mut Interpreter, args: &[Value]) -> Result<Value> {

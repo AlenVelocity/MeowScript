@@ -1,0 +1,5 @@
+{
+    // The few types that every program needs are in src/globals.d.ts, so TypeScript's own library isn't.
+    "compilerOptions": { "strict": true, "noLib": true, "noUnusedLocals": true, "paths": { "@cats": ["./src/cats.ts"] } },
+    "include": ["src"]
+}

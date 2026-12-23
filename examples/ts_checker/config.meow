@@ -1,0 +1,226 @@
+// Reads a tsconfig.json: what it extends, its options, and which files it's for.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:scratchpad";
+pawckage "./checker";
+
+scratch PACKAGE_DIRECTORIES = ["node_modules", "bower_components", "jspm_packages"];
+
+pawction directory_of(path) {
+    scratch at = last_index_of(path, "/");
+    purrhaps at < 0 { "." } meowtually { slice(path, 0, at) }
+}
+
+pawction last_index_of(text, part) {
+    scratch at = -1;
+    scratch next = index_of(text, part);
+    furrever next >= 0 {
+        amew at = purrhaps at < 0 { next } meowtually { at + 1 + next };
+        amew next = index_of(slice(text, at + 1), part);
+    }
+    at
+}
+
+// A path from a directory, without `.` and `..`.
+pawction path_from(directory, path) {
+    scratch out = [];
+    fur part ~ split(purrhaps starts_with(path, "/") { path } meowtually { directory + "/" + path }, "/") {
+        purrhaps part == ".." && length(out) > 0 { pounce(out); }
+        meowtually purrhaps part != "" && part != "." && part != ".." { push(out, part); }
+    }
+    "/" + join(out, "/")
+}
+
+pawction texts_in(value, directory, root) {
+    scratch out = [];
+    fur item ~ value's items { push(out, path_from(directory, replace(item's text, "${configDir}", root))); }
+    out
+}
+
+// The configuration in a file on top of the ones that it extends. `root` is where the first one is.
+pawction read_config(path, root, depth) {
+    scratch config = { options: [], files: mew, include: mew, exclude: mew, read: [path], broken: [] };
+    scratch directory = directory_of(path);
+    scratch text = read_file(path);
+    purrhaps !is_right_json(text) { push(config's broken, path); }
+    scratch json = parse_json(text);
+    scratch bases = json_value_get(json, "extends");
+    purrhaps bases != mew && depth < 32 {
+        scratch names = purrhaps bases's items == mew { [bases's text] } meowtually { map(bases's items, pawction(item) { item's text }) };
+        fur name ~ names {
+            scratch found = extended(directory, name);
+            purrhaps found == mew { yowl(`Hiss! ${path} extends ${name}, and there's no such file`); }
+            scratch base = read_config(found, root, depth + 1);
+            amew config's options = concat(config's options, base's options);
+            amew config's read = concat(config's read, base's read);
+            amew config's broken = concat(config's broken, base's broken);
+            purrhaps base's files != mew { amew config's files = base's files; }
+            purrhaps base's include != mew { amew config's include = base's include; }
+            purrhaps base's exclude != mew { amew config's exclude = base's exclude; }
+        }
+    }
+    scratch options = json_value_get(json, "compilerOptions");
+    purrhaps options != mew && options's keys != mew {
+        fur i ~ length(options's keys) {
+            push(config's options, { name: lower(options's keys[i]), value: options's items[i], directory: directory });
+        }
+    }
+    scratch files = json_value_get(json, "files");
+    scratch include = json_value_get(json, "include");
+    scratch exclude = json_value_get(json, "exclude");
+    purrhaps files != mew && files's items != mew { amew config's files = texts_in(files, directory, root); }
+    purrhaps include != mew && include's items != mew { amew config's include = texts_in(include, directory, root); }
+    purrhaps exclude != mew && exclude's items != mew { amew config's exclude = texts_in(exclude, directory, root); }
+    config
+}
+
+pawction extended(directory, name) {
+    purrhaps starts_with(name, ".") || starts_with(name, "/") {
+        scratch path = path_from(directory, name);
+        purrhaps exists(path) && ends_with(path, ".json") { tail path; }
+        tail purrhaps exists(path + ".json") { path + ".json" } meowtually { mew };
+    }
+    scratch from = directory;
+    furrever {
+        scratch path = from + "/node_modules/" + name;
+        fur end ~ ["", ".json", "/tsconfig.json"] {
+            purrhaps ends_with(path + end, ".json") && exists(path + end) { tail full_path(path + end); }
+        }
+        purrhaps from == "" || from == "." { tail mew; }
+        amew from = directory_of(from);
+    }
+}
+
+// `*` and `?` in one part of a path. Neither starts a name with a dot.
+pawction part_matches(pattern, name) {
+    purrhaps index_of(pattern, "*") < 0 && index_of(pattern, "?") < 0 { tail pattern == name; }
+    purrhaps starts_with(name, ".") && !starts_with(pattern, ".") { tail clawful; }
+    scratch p = 0;
+    scratch n = 0;
+    scratch star = -1;
+    scratch from = 0;
+    furrever n < length(name) {
+        purrhaps p < length(pattern) && pattern[p] == "*" {
+            amew star = p;
+            amew from = n;
+            amew p += 1;
+        } meowtually purrhaps p < length(pattern) && (pattern[p] == "?" || pattern[p] == name[n]) {
+            amew p += 1;
+            amew n += 1;
+        } meowtually purrhaps star >= 0 {
+            amew p = star + 1;
+            amew from += 1;
+            amew n = from;
+        } meowtually {
+            tail clawful;
+        }
+    }
+    furrever p < length(pattern) && pattern[p] == "*" { amew p += 1; }
+    p == length(pattern)
+}
+
+pawction is_open(name) { !starts_with(name, ".") && index_of(PACKAGE_DIRECTORIES, name) < 0 }
+
+// Whether a path has a pattern. With "exclude" what's below a match counts too, and with "below"
+// it's enough that something below the path could match.
+pawction path_matches(pattern, i, path, j, way) {
+    purrhaps j == length(path) && way == "below" { tail purrfect; }
+    purrhaps i == length(pattern) { tail j == length(path) || way == "exclude"; }
+    purrhaps pattern[i] == "**" {
+        purrhaps path_matches(pattern, i + 1, path, j, way) { tail purrfect; }
+        tail j < length(path) && (way == "exclude" || is_open(path[j])) && path_matches(pattern, i, path, j + 1, way);
+    }
+    j < length(path) && part_matches(pattern[i], path[j]) && path_matches(pattern, i + 1, path, j + 1, way)
+}
+
+pawction is_any(items, test): boolean {
+    fur item ~ items { purrhaps test(item) { tail purrfect; } }
+    clawful
+}
+
+pawction parts_of(path) { filter(split(path, "/"), pawction(part) { part != "" }) }
+
+pawction has_wildcard(text) { index_of(text, "*") >= 0 || index_of(text, "?") >= 0 }
+
+// The parts of an `include`. A directory stands for all that's in it.
+pawction include_parts(text) {
+    scratch parts = parts_of(text);
+    scratch last_part = purrhaps length(parts) == 0 { "" } meowtually { parts[length(parts) - 1] };
+    purrhaps last_part == "**" { push(parts, "*"); }
+    meowtually purrhaps !has_wildcard(last_part) && index_of(last_part, ".") < 0 { push(parts, "**"); push(parts, "*"); }
+    parts
+}
+
+// The end of a TypeScript file's name with what comes first when there are more of a name.
+pawction ending(name) {
+    fur group ~ [[".d.ts", ".ts", ".tsx"], [".d.mts", ".mts"], [".d.cts", ".cts"]] {
+        fur end ~ group {
+            purrhaps ends_with(name, end) {
+                scratch before = filter(group, pawction(other) { other != end && (end == ".d.ts" || end == ".d.mts" || end == ".d.cts" || end == ".tsx" && other == ".ts") });
+                tail { text: end, before: before };
+            }
+        }
+    }
+    mew
+}
+
+// The files that a configuration is for, in the order in which TypeScript takes them.
+pawction files_of(config, directory) {
+    scratch out = [];
+    scratch seen = {};
+    pawction take(path) {
+        purrhaps seen[path] == mew { amew seen[path] = purrfect; push(out, path); }
+    }
+    purrhaps config's files != mew { fur path ~ config's files { take(path); } }
+    scratch include = config's include;
+    purrhaps include == mew { amew include = purrhaps config's files == mew { [directory + "/**/*"] } meowtually { [] }; }
+    scratch exclude = config's exclude;
+    purrhaps exclude == mew {
+        amew exclude = map(PACKAGE_DIRECTORIES, pawction(name) { directory + "/**/" + name });
+        fur option ~ config's options {
+            purrhaps option's name == "outdir" || option's name == "declarationdir" { push(exclude, path_from(option's directory, option's value's text)); }
+        }
+    }
+    scratch excluded = map(exclude, parts_of);
+    pawction is_excluded(parts) { is_any(excluded, pawction(pattern) { path_matches(pattern, 0, parts, 0, "exclude") }) }
+    scratch directories = [];
+    fur text ~ include {
+        scratch pattern = include_parts(text);
+        scratch start = 0;
+        furrever start < length(pattern) - 1 && !has_wildcard(pattern[start]) { amew start += 1; }
+        pawction walk(parts) {
+            scratch path = "/" + join(parts, "/");
+            scratch names = curious { list_files(path) } caught e { [] };
+            push(directories, path);
+            scratch here = {};
+            fur name ~ names { amew here[name] = purrfect; }
+            fur name ~ names {
+                scratch end = purrhaps ends_with(name, "/") { mew } meowtually { ending(name) };
+                purrhaps end != mew {
+                    scratch full = concat(parts, [name]);
+                    scratch stem = slice(name, 0, length(name) - length(end's text));
+                    purrhaps !is_any(end's before, pawction(other) { here[stem + other] != mew })
+                        && path_matches(pattern, 0, full, 0, "include") && !is_excluded(full) { take(path + "/" + name); }
+                }
+            }
+            fur name ~ names {
+                purrhaps ends_with(name, "/") && length(parts) < 64 {
+                    scratch full = concat(parts, [slice(name, 0, length(name) - 1)]);
+                    purrhaps path_matches(pattern, 0, full, 0, "below") && !is_excluded(full) { walk(full); }
+                }
+            }
+        }
+        walk(slice(pattern, 0, start));
+    }
+    { files: out, directories: directories }
+}
+
+// The options for the checker. Where `paths` counts from is the file that has them.
+pawction options_of(config) {
+    scratch options = new_options();
+    fur option ~ config's options {
+        set_option(options, option's name, option's value);
+        purrhaps option's name == "paths" { set_option(options, "pathsBasePath", text_of_json(option's directory)); }
+    }
+    options
+}

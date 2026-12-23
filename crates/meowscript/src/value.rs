@@ -8,7 +8,7 @@ use crate::module::Module;
 use crate::text::{MAX_BYTES, Str, StrHasher};
 use indexmap::IndexMap;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ops::Deref;
 use std::rc::Rc;
@@ -140,6 +140,115 @@ pub(crate) enum Captured {
     Variable(Rc<Shared>),
     /// A named pawction that an inner one calls.
     Pawction(Rc<Closure>),
+}
+
+/// Copies values with everything that can be reached from them, pawctions and their variables
+/// included. What was one thing in several places is one thing in the copy.
+#[derive(Default)]
+pub(crate) struct Copier {
+    done: HashMap<*const (), Value>,
+    shared: HashMap<*const Shared, Rc<Shared>>,
+    modules: HashMap<*const Module, Rc<Module>>,
+    /// Copies that are still empty, with what goes into them.
+    todo: Vec<Unfinished>,
+}
+
+enum Unfinished {
+    Array(Array, Array),
+    Object(Object, Object),
+    Shared(Rc<Shared>, Rc<Shared>),
+    Module(Rc<Module>, Rc<Module>),
+}
+
+impl Copier {
+    /// The copy is only complete after [`Copier::finish`].
+    pub fn value(&mut self, value: &Value) -> Value {
+        let address: *const () = match value {
+            Value::Array(items) => Rc::as_ptr(items).cast(),
+            Value::Object(map) => Rc::as_ptr(map).cast(),
+            Value::Function(closure) => Rc::as_ptr(closure).cast(),
+            _ => return value.clone(),
+        };
+        if let Some(copy) = self.done.get(&address) {
+            return copy.clone();
+        }
+        let copy = match value {
+            Value::Array(from) => {
+                let to = Rc::new(List(RefCell::default()));
+                self.todo.push(Unfinished::Array(from.clone(), to.clone()));
+                Value::Array(to)
+            }
+            Value::Object(from) => {
+                let to = Rc::new(Table(RefCell::default()));
+                self.todo.push(Unfinished::Object(from.clone(), to.clone()));
+                Value::Object(to)
+            }
+            Value::Function(from) => Value::Function(self.closure(from)),
+            _ => unreachable!("only these have an address"),
+        };
+        self.done.insert(address, copy.clone());
+        copy
+    }
+
+    fn closure(&mut self, from: &Rc<Closure>) -> Rc<Closure> {
+        let captured = from.captured.iter().map(|captured| match captured {
+            Captured::Variable(from) => {
+                let known = self.shared.get(&Rc::as_ptr(from)).cloned();
+                Captured::Variable(known.unwrap_or_else(|| {
+                    let to = Shared::new(None);
+                    self.shared.insert(Rc::as_ptr(from), to.clone());
+                    self.todo.push(Unfinished::Shared(from.clone(), to.clone()));
+                    to
+                }))
+            }
+            Captured::Pawction(from) => match self.value(&Value::Function(from.clone())) {
+                Value::Function(to) => Captured::Pawction(to),
+                _ => unreachable!("a copy is of the same kind"),
+            },
+        });
+        let captured = captured.collect();
+        Rc::new(Closure {
+            code: from.code.clone(),
+            captured,
+            module: self.module(&from.module),
+        })
+    }
+
+    pub fn module(&mut self, from: &Rc<Module>) -> Rc<Module> {
+        if let Some(copy) = self.modules.get(&Rc::as_ptr(from)) {
+            return copy.clone();
+        }
+        let to = Module::new();
+        self.modules.insert(Rc::as_ptr(from), to.clone());
+        self.todo.push(Unfinished::Module(from.clone(), to.clone()));
+        to
+    }
+
+    /// Fills in what the copies so far lead to.
+    pub fn finish(&mut self) {
+        while let Some(next) = self.todo.pop() {
+            match next {
+                Unfinished::Array(from, to) => {
+                    let items = from.borrow().iter().map(|v| self.value(v)).collect();
+                    *to.borrow_mut() = items;
+                }
+                Unfinished::Object(from, to) => {
+                    let map = from.borrow();
+                    let map = map
+                        .iter()
+                        .map(|(k, v)| (k.clone(), self.value(v)))
+                        .collect();
+                    *to.borrow_mut() = map;
+                }
+                Unfinished::Shared(from, to) => {
+                    if let Some(value) = from.get() {
+                        to.set(self.value(&value));
+                    }
+                }
+                Unfinished::Module(from, to) => from.copy_to(&to, |value| self.value(value)),
+            }
+        }
+    }
 }
 
 pub struct Builtin {

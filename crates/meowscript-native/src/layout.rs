@@ -4,6 +4,9 @@
 //! them. So each kind of literal, a shape, gets room for its own keys only. A key has the same
 //! place in every shape that has it, and keys that are never together can have the same one. What
 //! tells them apart is the number of the shape, which comes first.
+//!
+//! A shape may be given a key later that only others have from the start. Those keys get no room,
+//! for it hardly ever happens. The shape has a pointer to where they are if it does.
 
 use crate::hir::Text;
 use crate::types::{NodeId, ObjId, Rep, Shape, Types};
@@ -16,12 +19,23 @@ pub struct Layout {
     /// Whether objects have the number of their shape.
     pub tagged: bool,
     pub places: HashMap<Text, Place>,
+    pub late: Option<Late>,
+}
+
+/// Keys that some shapes only get later.
+pub struct Late {
+    /// Where the pointer to them is, in the shapes that have one.
+    pub offset: usize,
+    pub shapes: Vec<usize>,
+    /// Where each of them is, seen from there.
+    pub places: Vec<(Text, NodeId, usize)>,
+    pub size: usize,
 }
 
 pub struct Place {
     pub node: NodeId,
     pub offset: usize,
-    /// The shapes that have it. `None` if there's room for it in all of them.
+    /// The shapes that have room for it. `None` if all of them do.
     pub only_in: Option<Vec<usize>>,
 }
 
@@ -50,8 +64,12 @@ struct Key {
     node: NodeId,
     size: usize,
     shapes: Vec<usize>,
+    stored: bool,
     always: bool,
 }
+
+/// Stands for the pointer to the keys that come later.
+const LATE: Text = Text::MAX;
 
 pub fn layout(types: &Types, obj: ObjId) -> Layout {
     let shapes: Vec<Shape> = types.shapes(obj).iter().cloned().collect();
@@ -69,14 +87,22 @@ pub fn layout(types: &Types, obj: ObjId) -> Layout {
             name: *name,
             node: *node,
             size: bytes_of(types, *node),
-            always: stored || shapes.len() == types.shapes(obj).len(),
+            always: (stored && shapes.is_empty()) || shapes.len() == types.shapes(obj).len(),
+            stored,
             shapes,
         })
     });
     let mut keys: Vec<Key> = keys.collect();
     let whole = types.is_whole(obj);
     if shapes.len() > 1 && shapes.len() <= crate::types::MOST_SHAPES {
-        let tight = place(&mut keys, &shapes, true);
+        let is_late = |key: &&Key| key.stored && !key.always;
+        let lacks_some = |i: &usize| {
+            keys.iter()
+                .filter(is_late)
+                .any(|key| !key.shapes.contains(i))
+        };
+        let late: Vec<usize> = (0..shapes.len()).filter(lacks_some).collect();
+        let tight = place(&mut keys, &shapes, &late, true);
         let roomy: usize = keys.iter().map(|key| key.size).sum();
         let average = tight.sizes.iter().sum::<usize>() / shapes.len();
         // Looking at the shape takes time, so it has to be worth it.
@@ -85,10 +111,21 @@ pub fn layout(types: &Types, obj: ObjId) -> Layout {
         }
     }
     keys.iter_mut().for_each(|key| key.always = true);
-    place(&mut keys, &shapes, false)
+    place(&mut keys, &shapes, &[], false)
 }
 
-fn place(keys: &mut [Key], shapes: &[Shape], tagged: bool) -> Layout {
+/// `late` has the shapes that need a pointer to keys that come later.
+fn place(keys: &mut Vec<Key>, shapes: &[Shape], late: &[usize], tagged: bool) -> Layout {
+    if !late.is_empty() {
+        keys.push(Key {
+            name: LATE,
+            node: 0,
+            size: 8,
+            shapes: late.to_vec(),
+            stored: false,
+            always: late.len() == shapes.len(),
+        });
+    }
     keys.sort_by_key(|key| {
         let rarity = usize::MAX - key.shapes.len();
         (!key.always, usize::MAX - key.size, rarity, key.name)
@@ -110,7 +147,7 @@ fn place(keys: &mut [Key], shapes: &[Shape], tagged: bool) -> Layout {
     }
     let all: Vec<usize> = (0..taken.len()).collect();
     let mut places = HashMap::new();
-    for key in keys {
+    for key in keys.iter() {
         let within = if key.always { &all } else { &key.shapes };
         let align = key.size.min(8);
         let mut offset = 0;
@@ -127,11 +164,30 @@ fn place(keys: &mut [Key], shapes: &[Shape], tagged: bool) -> Layout {
         };
         places.insert(key.name, place);
     }
+    let pointer = places.remove(&LATE);
+    let shapes_with_pointer = late.to_vec();
+    keys.retain(|key| key.name != LATE);
+    let late = pointer.map(|pointer| {
+        let mut size: usize = 0;
+        let late = keys.iter().filter(|key| key.stored && !key.always);
+        let places = late.map(|key| {
+            let offset = size.next_multiple_of(key.size.min(8));
+            size = offset + key.size;
+            (key.name, key.node, offset)
+        });
+        Late {
+            offset: pointer.offset,
+            shapes: shapes_with_pointer,
+            places: places.collect(),
+            size,
+        }
+    });
     let size = |taken: &Vec<bool>| taken.len().next_multiple_of(8).max(8);
     Layout {
         shapes: shapes.to_vec(),
         sizes: taken.iter().map(size).collect(),
         tagged,
         places,
+        late,
     }
 }

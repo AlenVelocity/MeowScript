@@ -69,3 +69,18 @@ purr(loop, loop == loop);
 fur i ~ 3 { fur j ~ 3 { purrhaps j == 1 { continue; } purrhaps i == 2 { hiss; } purr(i, j); } }
 scratch lives = 9;
 furrever lives > 0 { amew lives -= 4; purr(lives); }
+
+// ---- One and the same ----
+scratch tom = { name: "Tom", toys: ["yarn"] };
+scratch twin = { name: "Tom", toys: ["yarn"] };
+scratch same_tom = tom;
+purr(tom == twin, is_same(tom, twin), is_same(tom, same_tom));
+purr(is_same(tom's toys, same_tom's toys), is_same(tom's toys, twin's toys));
+purr(is_same(mew, mew), is_same(tom, mew), is_same(1, 1), is_same("yarn", "ya" + "rn"), is_same(1, "1"));
+scratch things = [1, "a", tom, [1], mew, purrfect];
+purr(is_same(things[2], tom), is_same(things[2], twin), is_same(things[3], [1]), is_same(things[3], things[3]));
+scratch maybe = purrhaps length(args()) > 100 { tom } meowtually { mew };
+purr(is_same(maybe, tom), is_same(maybe, mew), is_same(maybe, maybe));
+pawction play() { 1 }
+scratch game = play;
+purr(is_same(game, play), is_same(game, args));

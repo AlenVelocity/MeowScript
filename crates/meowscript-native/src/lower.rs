@@ -55,6 +55,10 @@ struct Lowerer<'a> {
     fns: Vec<FnId>,
     /// Names that are `amew`ed anywhere in the file.
     changed: HashSet<String>,
+    /// Names of its own that nothing can have used before they're there, whatever it imports.
+    replaced: HashSet<String>,
+    /// Names that its pawctions use and that nothing in the file had given them by then.
+    missed: HashSet<String>,
     /// The pawctions that stand for built-ins which are handed around as values.
     wrappers: HashMap<&'static str, FnId>,
 }
@@ -72,6 +76,8 @@ pub fn lower(path: &str, source: &str, files: &mut dyn Files) -> Result<Program>
         scopes: Vec::new(),
         fns: Vec::new(),
         changed: HashSet::new(),
+        replaced: HashSet::new(),
+        missed: HashSet::new(),
         wrappers: HashMap::new(),
     };
     let key = lowerer.files.canonical(path);
@@ -146,8 +152,11 @@ impl Lowerer<'_> {
         let mut changed = HashSet::new();
         note_changed(&tree.stmts, &mut changed);
         let outer_changed = std::mem::replace(&mut self.changed, changed);
+        let outer_replaced = std::mem::replace(&mut self.replaced, replaced(&tree.stmts));
+        let outer_missed = std::mem::take(&mut self.missed);
 
         self.open(None, &tree.stmts);
+        self.look_ahead(&tree.stmts);
         let stmts = self.stmts(&tree.stmts)?;
         self.program.fns[main].body = Block { stmts, env: None };
         let scope = self.scopes.pop().expect("it was just opened");
@@ -166,6 +175,8 @@ impl Lowerer<'_> {
         self.scopes = outer_scopes;
         self.fns = outer_fns;
         self.changed = outer_changed;
+        self.replaced = outer_replaced;
+        self.missed = outer_missed;
         Ok(file)
     }
 
@@ -218,6 +229,31 @@ impl Lowerer<'_> {
             self.scope().first.entry(name).or_insert(i);
         }
         self.scope().inert = stmts.iter().map(is_inert).collect();
+    }
+
+    /// Finds the constants at the top of a file, which its pawctions may well be written above.
+    fn look_ahead(&mut self, stmts: &[ast::Stmt]) {
+        for stmt in stmts {
+            let ast::StmtKind::Let { name, value, .. } = &stmt.kind else {
+                continue;
+            };
+            let value = match &value.kind {
+                ast::ExprKind::Null => Constant::Null,
+                ast::ExprKind::Bool(b) => Constant::Bool(*b),
+                ast::ExprKind::Number(n) => Constant::Number(*n),
+                ast::ExprKind::Str(text) => Constant::Text(self.program.texts.get(text)),
+                _ => continue,
+            };
+            let var = self.scope().names[&*name.name];
+            let about = &mut self.program.vars[var];
+            if self.replaced.contains(&*name.name)
+                && !self.changed.contains(&*name.name)
+                && about.declarations == 1
+                && about.ty.is_none()
+            {
+                about.ahead = Some(value);
+            }
+        }
     }
 
     fn declare(&mut self, name: &str) -> VarId {
@@ -291,7 +327,12 @@ impl Lowerer<'_> {
                 self.program.vars[var].maybe_unset = true;
                 Ok(Some(Binding::Var(self.used(var))))
             }
-            (None, prelude) => Ok(prelude),
+            (None, prelude) => {
+                if self.fns.len() > 1 {
+                    self.missed.insert(name.to_string());
+                }
+                Ok(prelude)
+            }
         }
     }
 
@@ -491,6 +532,9 @@ impl Lowerer<'_> {
             let constants = package.constants.iter();
             let constants = constants.map(|(name, value)| (*name, Binding::Constant(*value)));
             for (name, binding) in builtins.chain(constants) {
+                if stdlib::prelude(name).is_none() {
+                    self.check_missed(name, at)?;
+                }
                 self.bring_in(name, binding, at)?;
             }
             return Ok(());
@@ -540,6 +584,10 @@ impl Lowerer<'_> {
         .collect();
         exports.sort();
         for (name, var) in exports {
+            if self.replaced.contains(&name) {
+                continue;
+            }
+            self.check_missed(&name, at)?;
             let original = &self.program.vars[var];
             let shared = !original.changed
                 && original.declarations == 1
@@ -569,6 +617,17 @@ impl Lowerer<'_> {
                 declares: true,
             };
             self.add(kind, span, out);
+        }
+        Ok(())
+    }
+
+    fn check_missed(&self, name: &str, at: Span) -> Result<()> {
+        if self.scopes.len() == 1 && self.missed.contains(name) {
+            let message = format!(
+                "a pawction above uses `{name}` from this pawckage, and a compiled program needs the \
+                 `pawckage` before that"
+            );
+            return self.refuse(message, at);
         }
         Ok(())
     }
@@ -723,10 +782,14 @@ impl Lowerer<'_> {
             ast::ExprKind::Str(s) => ExprKind::Text(self.program.texts.get(s)),
             ast::ExprKind::Template(parts) => ExprKind::Template(self.exprs(parts)?),
             ast::ExprKind::Ident(name) => match self.resolve(name, span)? {
-                Some(Binding::Var(var)) => match self.program.vars[var].constant {
-                    Some(constant) => constant.kind(),
-                    None => ExprKind::Var(var),
-                },
+                Some(Binding::Var(var)) => {
+                    let about = &self.program.vars[var];
+                    let ahead = about.ahead.filter(|_| !about.maybe_unset);
+                    match about.constant.or(ahead) {
+                        Some(constant) => constant.kind(),
+                        None => ExprKind::Var(var),
+                    }
+                }
                 Some(Binding::Builtin(name)) => ExprKind::Pawction(self.wrapper(name)),
                 Some(Binding::Constant(value)) => ExprKind::Number(value),
                 None => ExprKind::Unknown(format!("`{name}` hasn't been `scratch`ed yet")),
@@ -870,6 +933,51 @@ fn is_inert_expr(expr: &ast::Expr) -> bool {
         Binary { left, right, .. } => is_inert_expr(left) && is_inert_expr(right),
         Index { object, index } => is_inert_expr(object) && is_inert_expr(index),
         Member { object, .. } => is_inert_expr(object),
+        If { .. } | Switch { .. } | Try { .. } | Call { .. } => false,
+    }
+}
+
+/// The names at the top of a file that get a value of their own after its imports, before anything
+/// can have looked at what they would have been imported as.
+fn replaced(stmts: &[ast::Stmt]) -> HashSet<String> {
+    let is_import = |stmt: &ast::Stmt| matches!(stmt.kind, ast::StmtKind::Import { .. });
+    // An import could replace the names above it.
+    let start = stmts.iter().rposition(is_import).map_or(0, |last| last + 1);
+    // Something that runs before it may have used them already.
+    let runs = |stmt: &ast::Stmt| !is_import(stmt) && !is_inert(stmt);
+    if stmts[..start].iter().any(runs) {
+        return HashSet::new();
+    }
+    let mut out = HashSet::new();
+    let mut used = HashSet::new();
+    for stmt in &stmts[start..] {
+        let name = match &stmt.kind {
+            ast::StmtKind::FnDecl { name, .. } => name,
+            ast::StmtKind::Let { name, value, .. } if only_looks_at(value, &mut used) => name,
+            _ => break,
+        };
+        if !used.contains(&*name.name) {
+            out.insert(name.name.to_string());
+        }
+    }
+    out
+}
+
+/// Whether evaluating an expression can't run any pawction. Adds the names that it looks at.
+fn only_looks_at(expr: &ast::Expr, used: &mut HashSet<String>) -> bool {
+    use ast::ExprKind::*;
+    match &expr.kind {
+        Null | Bool(_) | Number(_) | Str(_) | Itself | Function(_) => true,
+        Ident(name) => {
+            used.insert(name.to_string());
+            true
+        }
+        Template(items) | Array(items) => items.iter().all(|e| only_looks_at(e, used)),
+        Object(entries) => (entries.iter())
+            .all(|(key, value)| only_looks_at(key, used) && only_looks_at(value, used)),
+        Unary { operand: inner, .. } | Member { object: inner, .. } => only_looks_at(inner, used),
+        Binary { left, right, .. } => only_looks_at(left, used) && only_looks_at(right, used),
+        Index { object, index } => only_looks_at(object, used) && only_looks_at(index, used),
         If { .. } | Switch { .. } | Try { .. } | Call { .. } => false,
     }
 }

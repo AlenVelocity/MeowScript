@@ -34,7 +34,7 @@ pub struct Judged {
     pub most: HashMap<NodeId, f64>,
 }
 
-const EXACT: f64 = 9_007_199_254_740_992.0;
+pub const EXACT: f64 = 9_007_199_254_740_992.0;
 /// As far as anything counts: a step each nanosecond would take days.
 const COUNTED: f64 = 281_474_976_710_656.0;
 /// The largest step that something may count in, and the largest that needs no check.

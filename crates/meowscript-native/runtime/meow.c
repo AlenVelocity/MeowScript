@@ -1,9 +1,12 @@
 // What every compiled program starts with: memory, whiskers, furrballs, objects, errors and the
 // built-in pawctions. The compiler writes the program itself after this.
+#include <dirent.h>
 #include <fcntl.h>
 #include <math.h>
+#include <poll.h>
 #include <pthread.h>
 #include <setjmp.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -187,7 +190,8 @@ INLINE V V_ptr(Tag tag, void *p) { V v; v.tag = p ? tag : T_MEW; v.p = p; return
 
 // ---- Memory ----------------------------------------------------------------------------------
 //
-// Small things of one size share a block of 32 KB and are handed out in order. When enough has been
+// Things of one size share a block of 32 KB and are handed out in order, unless they are too large
+// for two to fit in one. When enough has been
 // asked for since the last time, everything that can't be reached any more is freed: a word on a
 // stack, among the globals or in something reachable counts as a pointer if it could be one, so
 // nothing ever moves. Programs that end before then never pay for it.
@@ -199,8 +203,11 @@ INLINE V V_ptr(Tag tag, void *p) { V v; v.tag = p ? tag : T_MEW; v.p = p; return
 #ifndef HEAP_SIZE
 #define HEAP_SIZE (1ull << 38)
 #endif
+// Up to the first there's a size for every 8 bytes, and up to the second as many as go into a block
+// evenly.
 #define SMALL_LIMIT 1024
-#define SMALL_CLASSES (SMALL_LIMIT / 8 + 1)
+#define SHARED_LIMIT (BLOCK_SIZE / 2)
+#define SIZES (SMALL_LIMIT / 8 + BLOCK_SIZE / SMALL_LIMIT)
 #define STACK_SIZE (512ull << 20)
 // What is left of it when a program is told that it has run out. Not every pawction looks, and
 // neither does the C library.
@@ -265,7 +272,7 @@ typedef struct Handler {
 // What each thread has for itself. It is at the low end of the thread's stack, which starts at a
 // multiple of its size.
 typedef struct Me {
-    Pool pools[2][SMALL_CLASSES];
+    Pool pools[2][SIZES];
     // Empty blocks that only this thread takes, and whether there has been something in them.
     uint32_t spare, spares;
     bool spares_used;
@@ -285,7 +292,7 @@ static Block *mw_blocks;
 static uint32_t mw_block_count;
 // List `i` is for runs of 2^i blocks and more, but fewer than twice that.
 static RunList mw_free[RUN_LISTS];
-static List mw_partial[2][SMALL_CLASSES];
+static List mw_partial[2][SIZES];
 static uint64_t mw_since, mw_first, mw_limit;
 static void *mw_roots;
 static size_t mw_roots_size;
@@ -389,6 +396,18 @@ static bool mw_next_gap(Pool *pool, uint32_t size) {
     return true;
 }
 
+// How much something really takes.
+INLINE size_t mw_room_for(size_t size) {
+    if (size <= SMALL_LIMIT) return (size + 7) & ~(size_t)7;
+    if (size > SHARED_LIMIT) return (size + BLOCK_SIZE - 1) & ~(size_t)(BLOCK_SIZE - 1);
+    return BLOCK_SIZE / (BLOCK_SIZE / ((size + 7) & ~(size_t)7)) & ~(size_t)7;
+}
+
+// The place of such a size among those that share blocks.
+INLINE uint32_t mw_size_kind(size_t size) {
+    return (uint32_t)(size <= SMALL_LIMIT ? size / 8 : SMALL_LIMIT / 8 - 1 + BLOCK_SIZE / size);
+}
+
 static void mw_collect_or_wait(void);
 
 static void mw_lock_heap(void) {
@@ -415,13 +434,20 @@ COLD static void *mw_alloc_large(size_t size, bool plain, bool clean) {
 }
 
 COLD static void *mw_alloc_slow(size_t size, bool plain) {
-    if (size > SMALL_LIMIT) return mw_alloc_large(size, plain, true);
+    if (size > SHARED_LIMIT) return mw_alloc_large(size, plain, true);
     Me *me = mw_me();
-    Pool *pool = &me->pools[plain][size / 8];
+    size = mw_room_for(size);
+    uint32_t kind = mw_size_kind(size);
+    Pool *pool = &me->pools[plain][kind];
+    if ((size_t)(pool->end - pool->at) >= size) {
+        void *p = pool->at;
+        pool->at += size;
+        return p;
+    }
     while (!mw_next_gap(pool, (uint32_t)size)) {
         if (!me->spares) {
             mw_lock_heap();
-            List *partial = &mw_partial[plain][size / 8];
+            List *partial = &mw_partial[plain][kind];
             if (partial->len) {
                 pool->block = partial->items[--partial->len];
                 pool->end = mw_heap + ((size_t)pool->block << BLOCK_SHIFT);
@@ -491,7 +517,7 @@ INLINE void mw_mark_word(MarkStack *stack, uintptr_t word) {
     Block *block = &mw_blocks[b];
     char *from;
     size_t size;
-    if (block->size > SMALL_LIMIT || block->size == 1) {
+    if (block->size > SHARED_LIMIT || block->size == 1) {
         if (block->size == 1) {
             b -= block->blocks;
             block = &mw_blocks[b];
@@ -605,7 +631,7 @@ static void mw_collect(void) {
     for (uint32_t b = 0; b < mw_block_count; b++) {
         Block *block = &mw_blocks[b];
         block->large_mark = false;
-        if (block->size > 1 && block->size <= SMALL_LIMIT) {
+        if (block->size > 1 && block->size <= SHARED_LIMIT) {
             size_t words = (BLOCK_SIZE / block->size + 63) / 64;
             if (block->marks) memset(block->marks, 0, words * 8);
             else block->marks = calloc(words, 8);
@@ -630,7 +656,7 @@ static void mw_collect(void) {
     pthread_mutex_lock(&mw_lock);
     while (mw_marking.markers > 1) pthread_cond_wait(&mw_news, &mw_lock);
     for (int plain = 0; plain < 2; plain++) {
-        for (int i = 0; i < SMALL_CLASSES; i++) mw_partial[plain][i].len = 0;
+        for (int i = 0; i < SIZES; i++) mw_partial[plain][i].len = 0;
     }
     for (int i = 0; i < RUN_LISTS; i++) mw_free[i].len = 0;
     uint64_t live = 0;
@@ -641,7 +667,7 @@ static void mw_collect(void) {
         bool used;
         if (block->size == 0) used = false;
         else if (block->size == 1) used = mw_blocks[b - block->blocks].large_mark;
-        else if (block->size > SMALL_LIMIT) used = block->large_mark;
+        else if (block->size > SHARED_LIMIT) used = block->large_mark;
         else {
             uint32_t count = BLOCK_SIZE / block->size, held = 0;
             for (uint32_t w = 0; w < (count + 63) / 64; w++) {
@@ -651,11 +677,11 @@ static void mw_collect(void) {
             live += (uint64_t)held * block->size;
             if (used && held < count) {
                 block->blocks = (count - held) * block->size;
-                mw_list_add(&mw_partial[block->plain][block->size / 8], b);
+                mw_list_add(&mw_partial[block->plain][mw_size_kind(block->size)], b);
             }
         }
         if (used) {
-            if (block->size == 1 || block->size > SMALL_LIMIT) live += BLOCK_SIZE;
+            if (block->size == 1 || block->size > SHARED_LIMIT) live += BLOCK_SIZE;
             continue;
         }
         if (run.count && run.first != b + 1) {
@@ -1845,10 +1871,11 @@ __attribute__((noinline)) MAYBE_UNUSED static Arr *mw_arr_new_far(uint64_t cap, 
 COLD static void mw_arr_grow(Arr *a, uint64_t needed, uint32_t size, bool plain) {
     uint64_t cap = a->cap < 4 ? 4 : (uint64_t)a->cap * 2;
     if (cap < needed) cap = needed;
+    cap = mw_room_for(cap * size) / size;
     if (cap > INT32_MAX) cap = INT32_MAX;
     if (cap < needed) mw_no_memory();
     // Nothing looks behind the last item, except that a collection takes it for pointers.
-    void *data = plain && cap * size > SMALL_LIMIT ? mw_alloc_large(cap * size, true, false)
+    void *data = plain && cap * size > SHARED_LIMIT ? mw_alloc_large(cap * size, true, false)
                                                    : mw_alloc(cap * size, plain);
     if (a->len) memcpy(data, a->data, (size_t)a->len * size);
     a->data = data;
@@ -2239,6 +2266,8 @@ typedef struct Out {
 
 static Out mw_screen = {.to_screen = true};
 static bool mw_by_line;
+// Whether this is a copy of the program that `litter` made. What it prints is kept for the end.
+static bool mw_is_kitten;
 
 static void mw_write_all(int fd, const char *p, size_t len) {
     while (len) {
@@ -2253,6 +2282,7 @@ static void mw_write_all(int fd, const char *p, size_t len) {
 
 // Writes the finished lines.
 static void mw_flush(void) {
+    if (mw_is_kitten) return;
     size_t rest = mw_screen.len - mw_screen.line;
     mw_write_all(1, mw_screen.data, mw_screen.line);
     if (rest) memmove(mw_screen.data, mw_screen.data + mw_screen.line, rest);
@@ -2261,7 +2291,7 @@ static void mw_flush(void) {
 }
 
 COLD static void mw_out_room(Out *out, size_t len) {
-    if (out->to_screen && out->line) {
+    if (out->to_screen && out->line && !mw_is_kitten) {
         mw_flush();
         if (len <= out->cap - out->len) return;
     }
@@ -2456,6 +2486,20 @@ typedef struct Pair {
     const struct Pair *outer;
     int depth;
 } Pair;
+
+static bool mw_is_same(V x, V y) {
+    if (x.tag != y.tag) return false;
+    switch ((Tag)x.tag) {
+        case T_MEW: return true;
+        case T_BOOL: return x.b == y.b;
+        case T_NUM: return x.n == y.n;
+        case T_STR: return mw_str_eq(x.p, y.p);
+        case T_FUN: return ((Fn *)x.p)->info == ((Fn *)y.p)->info && ((Fn *)x.p)->env == ((Fn *)y.p)->env;
+        case T_ARR:
+        case T_OBJ: break;
+    }
+    return x.p == y.p;
+}
 
 static bool mw_equal(const Ty *ta, const void *a, const Ty *tb, const void *b, const Pair *outer) {
     V x = mw_load(ta, a), y = mw_load(tb, b);
@@ -3036,7 +3080,67 @@ static bool mw_exists(Str *path) {
     return stat(mw_path(path), &about) == 0;
 }
 
+// A name that the system gave, which is UTF-8.
+static Str *mw_name(const char *name, size_t len, bool is_dir) {
+    uint8_t *text = mw_alloc(len + 1, true);
+    memcpy(text, name, len);
+    if (is_dir) text[len++] = '/';
+    if (len == 1 && text[0] < 128) return &mw_letters[text[0]];
+    return mw_str(text, len, mw_utf8_count(text, len), mw_is_ascii(text, len));
+}
+
+static int mw_name_order(const void *a, const void *b) {
+    Str *x = *(Str *const *)a, *y = *(Str *const *)b;
+    int order = memcmp(x->p, y->p, x->len < y->len ? x->len : y->len);
+    return order ? order : (x->len > y->len) - (x->len < y->len);
+}
+
+static Arr *mw_list_files(Str *path, uint32_t at) {
+    const char *name = mw_path(path);
+    DIR *dir = opendir(name);
+    if (!dir) mw_fail(E_IO, at, "could not list `%s`: %s (os error %d)", name, strerror(errno), errno);
+    Arr *names = mw_arr_new(0, sizeof(Str *), false);
+    for (struct dirent *entry; (entry = readdir(dir));) {
+        const char *each = entry->d_name;
+        size_t len = strlen(each);
+        // A name that isn't text can't be whiskers.
+        if (!strcmp(each, ".") || !strcmp(each, "..") || !mw_valid_utf8((const uint8_t *)each, len)) continue;
+        struct stat about;
+        bool is_dir = entry->d_type == DT_DIR;
+        if (entry->d_type == DT_LNK || entry->d_type == DT_UNKNOWN) {
+            is_dir = fstatat(dirfd(dir), each, &about, 0) == 0 && S_ISDIR(about.st_mode);
+        }
+        PUSH(names, Str *, false, mw_name(each, len, is_dir));
+    }
+    closedir(dir);
+    if (names->len) qsort(names->data, names->len, sizeof(Str *), mw_name_order);
+    return names;
+}
+
+// Where a file really is, or mew if it isn't there.
+static Str *mw_full_path(Str *path) {
+    char *full = realpath(mw_path(path), 0);
+    if (!full) return 0;
+    size_t len = strlen(full);
+    Str *text = mw_valid_utf8((const uint8_t *)full, len) ? mw_name(full, len, false) : 0;
+    free(full);
+    return text;
+}
+
+// When a file last changed, or mew if it isn't there.
+static int64_t mw_changed_at(Str *path) {
+    struct stat about;
+    if (stat(mw_path(path), &about) < 0) return INT_MEW;
+#ifdef __APPLE__
+    struct timespec changed = about.st_mtimespec;
+#else
+    struct timespec changed = about.st_mtim;
+#endif
+    return (int64_t)changed.tv_sec * 1000 + changed.tv_nsec / 1000000;
+}
+
 static Str *mw_kibble(Str *prompt, uint32_t at) {
+    if (mw_is_kitten) mw_fail(E_IO, at, "a kitten of `litter` can't use `kibble`");
     mw_put(&mw_screen, prompt->p, prompt->len);
     mw_screen.line = mw_screen.len;
     mw_flush();
@@ -3207,6 +3311,468 @@ MAYBE_UNUSED static void mw_run_all(Job *job) {
     if (job->failed == UINT32_MAX) return;
     if (job->kind == E_YOWL) mw_yowl(job->error, job->at);
     mw_fail_text(job->kind, job->at, job->error.p);
+}
+
+// ---- Copies of the program -------------------------------------------------------------------
+//
+// `litter` runs a pawction in several copies of the program at once. Each is a process of its own,
+// which starts out with the memory as it is now. What the pawction gave comes back through a pipe:
+// a value is written the way it is stored, but with what a pointer leads to in its place.
+
+// What has been written or read already, so that one thing in two places comes back as one.
+typedef struct Known {
+    const void **items;
+    uint32_t len, cap;
+    // Places in `items` by address, only while writing.
+    uint32_t *slots, mask;
+} Known;
+
+static uint32_t mw_known_slot(const Known *known, const void *p) {
+    uint32_t at = (uint32_t)(((uintptr_t)p >> 3) * 0x9E3779B97F4A7C15ull >> 32) & known->mask;
+    while (known->slots[at] && known->items[known->slots[at] - 1] != p) at = (at + 1) & known->mask;
+    return at;
+}
+
+static void mw_know(Known *known, const void *p) {
+    if (known->len == known->cap) {
+        known->cap = known->cap ? known->cap * 2 : 256;
+        known->items = realloc(known->items, known->cap * sizeof *known->items);
+        if (!known->items) mw_no_memory();
+    }
+    known->items[known->len++] = p;
+}
+
+// Whether something is new. Its number is written if it isn't.
+static bool mw_is_news(Out *out, Known *known, const void *p) {
+    if (known->len * 2 >= known->mask) {
+        uint32_t size = known->mask ? (known->mask + 1) * 2 : 512;
+        free(known->slots);
+        known->slots = calloc(size, sizeof(uint32_t));
+        if (!known->slots) mw_no_memory();
+        known->mask = size - 1;
+        for (uint32_t i = 0; i < known->len; i++) known->slots[mw_known_slot(known, known->items[i])] = i + 1;
+    }
+    uint32_t slot = p ? mw_known_slot(known, p) : 0, number = p ? known->slots[slot] + 1 : 0;
+    if (p && number == 1) {
+        mw_know(known, p);
+        known->slots[slot] = known->len;
+    }
+    // 0 is mew, 1 is something new, and the others have been there.
+    mw_put(out, &number, sizeof number);
+    return number == 1;
+}
+
+static void mw_pack(Out *out, Known *known, const Ty *ty, const void *slot, uint32_t at) {
+    CHECK_STACK(at);
+    switch (ty->rep) {
+        case R_BOOL:
+        case R_INT:
+        case R_I32:
+        case R_I16:
+        case R_NUM:
+        case R_LETTER: mw_put(out, slot, ty->size); return;
+        case R_STR: {
+            const Str *s = *(Str *const *)slot;
+            if (!mw_is_news(out, known, s)) return;
+            mw_put(out, &s->len, sizeof s->len);
+            mw_put(out, s->p, s->len);
+            return;
+        }
+        case R_ARR: {
+            const Arr *a = *(Arr *const *)slot;
+            if (!mw_is_news(out, known, a)) return;
+            mw_put(out, &a->len, sizeof a->len);
+            for (uint32_t i = 0; i < a->len; i++) {
+                mw_pack(out, known, ty->item, (char *)a->data + (size_t)i * ty->item->size, at);
+            }
+            return;
+        }
+        case R_REC: {
+            const char *object = *(char *const *)slot;
+            if (!mw_is_news(out, known, object)) return;
+            if (ty->several) mw_put(out, object, sizeof(uint16_t));
+            const Shape *shape = mw_shape(ty, object);
+            for (uint32_t i = 0; i < shape->count; i++) {
+                mw_pack(out, known, shape->fields[i].ty, object + shape->fields[i].offset, at);
+            }
+            return;
+        }
+        case R_DICT: {
+            const Dict *d = *(Dict *const *)slot;
+            if (!mw_is_news(out, known, d)) return;
+            mw_put(out, &d->len, sizeof d->len);
+            for (uint32_t i = 0; i < d->len; i++) {
+                mw_pack(out, known, &mw_str_ty, &d->keys[i], at);
+                mw_pack(out, known, ty->item, (char *)d->vals + (size_t)i * ty->item->size, at);
+            }
+            return;
+        }
+        case R_FN:
+            if (((const Fn *)slot)->info) {
+                mw_fail(E_TYPE, at, "a kitten of `litter` can't bring back a pawction");
+            }
+            return;
+        case R_ANY: {
+            static const Ty arr = {R_ARR, sizeof(Arr *), &mw_any_ty, 0, 0};
+            static const Ty dict = {R_DICT, sizeof(Dict *), &mw_any_ty, 0, 0};
+            const V *v = slot;
+            uint8_t tag = (uint8_t)v->tag;
+            mw_put(out, &tag, 1);
+            switch ((Tag)v->tag) {
+                case T_MEW: return;
+                case T_BOOL:
+                case T_NUM: mw_put(out, &v->n, sizeof v->n); return;
+                case T_STR: mw_pack(out, known, &mw_str_ty, &v->p, at); return;
+                case T_ARR: mw_pack(out, known, &arr, &v->p, at); return;
+                case T_OBJ: mw_pack(out, known, &dict, &v->p, at); return;
+                case T_FUN: mw_fail(E_TYPE, at, "a kitten of `litter` can't bring back a pawction");
+            }
+        }
+    }
+}
+
+typedef struct Parcel {
+    const char *p;
+    Known known;
+} Parcel;
+
+static void mw_take(Parcel *from, void *to, size_t size) {
+    memcpy(to, from->p, size);
+    from->p += size;
+}
+
+// What was already unpacked, mew, or nothing if it comes next.
+static bool mw_unpack_known(Parcel *from, void *to) {
+    uint32_t number;
+    mw_take(from, &number, sizeof number);
+    if (number == 1) return false;
+    *(const void **)to = number ? from->known.items[number - 2] : 0;
+    return true;
+}
+
+static void mw_unpack(Parcel *from, const Ty *ty, void *slot) {
+    switch (ty->rep) {
+        case R_BOOL:
+        case R_INT:
+        case R_I32:
+        case R_I16:
+        case R_NUM:
+        case R_LETTER: mw_take(from, slot, ty->size); return;
+        case R_STR: {
+            if (mw_unpack_known(from, slot)) return;
+            uint32_t len;
+            mw_take(from, &len, sizeof len);
+            Str *s = len == 1 ? &mw_letters[(uint8_t)*from->p] : mw_text(from->p, len);
+            from->p += len;
+            mw_know(&from->known, s);
+            *(Str **)slot = s;
+            return;
+        }
+        case R_ARR: {
+            if (mw_unpack_known(from, slot)) return;
+            uint32_t len, size = ty->item->size;
+            mw_take(from, &len, sizeof len);
+            Arr *a = mw_arr_new(len, size, ty->item->rep <= R_LETTER);
+            a->len = len;
+            mw_know(&from->known, a);
+            *(Arr **)slot = a;
+            for (uint32_t i = 0; i < len; i++) mw_unpack(from, ty->item, (char *)a->data + (size_t)i * size);
+            return;
+        }
+        case R_REC: {
+            if (mw_unpack_known(from, slot)) return;
+            uint16_t number = 0;
+            if (ty->several) mw_take(from, &number, sizeof number);
+            const Shape *shape = &ty->shapes[number];
+            size_t size = ty->several ? sizeof number : 1;
+            for (uint32_t i = 0; i < shape->count; i++) {
+                size_t end = shape->fields[i].offset + shape->fields[i].ty->size;
+                if (end > size) size = end;
+            }
+            char *object = mw_alloc(size, false);
+            if (ty->several) memcpy(object, &number, sizeof number);
+            mw_know(&from->known, object);
+            *(char **)slot = object;
+            for (uint32_t i = 0; i < shape->count; i++) {
+                mw_unpack(from, shape->fields[i].ty, object + shape->fields[i].offset);
+            }
+            return;
+        }
+        case R_DICT: {
+            if (mw_unpack_known(from, slot)) return;
+            uint32_t len, size = ty->item->size;
+            mw_take(from, &len, sizeof len);
+            Dict *d = mw_dict_new(len, size);
+            mw_know(&from->known, d);
+            *(Dict **)slot = d;
+            for (uint32_t i = 0; i < len; i++) {
+                Str *key;
+                V value;
+                mw_unpack(from, &mw_str_ty, &key);
+                mw_unpack(from, ty->item, &value);
+                memcpy(mw_dict_put(d, key, size), &value, size);
+            }
+            return;
+        }
+        case R_FN: *(Fn *)slot = FN_MEW; return;
+        case R_ANY: {
+            static const Ty arr = {R_ARR, sizeof(Arr *), &mw_any_ty, 0, 0};
+            static const Ty dict = {R_DICT, sizeof(Dict *), &mw_any_ty, 0, 0};
+            V *v = slot;
+            uint8_t tag;
+            mw_take(from, &tag, 1);
+            *v = MEW;
+            v->tag = tag;
+            switch ((Tag)tag) {
+                case T_BOOL:
+                case T_NUM: mw_take(from, &v->n, sizeof v->n); return;
+                case T_STR: mw_unpack(from, &mw_str_ty, &v->p); return;
+                case T_ARR: mw_unpack(from, &arr, &v->p); return;
+                case T_OBJ: mw_unpack(from, &dict, &v->p); return;
+                default: return;
+            }
+        }
+    }
+}
+
+// What comes before what a kitten printed and what it gave or failed with.
+typedef struct Letterhead {
+    uint64_t printed, packed;
+    uint32_t failed, kind, at;
+} Letterhead;
+
+// The next number to call `dibs` on, which the copies share.
+static uint32_t *mw_next_dibs;
+#define DIBS_SIZE 4096
+
+MAYBE_UNUSED static uint32_t mw_dibs(uint32_t at) {
+    if (!mw_is_kitten) mw_fail(E_RUNTIME, at, "`dibs` is only for the kittens of a `litter`");
+    return __atomic_fetch_add(mw_next_dibs, 1, __ATOMIC_RELAXED);
+}
+
+// In a practice run, what a kitten does counts too. It starts from nothing, as its parent has its own
+// counts, and is done before the parent knows, who might be the last one to look at them.
+#ifdef MW_PRACTICE
+#ifdef __clang__
+void __llvm_profile_reset_counters(void);
+int __llvm_profile_write_file(void);
+#define COUNT_FROM_HERE() __llvm_profile_reset_counters()
+#define COUNTED() __llvm_profile_write_file()
+#else
+void __gcov_reset(void);
+void __gcov_dump(void);
+#define COUNT_FROM_HERE() __gcov_reset()
+#define COUNTED() __gcov_dump()
+#endif
+#else
+#define COUNT_FROM_HERE() ((void)0)
+#define COUNTED() ((void)0)
+#endif
+
+DEAD static void mw_kitten(Job *job, uint32_t i, Arr *made, const Ty *ty, uint32_t together, int fd) {
+    Me *me = mw_me();
+    // Only the thread that made the copy is in it.
+    mw_lock = (pthread_mutex_t)PTHREAD_MUTEX_INITIALIZER;
+    mw_news = (pthread_cond_t)PTHREAD_COND_INITIALIZER;
+    mw_threads[0] = me;
+    mw_thread_count = 1;
+    mw_running = 1;
+    mw_marking.hungry = 0;
+    mw_seats = mw_seated = 0;
+    // A collection writes on what the copies still share, so there should be room to do without. All
+    // of them together may take half of the memory first.
+    mw_since = 0;
+    if (mw_limit < mw_first * 16 / together) mw_limit = mw_first * 16 / together;
+    mw_cores = mw_cores > together ? mw_cores / together : 1;
+    mw_is_kitten = true;
+    mw_screen.len = mw_screen.line = 0;
+
+    volatile Letterhead head = {0};
+    Out *volatile packed = calloc(1, sizeof(Out));
+    if (!packed) mw_no_memory();
+    Handler handler = {.as_is = true};
+    if (!_setjmp(handler.back)) {
+        me->handler = &handler;
+        job->run(job, i);
+        Known known = {0};
+        mw_pack(packed, &known, ty, (char *)made->data + (size_t)i * ty->size, job->at);
+    } else {
+        head.failed = true;
+        head.kind = handler.kind;
+        head.at = handler.at;
+        packed->len = 0;
+        if (!_setjmp(handler.back)) {
+            Known known = {0};
+            V error = handler.caught;
+            mw_pack(packed, &known, &mw_any_ty, &error, job->at);
+        } else {
+            head.kind = handler.kind;
+            head.at = handler.at;
+            packed->len = 0;
+            Known known = {0};
+            V error = handler.caught;
+            mw_pack(packed, &known, &mw_any_ty, &error, job->at);
+        }
+    }
+    head.printed = mw_screen.len;
+    head.packed = packed->len;
+    COUNTED();
+    Letterhead sent = head;
+    mw_write_all(fd, (const char *)&sent, sizeof sent);
+    mw_write_all(fd, mw_screen.data, mw_screen.len);
+    mw_write_all(fd, packed->data, packed->len);
+    _exit(0);
+}
+
+typedef struct Kitten {
+    pid_t pid;
+    int fd;
+    // What it has sent so far, and whether there's more to come.
+    char *data;
+    size_t len, cap;
+    bool done;
+} Kitten;
+
+static bool mw_has_all(const Kitten *kitten) {
+    Letterhead head;
+    if (kitten->len < sizeof head) return false;
+    memcpy(&head, kitten->data, sizeof head);
+    return kitten->len == sizeof head + head.printed + head.packed;
+}
+
+// Reads some of what a kitten sends. It is done when it has sent it all, or is gone.
+static void mw_hear_kitten(Kitten *kitten) {
+    if (kitten->cap - kitten->len < 1 << 16) {
+        kitten->cap = kitten->cap ? kitten->cap * 2 : 1 << 17;
+        kitten->data = realloc(kitten->data, kitten->cap);
+        if (!kitten->data) mw_no_memory();
+    }
+    ssize_t n = read(kitten->fd, kitten->data + kitten->len, kitten->cap - kitten->len);
+    if (n < 0 && errno == EINTR) return;
+    if (n > 0) kitten->len += (size_t)n;
+    if (n > 0 && !mw_has_all(kitten)) return;
+    kitten->done = true;
+    close(kitten->fd);
+}
+
+// Lets go of all of them. It takes a while until the memory of a process is gone, and there is no
+// need to wait for that.
+static void mw_end_litter(Kitten *kittens, uint32_t started, uint32_t *outer_dibs) {
+    for (uint32_t i = 0; i < started; i++) {
+        if (!kittens[i].done) {
+            kill(kittens[i].pid, SIGKILL);
+            close(kittens[i].fd);
+        }
+        free(kittens[i].data);
+    }
+    free(kittens);
+    munmap(mw_next_dibs, DIBS_SIZE);
+    mw_next_dibs = outer_dibs;
+}
+
+// Runs a job with a copy of the program for each item, and as many of them at once as there are
+// cores. `made` gets what they give.
+MAYBE_UNUSED static void mw_litter(Job *job, Arr *made, const Ty *ty) {
+    uint32_t count = job->count, together = count < mw_cores ? count : mw_cores;
+    uint32_t started = 0, running = 0;
+    Kitten *kittens = calloc(count ? count : 1, sizeof(Kitten));
+    if (!kittens) mw_no_memory();
+    struct pollfd *ears = calloc(together ? together : 1, sizeof(struct pollfd));
+    uint32_t *whose = calloc(together ? together : 1, sizeof(uint32_t));
+    if (!ears || !whose) mw_no_memory();
+    mw_flush();
+    signal(SIGCHLD, SIG_IGN);
+    uint32_t *outer_dibs = mw_next_dibs;
+    mw_next_dibs = mmap(0, DIBS_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANON, -1, 0);
+    if (mw_next_dibs == MAP_FAILED) mw_no_memory();
+    for (uint32_t i = 0; i < count; i++) {
+        while (!kittens[i].done) {
+            int error = 0;
+            while (started < count && running < together) {
+                int ends[2];
+                if (pipe(ends)) {
+                    error = errno;
+                    break;
+                }
+                // Nobody else may be halfway through something in the copy.
+                pthread_mutex_lock(&mw_lock);
+                pid_t pid = fork();
+                if (!pid) {
+                    COUNT_FROM_HERE();
+                    for (uint32_t k = i; k < started; k++) {
+                        if (!kittens[k].done) close(kittens[k].fd);
+                    }
+                    close(ends[0]);
+                    mw_kitten(job, started, made, ty, together, ends[1]);
+                }
+                pthread_mutex_unlock(&mw_lock);
+                close(ends[1]);
+                if (pid < 0) {
+                    error = errno;
+                    close(ends[0]);
+                    break;
+                }
+                kittens[started++] = (Kitten){.pid = pid, .fd = ends[0]};
+                running++;
+            }
+            // It works with fewer at once too, but not with none.
+            if (!running) {
+                free(ears);
+                free(whose);
+                mw_end_litter(kittens, started, outer_dibs);
+                mw_fail(E_RUNTIME, job->at, "`litter` could not start: %s (os error %d)", strerror(error), error);
+            }
+            uint32_t n = 0;
+            for (uint32_t k = i; k < started; k++) {
+                if (kittens[k].done) continue;
+                ears[n] = (struct pollfd){.fd = kittens[k].fd, .events = POLLIN};
+                whose[n++] = k;
+            }
+            if (poll(ears, n, -1) < 0) continue;
+            for (uint32_t k = 0; k < n; k++) {
+                if (!ears[k].revents) continue;
+                mw_hear_kitten(&kittens[whose[k]]);
+                running -= kittens[whose[k]].done;
+            }
+        }
+        Letterhead head = {.failed = true};
+        V error_value = MEW;
+        bool arrived = mw_has_all(&kittens[i]);
+        if (arrived) {
+            memcpy(&head, kittens[i].data, sizeof head);
+            const char *data = kittens[i].data + sizeof head;
+            mw_put(&mw_screen, data, head.printed);
+            for (size_t end = mw_screen.len; end > mw_screen.line; end--) {
+                if (mw_screen.data[end - 1] == '\n') {
+                    mw_screen.line = end;
+                    break;
+                }
+            }
+            if (mw_by_line) mw_flush();
+            Parcel parcel = {.p = data + head.printed};
+            void *slot = head.failed ? (void *)&error_value : (char *)made->data + (size_t)i * ty->size;
+            mw_unpack(&parcel, head.failed ? &mw_any_ty : ty, slot);
+            free(parcel.known.items);
+            free(kittens[i].data);
+            kittens[i].data = 0;
+        }
+        if (!head.failed) continue;
+        free(ears);
+        free(whose);
+        mw_end_litter(kittens, started, outer_dibs);
+        if (!arrived) mw_fail(E_RUNTIME, job->at, "a kitten of `litter` got lost, maybe for lack of memory");
+        if (head.kind == E_YOWL) mw_yowl(error_value, head.at);
+        mw_fail_text(head.kind, head.at, error_value.p);
+    }
+    free(ears);
+    free(whose);
+    mw_end_litter(kittens, started, outer_dibs);
+}
+
+MAYBE_UNUSED static uint32_t mw_kitten_count(double count, uint32_t at) {
+    if (count >= 0 && count <= UINT32_MAX && count == (uint32_t)count) return (uint32_t)count;
+    char text[32];
+    mw_fail(E_TYPE, at, "`litter` needs a whole number of kittens, not %.*s", (int)mw_num_text(count, text), text);
 }
 
 static void *mw_run(void *me) {

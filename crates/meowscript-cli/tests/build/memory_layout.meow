@@ -1,4 +1,4 @@
-pawckage "nya:furrball"; pawckage "nya:clawtility";
+pawckage "nya:furrball"; pawckage "nya:clawtility"; pawckage "nya:catculator";
 // One kind of object with keys that only some of them have, in every size there is.
 scratch nodes = [];
 fur i ~ 300 {
@@ -60,3 +60,65 @@ fur c ~ "abc" { purr(c, gone[c], c ~ gone); }
 scratch odd = { "é🐱": 1, "a \"b\"\\": "two", "*/": 3.5, "line\nbreak": mew, "": purrfect };
 amew odd["é🐱"] = odd["é🐱"] + 1;
 purr(odd, odd["é🐱"], odd["a \"b\"\\"], odd["*/"], odd["line\nbreak"], odd[""]);
+
+// Lists of about the same size share blocks. Whatever that size is, each has room for its items.
+scratch crowded = [];
+fur n ~ 1400 {
+    purrhaps n > 220 {
+        scratch small: whole32 = 0;
+        scratch one = make_room([small], n * 2 + n % 2);
+        fur i ~ n * 2 + n % 2 - 1 { push(one, i); }
+        push(crowded, one);
+    }
+}
+scratch spilled = 0;
+fur one ~ crowded {
+    fur i ~ length(one) { purrhaps one[i] != max(0, i - 1) { amew spilled += 1; } }
+}
+purr(length(crowded), spilled);
+
+// Keys that some objects have from the start and others only get later, or never.
+pawction leaf(n) { tail { kind: 1, n: n, a1: mew, a2: mew, a3: mew, a4: mew, a5: mew, a6: mew }; }
+pawction limb(n) { tail { kind: 2, left: mew, right: mew, count: n, name: "limb", ratio: 0.5, on: purrfect, how: mew }; }
+pawction stub() { tail { kind: 3 }; }
+scratch trees = [];
+fur i ~ 9 { push(trees, sniff i % 3 { 0 { leaf(i) } 1 { limb(i) } meowtually { stub() } }); }
+pawction told(t) { tail [t's kind, t's n, t's count, t's name, t's ratio, t's on, t's left == mew, t's a1, t's how == mew]; }
+fur t ~ trees { purr(told(t)); }
+fur i ~ 9 {
+    scratch t = trees[i];
+    purrhaps i > 2 {
+        amew t's count = i * 10;
+        amew t's ratio = i / 4;
+        amew t's name = "late " + i;
+        amew t's on = i % 2 == 0;
+        amew t's left = trees[0];
+        amew t's a1 = i;
+        amew t's how = pawction() { tail i; };
+    }
+    purrhaps i == 5 { amew t's name = mew; amew t's count += 1; }
+}
+fur t ~ trees { purr(told(t), purrhaps t's how == mew { "no" } meowtually { t's how() }); }
+
+// Small objects that never change, which only go from hand to hand.
+pawction halves(n: whole) { tail { low: n % 2, high: (n - n % 2) / 2 }; }
+pawction deep(n: whole, last) { purrhaps n == 0 { tail last; } tail deep(halves(n)'s high, halves(n)); }
+pawction pick(yes: boolean) { tail purrhaps yes { { x: 1, y: "one" } } meowtually { { x: 2, y: "two" } }; }
+scratch h = halves(11);
+purr(h's low, h's high, deep(6, halves(3))'s high, pick(purrfect)'s y, pick(clawful)'s x);
+pawction over(times: whole) {
+    scratch now = halves(times);
+    scratch all = [];
+    furrever now's high > 0 {
+        scratch seen = now;
+        push(all, pawction() { tail seen's low + now's high; });
+        amew now = halves(now's high);
+    }
+    tail map(all, pawction(f) { tail f(); });
+}
+purr(over(100));
+scratch risky = halves(5);
+curious { amew risky = halves(9); yowl risky's high; } caught e { purr(e, risky's high); }
+curious { purr(halves(2)["low"], halves(3)[0]); } caught e { purr(e's message); }
+scratch twin = { a: 1, b: 2 };
+purr(is_same(twin, twin), is_same(twin, { a: 1, b: 2 }));
