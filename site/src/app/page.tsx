@@ -25,7 +25,10 @@ export default function Home() {
   return (
     <main id="main" tabIndex={-1} className="fall" data-act="trip">
       <section className="dawn" data-scene="dawn">
-        <h1 className="sign">MeowScript</h1>
+        <h1 className="sign">
+          <span>Meow</span>
+          <span>Script</span>
+        </h1>
         <LetGo />
       </section>
       <section className="words" data-scene="sky" aria-label="The words">

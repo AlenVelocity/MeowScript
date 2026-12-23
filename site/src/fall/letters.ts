@@ -82,6 +82,8 @@ export class Letters {
     this.bevel = face.em * 0.055;
     // A gap that stays a gap.
     face.glyphs["\u00a0"] = face.glyphs[" "];
+    // The font has no Cyrillic, but these are the same shapes.
+    [..."АВЕІКМНОРСТХаеіорсух"].forEach((char, i) => (face.glyphs[char] ??= face.glyphs["ABEIKMHOPCTXaeiopcyx"[i]]));
     this.uniforms = {
       ...lightUniforms(),
       uVeil: { value: new Texture() }, uVeilRange: { value: new Vector4(-60, 60, -60, 30) },

@@ -18,7 +18,7 @@ export const examples: Example[] = [
     "id": "yarn",
     "file": "yarn.meow",
     "description": "Objects, the possessive 's, and a loop with a condition.",
-    "source": "// Objects, the possessive 's, and a loop with a condition.\nscratch cat = {\n    name: \"Whiskers\",\n    age: 3,\n    breed: \"Siamese\",\n    color: \"seal point\",\n};\n\nscratch months = cat's age * 12;\nmeow(cat's name, \"is a\", cat's color, cat's breed, \"cat. He is\", months, \"months old.\");\n\npawction play_with_yarn(lives) {\n    meow(\"Let's play with yarn!\");\n    furrever lives > 0 {\n        meow(cat's name, \"is playing with yarn, round\", 10 - lives);\n        amew lives = lives - 1;\n    }\n    meow(\"Finished playing with yarn!\");\n}\n\nplay_with_yarn(9);\n\namew cat's age = cat's age + 1;\nmeow(\"Happy birthday!\", cat's name, \"is now\", cat's age);\n"
+    "source": "// Objects, the possessive 's, and a loop with a condition.\nscratch cat = { name: \"Whiskers\", energy: 4 };\nscratch yarn = { from: \"the good jumper\", metres: 40 };\n\nfurrever cat's energy > 0 {\n    amew cat's energy -= 1;\n    amew yarn's metres -= 9;\n    meow(cat's name, \"bats the yarn.\", yarn's metres, \"metres to go.\");\n}\n\npurr(\"That was\", yarn's from + \".\");\nmeow(\"Tired now.\");\n"
   },
   {
     "id": "fizzbuzz",
@@ -29,8 +29,8 @@ export const examples: Example[] = [
   {
     "id": "closures",
     "file": "closures.meow",
-    "description": "Pawctions remember the scope they were born in.",
-    "source": "// Pawctions remember the scope they were born in.\npawction make_counter(name) {\n    scratch count = 0;\n    tail pawction() {\n        amew count = count + 1;\n        meow(name, \"has been petted\", count, \"times\");\n        tail count;\n    };\n}\n\nscratch pet_tom = make_counter(\"Tom\");\nscratch pet_luna = make_counter(\"Luna\");\n\npet_tom();\npet_tom();\npet_luna();\npet_tom();\n"
+    "description": "Pawctions remember the scope they were born in. So do cats.",
+    "source": "// Pawctions remember the scope they were born in. So do cats.\npawction petting(name, limit) {\n    scratch count = 0;\n    tail pawction() {\n        amew count += 1;\n        purrhaps count > limit {\n            meow(name, \"bites. That was number\", count);\n        } meowtually {\n            purr(name, \"purrs.\", count, \"of\", limit);\n        }\n    };\n}\n\nscratch pet_tom = petting(\"Tom\", 3);\nscratch pet_luna = petting(\"Luna\", 1);\n\npet_tom();\npet_luna();\npet_luna();\npet_tom();\npet_tom();\npet_tom();\n"
   },
   {
     "id": "recursion",
@@ -71,13 +71,13 @@ export const examples: Example[] = [
   {
     "id": "toy",
     "file": "toy.meow",
-    "description": "Random choices from the nya:rundamn pawckage.",
-    "source": "// Random choices from the nya:rundamn pawckage.\npawckage \"nya:rundamn\";\n\nscratch toy_box = [\"Feather Wand\", \"Catnip Mouse\", \"Yarn Ball\", \"Squeaky Mouse\"];\n\npawction play_with(toy) {\n    scratch sessions = randint(3, 6);\n    meow(\"Let's play with the\", toy + \"!\");\n\n    fur session ~ sessions {\n        purrhaps toy == \"Feather Wand\" {\n            meow(\"Chasing the feather!\");\n        } meowtually purrhaps toy == \"Squeaky Mouse\" {\n            meow(\"Squeak! Squeak!\");\n        } meowtually {\n            meow(\"Having fun with the\", toy);\n        }\n    }\n\n    meow(\"I'm tired now. Time for a catnap!\");\n}\n\nplay_with(choice(toy_box));\n"
+    "description": "Random choices from the nya:rundamn pawckage. Run it again for other toys.",
+    "source": "// Random choices from the nya:rundamn pawckage. Run it again for other toys.\npawckage \"nya:rundamn\";\npawckage \"nya:furrball\";\n\nscratch toys = [\n    { name: \"a feather on a stick\", verdict: \"Caught it. Let it go. Caught it.\" },\n    { name: \"a mouse with a bell in it\", verdict: \"Under the sofa. Forever.\" },\n    { name: \"the red dot\", verdict: \"I will never speak of this.\" },\n    { name: \"a tunnel that cost forty euros\", verdict: \"I live in the bag now.\" },\n    { name: \"a bird, on the television\", verdict: \"It is behind there somewhere.\" },\n];\n\nfur toy ~ slice(shuffle(toys), 0, 3) {\n    purr(\"You brought\", toy's name + \".\");\n    meow(toy's verdict);\n}\n\npurr(\"Playtime:\", randint(4, 9), \"minutes. Then you wanted to go on.\");\n"
   },
   {
     "id": "naptime",
     "file": "naptime.meow",
-    "description": "nap() pauses the program. In the playground, watch the output arrive live.",
-    "source": "// nap() pauses the program. In the playground, watch the output arrive live.\npawckage \"nya:clawtility\";\npawckage \"nya:rundamn\";\n\npawction take_a_nap() {\n    furrever {\n        meow(\"...zZz...\");\n        nap(600);\n        purrhaps randint(1, 3) == 3 {\n            hiss;\n        }\n    }\n    meow(\"I woke up! ^-^\");\n}\n\ntake_a_nap();\n"
+    "description": "nap() pauses the program. In the playground, somebody else takes it literally.",
+    "source": "// nap() pauses the program. In the playground, somebody else takes it literally.\npawckage \"nya:clawtility\";\n\npurr(\"Five minutes.\");\nnap(1500);\n\nfur snore ~ 4 {\n    // How that is spelled in Ukrainian.\n    purr(\"ХРРРР...\");\n    nap(2200);\n}\n\nmeow(\"I wasn't asleep.\");\n"
   }
 ];

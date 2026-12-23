@@ -50,9 +50,15 @@ ctx.onmessage = (event) => {
     if (batch.length >= FLUSH_EVERY_LINES || Date.now() - lastFlush >= FLUSH_EVERY_MS) flush();
   };
 
+  // Nothing else is sent while it sleeps, so what it has printed goes first.
+  const onNap = (millis: number) => {
+    flush();
+    ctx.postMessage({ type: "nap", id: request.id, millis });
+  };
+
   const started = Date.now();
   try {
-    wasm.run(request.source, onOutput);
+    wasm.run(request.source, onOutput, onNap);
     flush();
     ctx.postMessage({ type: "done", id: request.id, millis: Date.now() - started });
   } catch (error: unknown) {

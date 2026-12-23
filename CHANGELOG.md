@@ -2,6 +2,18 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
+## Unreleased
+
+### Site
+
+- The cat on the roof reacts to your program. It meows, purrs, sleeps through a `nap`, hisses at errors, and has opinions about yarn, treats and dogs.
+- The cat has a real voice, from recordings that are credited on the credits page.
+- On a phone, "Let go" stops where you can see the cat and the Run button at once.
+- It lands at the end of the docs and the credits.
+- The first screen loads sooner, with something to look at until then.
+- The labels on the download page are easier to read.
+- Four of the example programs are new.
+
 ## 0.2.0 (2026-12-23)
 
 Error handling, text templates, `self`, default arguments and `+=`, and pawckages for JSON, HTTP, regular expressions and dates. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.

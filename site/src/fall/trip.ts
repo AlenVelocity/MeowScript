@@ -17,6 +17,9 @@ const DOWN = -7;
 const LAND = 1.42;
 /** The bottom of the open box is this far under the middle of the cat that is sitting in it. */
 const SEAT = 1.05;
+/** How far down it slides to put its chin on the edge, and how far when it would rather not be seen. */
+const CHIN = 0.12;
+const DUCK = 0.62;
 /** How far over the box the cords come together. */
 const HANG = 2.9;
 
@@ -43,9 +46,9 @@ const paths: Record<"wide" | "tall", { dawn: Key[]; sky: Key[]; dusk: Key[] }> =
     dusk: [
       { at: 0, x: 0.5, y: 0.42, pose: "spread", heading: -0.2, tilt: 0.3, roll: 12.7 },
       { at: 0.36, x: 0.5, y: 0.37, pose: "reach", heading: -0.35, tilt: 0.15, roll: 12.57 },
-      { at: 0.62, x: 0.5, y: 0.5, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 0.82, x: 0.5, y: 0.47, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 2.4, x: 0.5, y: 0.5, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 0.62, x: 0.5, y: 0.5, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 0.82, x: 0.5, y: 0.47, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 2.4, x: 0.5, y: 0.5, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
     ],
   },
   tall: {
@@ -69,9 +72,9 @@ const paths: Record<"wide" | "tall", { dawn: Key[]; sky: Key[]; dusk: Key[] }> =
     dusk: [
       { at: 0, x: 0.5, y: 0.36, size: 0.96, pose: "spread", heading: -0.2, tilt: 0.3, roll: 12.7 },
       { at: 0.36, x: 0.5, y: 0.32, size: 0.9, pose: "reach", heading: -0.35, tilt: 0.15, roll: 12.57 },
-      { at: 0.62, x: 0.5, y: 0.46, size: 0.84, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 0.82, x: 0.5, y: 0.42, size: 0.84, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
-      { at: 2.4, x: 0.5, y: 0.45, size: 0.84, pose: "sit", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 0.62, x: 0.5, y: 0.46, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 0.82, x: 0.5, y: 0.42, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
+      { at: 2.4, x: 0.5, y: 0.45, size: 0.84, pose: "perch", heading: -0.35, tilt: 0, roll: 12.57 },
     ],
   },
 };
@@ -134,6 +137,10 @@ export class Trip implements Act {
   /** Where the box lands, how big the cat is there, and where the page stops being pinned. */
   private readonly spot = new Vector3();
   private spotSize = 1;
+  /** The middle of the television's glass. */
+  private readonly glass = new Vector3();
+  /** How far it is out of sight in the box. */
+  private duck = 0;
   private pinned = 0;
   private state: "air" | "drop" | "down" = "air";
   private high = 9;
@@ -219,7 +226,9 @@ export class Trip implements Act {
     };
     const pitch = (DOWN * Math.PI) / 180;
     const tv = on(document.querySelector("[data-tv]")!), stand = this.ground(fall, tv.x, tv.bottom, this.to);
-    this.tv.place(this.to, tv.w * fall.unit(stand), pitch, fall.portrait);
+    const wide = tv.w * fall.unit(stand);
+    this.tv.place(this.to, wide, pitch, fall.portrait);
+    this.glass.copy(this.to).add(new Vector3(-0.1 * wide, 0.45 * wide, 0.4 * wide));
     const box = on(document.querySelector("[data-lands]")!), far = this.ground(fall, box.x, box.bottom, this.spot);
     this.spotSize = (box.w * fall.unit(far)) / 1.5;
     this.spot.z -= 0.75 * this.spotSize;
@@ -300,6 +309,8 @@ export class Trip implements Act {
     const way = dusk > 0 ? ways.dusk : sky > 0 ? ways.sky : ways.dawn;
     way.go(dusk > 0 ? dusk : sky > 0 ? sky : dawn);
     way.hold(cat, 6);
+    if (cat.asleep) cat.hold(dusk > 0.6 ? "doze" : "loll", 2.6);
+    fall.screen = night > 1 ? this.glass : null;
     const whole = portrait ? Math.min(width * 0.62, height * 0.34) : clamp(width * 0.29, 280, Math.min(460, height * 0.52));
     const k = fall.unit(NEAR), air = (whole * k) / 2.9;
     cat.size = air * way.now.size;
@@ -341,6 +352,9 @@ export class Trip implements Act {
     cat.at.x += fall.pushed.x;
     cat.at.y = Math.max(cat.at.y + fall.pushed.y, night > 1.2 ? this.spot.y + SEAT * cat.size : -99);
 
+    // There is no wind down here.
+    if (this.state === "down") cat.rush = Math.max(0.1, cat.rush - 0.75 * (1 - Math.exp(-(t - this.struck) * 5)));
+
     // The box is under it, then round it, and only then is there a parachute.
     const { group, swing, hung, box, chute, shade } = ride, down = this.state === "down" && night > LAND - 0.12, since = t - this.struck;
     group.visible = dusk > 0.1;
@@ -365,7 +379,9 @@ export class Trip implements Act {
     // It gives when it hits the ground, and so does whoever is in it.
     const hit = down && !fall.still ? Math.sin(Math.min(1, since / 0.34) * Math.PI) * Math.exp(-since * 5) : 0;
     box.scale.y = 0.96 * (1 - hit * 0.3);
-    cat.at.y -= hit * 0.2 * cat.size;
+    this.duck += ((this.boxed ? smoothstep(fall.alarm, 0.25, 0.9) : 0) - this.duck) * (fall.still ? 1 : 1 - Math.exp(-dt * 9));
+    cat.at.y += (-cat.doze * CHIN * (this.boxed ? 1 : 0) - hit * 0.2 - this.duck * DUCK) * cat.size;
+    cat.at.z -= this.duck * 0.25 * cat.size;
     swing.rotation.set(0.05 * Math.sin(t * 0.55) * sway * open * (down ? 0 : 1), lerp(0.3 + 0.12 * Math.sin(t * 0.3) * sway, -0.1, down ? 1 : smoothstep(night, 0.7, 1.35)), angle);
     if (!down) {
       cat.at.x += Math.sin(angle) * HANG * cat.size * caught;
@@ -394,6 +410,8 @@ export class Trip implements Act {
     box.updateWorldMatrix(true, false);
     tub.uTub.value.copy(box.matrixWorld).invert();
     tub.uTubbed.value = dusk > 0.4 ? 1 : 0;
+    // Paws can hang over the front.
+    tub.uBrim.value = lerp(1.42, 1.16, cat.doze);
     this.show(true, down);
     const { uStamp, uHot } = box.material.uniforms, slow = fall.still ? 1 : 1 - Math.exp(-dt * 14);
     uStamp.value += ((down ? 1 : 0) - uStamp.value) * slow;

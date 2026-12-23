@@ -6,6 +6,7 @@ use wasm_bindgen::prelude::*;
 
 struct JsHost {
     on_output: js_sys::Function,
+    on_nap: Option<js_sys::Function>,
 }
 
 impl Host for JsHost {
@@ -18,6 +19,9 @@ impl Host for JsHost {
     // Workers have no blocking sleep. Spinning is fine off the main thread, and output already
     // posted keeps flowing.
     fn sleep(&mut self, millis: f64) {
+        if let Some(on_nap) = &self.on_nap {
+            let _ = on_nap.call1(&JsValue::NULL, &JsValue::from_f64(millis));
+        }
         let end = js_sys::Date::now() + millis;
         while js_sys::Date::now() < end {
             std::hint::spin_loop();
@@ -46,11 +50,17 @@ impl Host for JsHost {
     }
 }
 
-/// Calls `on_output` once per printed line. Rejects with the rendered error text on failure.
+/// Calls `on_output` once per printed line, and `on_nap` with the milliseconds before each nap.
+/// Rejects with the rendered error text on failure.
 #[wasm_bindgen]
-pub fn run(source: &str, on_output: &js_sys::Function) -> Result<(), JsValue> {
+pub fn run(
+    source: &str,
+    on_output: &js_sys::Function,
+    on_nap: Option<js_sys::Function>,
+) -> Result<(), JsValue> {
     let host = JsHost {
         on_output: on_output.clone(),
+        on_nap,
     };
     let mut interp = Interpreter::new(host);
     interp

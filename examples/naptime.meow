@@ -1,17 +1,14 @@
 // test: skip (this one sleeps)
-// nap() pauses the program. In the playground, watch the output arrive live.
+// nap() pauses the program. In the playground, somebody else takes it literally.
 pawckage "nya:clawtility";
-pawckage "nya:rundamn";
 
-pawction take_a_nap() {
-    furrever {
-        meow("...zZz...");
-        nap(600);
-        purrhaps randint(1, 3) == 3 {
-            hiss;
-        }
-    }
-    meow("I woke up! ^-^");
+purr("Five minutes.");
+nap(1500);
+
+fur snore ~ 4 {
+    // How that is spelled in Ukrainian.
+    purr("ХРРРР...");
+    nap(2200);
 }
 
-take_a_nap();
+meow("I wasn't asleep.");

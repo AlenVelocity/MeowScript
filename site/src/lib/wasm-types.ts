@@ -6,7 +6,7 @@ export interface WasmInitOutput {
 
 export interface WasmModule {
   /** Throws the rendered error text if the program fails. */
-  run(source: string, onOutput: (line: string) => void): void;
+  run(source: string, onOutput: (line: string) => void, onNap?: (millis: number) => void): void;
   version(): string;
   keywords(): string[];
   default(input?: {

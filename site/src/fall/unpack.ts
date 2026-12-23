@@ -1,10 +1,11 @@
+import { getBytes } from "@/lib/early";
 import { BufferAttribute, BufferGeometry, type TypedArray } from "three";
 
 type Maker = new (buffer: ArrayBuffer, offset: number, length: number) => TypedArray;
 
 /** Reads a file made by one of the scripts in art/blender: a line of JSON, and then the arrays it lists. */
 export async function unpack<Head extends { parts: Record<string, [offset: number, length: number]> }>(url: string) {
-  const buffer = await (await fetch(url)).arrayBuffer();
+  const buffer = await getBytes(url);
   const length = new DataView(buffer).getUint32(0, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as Head;
   const attribute = (name: string, Type: Maker, size: number, normalized = false) => {

@@ -12,7 +12,7 @@ These notes say what the site at `site/` is made of, and which rules keep it fro
 | Home, the sky | Four words a person would use. The cat goes through each one and leaves the MeowScript one behind | What the joke is |
 | Home, sunset | Five boxes on parachutes, each a package, and one for the cat | That there are packages |
 | Home, the roof | A television with the playground on it, a neon sign that says what it prints, and the cat in its box, with the download on the side | Run a program, or take it home |
-| Docs | A strip of the same fall down one side. It goes as far as you have read | Read |
+| Docs | A strip of the same fall down one side. It goes as far as you have read, and the cat lands when you run out | Read |
 | Download | The roof again | The right file |
 | Credits | The strip again | Who made the things in the sky |
 | 404 | Space. The cat is the zero | A way home |
@@ -23,9 +23,16 @@ What the interpreter does happens to the roof:
 
 | In the program | On the roof |
 | --- | --- |
-| It prints | The sign says it. The television has all of it |
-| An error | The sign has the word it shouted, and the cat is cross |
-| It never ends | Everything shakes harder until you stop it |
+| It starts | The cat looks up |
+| `meow` | The sign says it, and so does the cat. The television has all of it |
+| `purr` | The sign says it. The cat only purrs |
+| It mentions something a cat knows | It licks its lips at a treat, bats at yarn, sulks when the treats are gone, and is wary of dogs. The words are in `lib/ears.ts`, and there aren't many |
+| `nap` | The cat is asleep until the nap is over, and snores in Ukrainian. Being woken up makes it yawn |
+| An error | The sign has the word it shouted, and the cat hisses |
+| It never ends | Everything shakes harder until you stop it, and the cat gets down in its box |
+| It ends without having printed anything | The cat sulks. It watched all of that for nothing |
+
+A program prints faster than a cat can keep up, so what it says is shown one thing at a time, and anything more than six behind is only on the television.
 
 ## Everything you read is on something
 
@@ -52,7 +59,7 @@ The real text is always in the page, where a browser can find it and read it out
 5. **Real results only.** The sign says what the program printed. The television has all of it, and never waits for the show.
 6. **One loud colour.** Coral is for the letters and for what you can press.
 7. **Every model is somebody's.** Clouds, city, boxes, parachute, television, plants and cat are open models found online. Recolour them, bend them and light them, but don't model things here, and don't use generated textures. Only the letters are made here, out of a font.
-8. **Everybody gets credit.** Every model is on `/credits` with a link, CC0 or not. The list is `site/src/lib/credits.ts`.
+8. **Everybody gets credit.** Every model is on `/credits` with a link, CC0 or not, and so is every sound. The list is `site/src/lib/credits.ts`.
 
 ## Look
 
@@ -71,6 +78,10 @@ The colours come from the light, so most of them change on the way down. `data-l
 | `foot` | `#ccd2e6` | `#261231` | the same for the bottom |
 
 A label is paper in any light, so `.label` has its own brown ink.
+
+Each token is registered with `@property`, and in the docs it is the token on the root that fades from one light to the next, not the things that use it. So the bank of cloud, its edge and the page behind it are always the same colour as each other. Ink changes halfway in one step, because halfway between dark ink and pale ink is no ink.
+
+Words on a box are moved to where the box is and never turned or put in perspective with it. Browsers draw live text that has been through a 3D transform badly, and some can't be read at all.
 
 **Type.** Bagel Fat One for headings and for everything built out of letters. It is round and heavy, so it looks blown up when it has a side to it, and it stays readable. Onest for text and buttons. Fira Code for code, with ligatures off, since joined operators ruin faces like `=^.^=`. VT323 is on the television and nowhere else: everything on that glass is a picture on a tube, so all of it is in the tube's type, with its lines going over the words.
 
@@ -93,12 +104,12 @@ Nothing has a gloss, a gradient or a shadow to say that it is a button. Nothing 
 All of it is in `site/src/fall/`, drawn with three.js on one canvas in the root layout, so the cat is still falling after you follow a link.
 
 - `fall.ts` keeps time: how far the page has been scrolled, which sky that is, and how one becomes the next. What happens in a sky is up to an act.
-- An act is what goes on behind one kind of page. `trip.ts` is the home page, `beside.ts` the docs and credits, `roof.ts` the download and `lost.ts` the 404. `world.ts` picks one by `data-act`.
+- An act is what goes on behind one kind of page. `trip.ts` is the home page, `beside.ts` the docs and credits, `roof.ts` the download and `lost.ts` the 404. `landing.ts` is how the cat comes down on the roof in `beside.ts` and `roof.ts`. `world.ts` picks one by `data-act`.
 - `way.ts` turns a table of places into a smooth path. `deck.ts` is the cloud between two skies. `talk.ts` is the words, and the ones you can press. `television.ts` is the television.
 - `scenes.ts` has the light, the colours and the picture for each sky. Start here to change how one looks.
 - `dome.ts` draws the sky, the sun, the moon and the stars, and wraps the rendered clouds or city round the inside.
 - `letters.ts` cuts letters out of font outlines. `boxes.ts` is the boxes and parachutes, and `print.ts` puts what an element says on a box, in up to three inks. `weather.ts` is what goes past, and keeps it off the big letters and the menu.
-- `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses and moods are tables in `cat.ts`.
+- `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses, moods and tricks are tables in `cat.ts`. `snore.ts` is what comes out of its nose.
 - `stage.ts` owns the canvas, the glow and the final picture.
 
 The far clouds and the city are pictures rendered in Blender. The camera only ever turns, so a picture taken from the same spot lines up with the letters and the cat. The near clouds were rendered under three lamps each, and the page mixes those to match the time of day. `site/art/README.md` says how to make all of it again.
@@ -122,6 +133,15 @@ The far clouds and the city are pictures rendered in Blender. The camera only ev
 | `data-zero` | On the 404 page, where the cat goes |
 | `data-sheet` | This page covers the sky once you scroll |
 
+## Loading
+
+The page is there before the sky is, so what you see first is plain: a backdrop, the heading in ordinary type exactly where the big letters will be, and a cat a long way off, turning over as it falls. That one is a strip of twelve small pictures of our own cat (`far.webp`), moved with CSS, so it works before any script has arrived. When the sky is ready the canvas fades in over it.
+
+- `lib/early.ts` asks for the files the first sky needs while three.js is still on its way.
+- The home page starts with the cat, the sky and the letters. The boxes and the television come after, and are ready long before you have fallen that far. The download page waits for its boxes, since it starts with them.
+- The editor is loaded once the sky is up. Until then the program is there as text.
+- Files in `public/fall` and `public/sound` are asked for with the build in the address and kept by the browser until there is another.
+
 ## The playground
 
 `lib/use-playground.ts` is all of it, and `components/Playground.tsx` has the parts. `Television.tsx` puts them on the roof and `Dock.tsx` puts them at the foot of the docs. The program is kept when you follow a link from one to the other.
@@ -131,6 +151,8 @@ The interpreter runs in a Web Worker (`lib/meow.worker.ts`), and stopping a prog
 A channel is a program's place in `programs`, so the numbers move by themselves when programs are added. The dial has ten places and points at the last digit.
 
 There is no hint about where the output goes, and no line drawn for it. It takes up no room until something has been printed, and then it is a block along the bottom of the picture.
+
+On a phone the cat, its box, the television and Run all have to be on the screen together, or nobody sees what a program does. `--tv` and `--box` in `home.css` are worked out from the height of the screen for that, "Let go" stops there (`lib/rest.ts`), and Run comes back up to it from further down.
 
 A comment marks the room for a Share button, on the top line of the picture.
 
@@ -142,7 +164,9 @@ A comment marks the room for a Share button, on the top line of the picture.
 
 ## Sound
 
-Off until someone turns it on in the header, and the choice is remembered. It is all generated in `lib/voice.ts`.
+Off until someone turns it on in the header, and the choice is remembered. Nothing is downloaded before that.
+
+The cat's voice is recordings of real cats, cut down by `art/sounds.sh`: four meows, a hiss, a purr and a snore. `lib/voice.ts` plays them a little higher or lower each time, and never the same meow twice in a row. Only the thump of landing is generated. The page itself makes no noise.
 
 ## Floor
 
@@ -157,4 +181,4 @@ Off until someone turns it on in the header, and the choice is remembered. It is
 
 ## Credits
 
-Everybody whose work is in the sky is on [`/credits`](site/src/lib/credits.ts), with what was changed. Most of it is CC BY 4.0, which asks for the credit, the link and the note about changes, so that page and the line in the footer have to stay. Bagel Fat One, Onest, Fira Code and VT323 are under the SIL Open Font License. The sounds were made here.
+Everybody whose work is in the sky, or in the speakers, is on [`/credits`](site/src/lib/credits.ts), with what was changed. Most of it is CC BY 4.0, which asks for the credit, the link and the note about changes, so that page and the line in the footer have to stay. Bagel Fat One, Onest, Fira Code and VT323 are under the SIL Open Font License. The sounds are CC0, which asks for nothing, and are credited anyway.

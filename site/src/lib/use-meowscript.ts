@@ -18,6 +18,7 @@ export interface MeowState {
 /** The same news the reducer gets, for things that react to a run rather than show it. */
 export type MeowEvent =
   | { type: "lines"; lines: string[] }
+  | { type: "nap"; millis: number }
   | { type: "done"; millis: number }
   | { type: "error"; message: string }
   | { type: "stopped" };
@@ -111,6 +112,11 @@ export function useMeowScript(onEvent?: (event: MeowEvent) => void) {
           pendingRef.current = pendingRef.current.concat(msg.lines);
           if (pendingRef.current.length > MAX_LINES) pendingRef.current = pendingRef.current.slice(-MAX_LINES);
           if (frameRef.current === null) frameRef.current = requestAnimationFrame(flushPending);
+          break;
+        case "nap":
+          if (msg.id !== runIdRef.current) break;
+          flushPending();
+          onEventRef.current?.({ type: "nap", millis: msg.millis });
           break;
         case "done":
           if (msg.id !== runIdRef.current) break;
