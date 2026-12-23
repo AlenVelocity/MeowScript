@@ -2,20 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SoundToggle } from "./SoundToggle";
+import { useSound } from "@/lib/voice";
+import { Icon } from "./Icon";
 
 export function SiteHeader() {
   const path = usePathname();
+  const [sound, setSound] = useSound();
   const here = (page: string) => (path === page ? "page" : undefined);
   return (
     <header className="site-header">
       <a href="#main" className="skip-link">
         Skip to the content
       </a>
-      <Link href="/" className="site-name" data-clear="10">
+      <Link href="/" className="site-name">
         MeowScript
       </Link>
-      <nav aria-label="Site" data-clear="10">
+      <nav aria-label="Site">
         <Link href="/docs" aria-current={here("/docs")}>
           Docs
         </Link>
@@ -25,7 +27,9 @@ export function SiteHeader() {
         <a href="https://github.com/AlenVelocity/MeowScript" className="site-source">
           GitHub
         </a>
-        <SoundToggle />
+        <button type="button" aria-pressed={sound} aria-label="Sound" onClick={() => setSound(!sound)}>
+          <Icon name={sound ? "sound" : "mute"} />
+        </button>
       </nav>
     </header>
   );

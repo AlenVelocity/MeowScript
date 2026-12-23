@@ -1,7 +1,7 @@
 "use client";
 
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from "@codemirror/commands";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import {
@@ -49,6 +49,7 @@ export function Editor({ value, onChange, onRun, onCaret, onReady, ariaLabel = "
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
+    let settled = false;
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
@@ -76,16 +77,22 @@ export function Editor({ value, onChange, onRun, onCaret, onReady, ariaLabel = "
             ...closeBracketsKeymap,
             ...defaultKeymap,
             ...historyKeymap,
-            indentWithTab,
+            // Until something has been typed or clicked, Tab is on its way through.
+            { key: "Tab", run: (view) => settled && indentMore(view), shift: (view) => settled && indentLess(view) },
           ]),
           meowscript(),
           meowTheme,
+          EditorView.domEventHandlers({
+            blur: () => void (settled = false),
+            mousedown: () => void (settled = true),
+          }),
           // Tab indents, so people who can't click need to be told how to leave.
           EditorView.contentAttributes.of({
             "aria-label": ariaLabel,
             ...(describedBy && { "aria-describedby": describedBy }),
           }),
           EditorView.updateListener.of((update) => {
+            if (update.transactions.some((tr) => tr.isUserEvent("input") || tr.isUserEvent("delete") || tr.isUserEvent("select"))) settled = true;
             if (update.docChanged) onChangeRef.current(update.state.doc.toString());
             if (update.view.hasFocus && (update.docChanged || update.selectionSet)) {
               // Reading the position has to wait until CodeMirror has finished drawing.

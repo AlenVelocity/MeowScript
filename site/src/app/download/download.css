@@ -1,162 +1,85 @@
+/* The roof again, with the cat already on it, and a pile of boxes to look through. */
 .download {
+  --wide: min(540px, 90vw);
   position: relative;
-  padding-bottom: 300px;
+  padding: 50svh var(--edge) 120px;
 }
-.download-intro {
-  display: inline-block;
-  max-width: 62ch;
-  margin: 24px var(--edge) 40px;
+.download > section {
+  position: relative;
+  width: var(--wide);
+  /* As much as there is cardboard round two labels. */
+  margin: 0 0 calc(var(--wide) * 0.11) clamp(0px, 3vw, 60px);
 }
-.download-intro h1 {
-  font-size: 34px;
+.download > section:nth-of-type(even) {
+  left: 14px;
+}
+.download > section:nth-of-type(3) {
+  left: -6px;
+}
+.download .label h2 {
   margin-bottom: 8px;
+  font: 32px/1.1 var(--font-display);
 }
-
-.systems > li {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 420px;
-  align-items: end;
-  gap: 48px;
-  padding: 18px var(--edge) 30px;
+.download .label > * + *,
+.download dd .command {
+  margin-top: 16px;
 }
-.systems .inked {
-  height: 1.02em;
-  font-size: min(18.5vw, 300px);
+.download .label h2 + * {
+  margin-top: 0;
 }
-.builds {
-  display: grid;
-  gap: 4px;
-  margin-bottom: 12px;
-}
-.builds a {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  column-gap: 12px;
-  padding: 8px 0;
-  text-decoration: none;
-}
-/* The one to press, for anyone who doesn't want to think about it. */
-.builds a[data-mine="true"] {
-  padding: 14px 18px 16px;
-  background: var(--color-ink);
-  color: var(--color-paper);
-}
-.builds a[data-mine="true"]:hover {
-  background: var(--color-under);
-  color: var(--color-ink);
-}
-.builds b {
-  font-size: 24px;
-  line-height: 1.2;
-}
-.build-mine {
-  justify-self: start;
-  background: var(--color-under);
-  color: var(--color-ink);
-  padding: 0 8px;
-}
-.builds a:hover .build-mine {
-  background: var(--color-ink);
-  color: var(--color-under);
-}
-.build-file {
-  grid-column: 1 / -1;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
-.builds a:hover .build-file {
-  text-decoration-thickness: 3px;
-}
-.system-name {
-  position: relative;
-  min-width: 0;
-}
-.system-name .spot {
-  left: 81%;
-  bottom: -26px;
-}
-.after-spot {
-  left: 74%;
-  bottom: 110px;
-}
-.builds-phone {
-  position: relative;
-  padding: 170px var(--edge) 24px;
-}
-.builds-phone .spot {
-  left: 60%;
-  top: 120px;
-}
-
-.after {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 48px;
-  margin: 96px var(--edge) 0;
-}
-.after h2 {
-  font-size: 24px;
-}
-.after section {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 16px;
-}
-.after > *,
-.after dd {
-  min-width: 0;
-}
-.after dt {
+.download dt {
+  margin-top: 16px;
   font-weight: 700;
 }
-.after dd + dt {
-  margin-top: 14px;
+.builds .key {
+  margin: 4px 0 16px;
 }
-.after .command {
-  min-width: 0;
+.builds-mine p {
+  color: var(--color-soft);
+  font-size: 15px;
 }
-.after dd .command {
-  margin-top: 8px;
+.build-file {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 13.5px/1.5 var(--font-mono);
 }
-
-@media (max-width: 1099px) {
-  .after {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 640px;
-  }
+.builds ul {
+  margin-top: 18px;
+  border-top: 1px solid var(--color-line);
 }
-@media (max-width: 899px) {
-  .systems > li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding-block: 12px 20px;
-  }
-  .systems .inked {
-    font-size: 25vw;
-  }
-  .builds {
-    justify-self: start;
-  }
-  /* No room beside the word, so the cat lies on top of it. */
-  .systems > li[data-mine="true"] {
-    padding-top: 190px;
-  }
-  .system-name .spot {
-    left: 60%;
-    bottom: calc(100% + 12px);
-  }
-  .after-spot {
-    left: 54%;
-  }
+.builds li a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--color-line);
+  text-decoration: none;
 }
-@media (max-width: 719px) {
-  .systems > li[data-mine="true"] {
-    padding-top: 154px;
+.builds li:last-child a {
+  border-bottom: 0;
+  margin-bottom: -10px;
+}
+.builds li a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.builds li span {
+  color: var(--color-soft);
+}
+.builds li .build-kind {
+  margin-left: auto;
+  font: 14px var(--font-mono);
+}
+@media (max-width: 799px) {
+  .download {
+    padding-top: 61svh;
+  }
+  .download > section {
+    margin-inline: auto;
+    left: 0 !important;
+  }
+  /* Its cloud is taller here, and there is something to read at the bottom of the last box. */
+  .download .site-footer {
+    margin-top: 72px;
   }
 }

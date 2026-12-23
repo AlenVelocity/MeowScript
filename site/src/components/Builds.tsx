@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { guessBuild, type BuildId } from "@/lib/machine";
-import { theSheet } from "@/sheet/engine";
-import { Inked } from "@/sheet/Inked";
 
 export interface Build {
   id: BuildId;
@@ -17,7 +15,7 @@ export interface System {
   builds: Build[];
 }
 
-/** One row per system. The cat lies under the one this computer runs. */
+/** Every build, with the one for this computer on top. */
 export function Builds({ systems }: { systems: System[] }) {
   const [mine, setMine] = useState<BuildId | null>(null);
   useEffect(() => {
@@ -27,40 +25,36 @@ export function Builds({ systems }: { systems: System[] }) {
       live = false;
     };
   }, []);
-  // There is now somewhere for the cat to lie.
-  useEffect(() => theSheet()?.relayout(), [mine]);
+
+  const all = systems.flatMap((system) => system.builds.map((build) => ({ ...build, system: system.name })));
+  const best = all.find((build) => build.id === mine);
 
   return (
-    <>
-      {mine === "phone" && (
-        <div className="builds-phone">
-          <i className="spot" data-spot="loaf" />
-          <p data-clear="14">There is no build for phones. These are for when you are back at a computer.</p>
-        </div>
-      )}
-      <ul className="systems">
-        {systems.map(({ name, builds }) => (
-          <li key={name} data-mine={builds.some((build) => build.id === mine)}>
-            <div className="system-name">
-              <Inked as="h2" stretch="semi-condensed">
-                {name}
-              </Inked>
-              {builds.some((build) => build.id === mine) && <i className="spot" data-spot="loaf" data-right />}
-            </div>
-            <ul className="builds" data-clear="14">
-              {builds.map((build) => (
-                <li key={build.id}>
-                  <a href={build.href} data-mine={build.id === mine}>
-                    <b>{build.chip}</b>
-                    {build.id === mine && <span className="build-mine">fits this computer</span>}
-                    <span className="build-file">{build.file}</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
+    <div className="builds">
+      <div className="builds-mine">
+        {best ? (
+          <>
+            <a href={best.href} className="key key-big">
+              Download for {best.system}
+            </a>
+            <p>
+              {best.chip}, which looks like what you are using. <span className="build-file">{best.file}</span>
+            </p>
+          </>
+        ) : (
+          <p>{mine === "phone" ? "There is no build for phones. These are for when you are back at a computer." : "Pick the one for your computer."}</p>
+        )}
+      </div>
+      <ul>
+        {all.map((build) => (
+          <li key={build.id}>
+            <a href={build.href} aria-label={`${build.system}, ${build.chip}`}>
+              <b>{build.system}</b> <span>{build.chip}</span>
+              <span className="build-kind">{build.file.endsWith(".zip") ? ".zip" : ".tar.gz"}</span>
+            </a>
           </li>
         ))}
       </ul>
-    </>
+    </div>
   );
 }

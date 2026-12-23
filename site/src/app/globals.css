@@ -4,45 +4,120 @@
 @theme {
   --color-*: initial;
 
-  --color-paper: #f4f4f0;
-  --color-ink: #121210;
-  --color-soft: #5c5c55;
-  --color-line: #c9c9c1;
-  /* What is under the sheet. It shows where the sheet is torn, and where it ends. */
-  --color-under: #d3f23c;
+  /* The dock, and anything else that has to be read against a sky. */
+  --color-ink: #0d1430;
+  --color-paper: #f3f6fb;
+  --color-soft: #55617f;
+  --color-line: #cfd8e8;
+  --color-coral: #ff5a34;
+  --color-cream: #fff3e6;
 
   --color-transparent: transparent;
   --color-current: currentColor;
 }
 
 @theme inline {
-  --font-display: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
-  --font-body: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-anton), Impact, "Arial Narrow", sans-serif;
+  --font-body: var(--font-figtree), "Helvetica Neue", Arial, sans-serif;
   --font-mono: var(--font-fira), ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
   --font-sans: var(--font-body);
 }
 
 @layer base {
   :root {
-    --edge: clamp(20px, 4.4vw, 72px);
-    /* The same distance as in src/sheet/engine.ts, so the flat lines match the drawn ones. */
-    --pitch: 8px;
+    --edge: clamp(16px, 3.4vw, 56px);
+    --code-word: #ae2b0a;
+    --code-text: #7a4a00;
+    --code-number: #1c5ea8;
+    --code-pick: #ffd3c4;
   }
-  @media (max-width: 719px) {
-    :root {
-      --pitch: 6px;
-    }
+
+  /* What cloud looks like in each light, and what to write on it with. Fall says which light the page is in.
+     `air` is the very top of that sky, for the bars around the page on a phone, and `backdrop` is what is there until
+     the real one is. */
+  :root,
+  [data-scene="dawn"],
+  :root[data-light="dawn"] {
+    --air: #223a7a;
+    --backdrop: linear-gradient(var(--air), #a08ac4 28%, #f0a08a 48%, #ffc07c 58%, #7fa9de 72%, #b9cbea);
+    --cloud: #ffefe6;
+    --cloud-shade: #a9b6e2;
+    --cloud-rim: #ffc08f;
+    --color-ink: #1b1638;
+    --color-soft: #5d5478;
+    --color-line: #1b163826;
+    --side: #a8351c;
+  }
+  [data-scene="sky"],
+  :root[data-light="sky"] {
+    --air: #2460b0;
+    --backdrop: linear-gradient(var(--air), #7fb0e2 55%, #dbe8f6);
+    --cloud: #ffffff;
+    --cloud-shade: #a5c8f0;
+    --cloud-rim: #ffffff;
+    --color-ink: #0d1940;
+    --color-soft: #475579;
+    --color-line: #0d194026;
+    --side: #b03a20;
+  }
+  [data-scene="dusk"],
+  :root[data-light="dusk"] {
+    --air: #5a4796;
+    --backdrop: linear-gradient(var(--air), #cf628f 42%, #f3a36c 58%, #8a76b4 78%);
+    --cloud: #ffdccb;
+    --cloud-shade: #9a7cc0;
+    --cloud-rim: #ff9a62;
+    --code-word: #9a2408;
+    --code-text: #663c00;
+    --color-ink: #231038;
+    --color-soft: #573b63;
+    --color-line: #23103829;
+    --side: #97303a;
+  }
+  [data-scene="night"],
+  :root:not([data-light]):has([data-rest="night"]),
+  :root[data-light="night"] {
+    --air: #2b2a55;
+    --backdrop: linear-gradient(var(--air), #5b2d47 50%, #1b1534);
+    --cloud: #14173a;
+    --cloud-shade: #0b0d26;
+    --cloud-rim: #8a4a62;
+    --color-ink: #f1edf8;
+    --color-soft: #b6bcde;
+    --color-line: #ffffff24;
+    --side: #7c2416;
+  }
+  :root:not([data-light]):has([data-rest="space"]),
+  :root[data-light="space"] {
+    --air: #0a121e;
+    --backdrop: linear-gradient(var(--air) 40%, #1c3d70);
+    --cloud: #0c1a3c;
+    --cloud-shade: #050b1f;
+    --cloud-rim: #5e9fe0;
+    --color-ink: #eef3ff;
+    --color-soft: #a5b6da;
+    --color-line: #ffffff24;
+    --side: #7c2416;
+  }
+  :is([data-scene="night"], :root[data-light="night"], :root[data-light="space"], :root:not([data-light]):has([data-rest])) {
+    --code-word: #ff8d6b;
+    --code-text: #ffd59a;
+    --code-number: #9ed1ff;
+    --code-pick: #4a3a70;
   }
 
   html {
-    background: var(--color-paper);
+    background: var(--air);
     scroll-behavior: smooth;
+    /* What gets focus stops above the playground. */
+    scroll-padding-bottom: 112px;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
   }
 
   body {
     position: relative;
+    display: flow-root;
     min-height: 100dvh;
     overflow-x: clip;
     color: var(--color-ink);
@@ -63,17 +138,13 @@
   h1,
   h2,
   h3 {
-    font-weight: 700;
-    line-height: 1.1;
-    letter-spacing: -0.015em;
     text-wrap: balance;
   }
 
-  /* Ink on paper, paper on ink, and both show on the colour underneath. */
   :focus-visible {
     outline: 3px solid var(--color-ink);
-    outline-offset: 3px;
-    box-shadow: 0 0 0 3px var(--color-under);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 7px #fff;
   }
 
   /* It only takes the focus so that the next Tab starts from there. */
@@ -83,8 +154,8 @@
   }
 
   ::selection {
-    background: var(--color-ink);
-    color: var(--color-paper);
+    background: var(--color-coral);
+    color: var(--color-ink);
   }
 
   a {
@@ -93,7 +164,7 @@
     text-underline-offset: 0.22em;
   }
   a:hover {
-    text-decoration-thickness: 3px;
+    text-decoration-thickness: 2px;
   }
 
   button:not(:disabled),
@@ -115,79 +186,57 @@
   }
 }
 
-/* The sheet lies behind everything. Until it is drawn, or if it can't be, these are its lines. */
-.sheet {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  background: repeating-linear-gradient(to bottom, var(--color-line) 0 1px, transparent 1px var(--pitch));
-  background-position-y: -0.5px;
-  pointer-events: none;
+/* On a phone the docs can cover all of it. */
+:root[data-covered] {
+  --air: var(--cloud);
 }
-.sheet canvas {
-  position: absolute;
+
+/* The sky behind every page. It is as tall as the screen gets, so a phone hiding its bars does not resize it. */
+.sky {
+  position: fixed;
   left: 0;
   top: 0;
-  visibility: hidden;
+  width: 100%;
+  height: 100lvh;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--air) var(--backdrop);
+  pointer-events: none;
 }
-[data-sheet="on"] .sheet canvas {
-  visibility: visible;
+:root:not([data-sky]) [data-scene] {
+  background: var(--backdrop);
 }
-
-/* Lettering that is written into the lines. The words stay here for anyone who isn't looking. */
-.inked {
+.sky canvas {
   display: block;
-  font-family: var(--font-display);
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.02em;
-  text-align: left;
-  overflow-x: clip;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
 }
-.inked[data-stretch="semi-condensed"] {
-  font-stretch: semi-condensed;
-}
-.inked[data-stretch="condensed"] {
-  font-stretch: condensed;
-}
-.inked > span {
-  display: inline-block;
-  white-space: nowrap;
-}
-[data-sheet="on"] .inked > span {
-  color: transparent;
+.sky[data-state="on"] canvas {
+  opacity: 1;
 }
 
-[data-clear] {
-  background: var(--color-paper);
+.sky[data-state="off"] {
+  background: url("/fall/dawn-small.webp") center / cover;
 }
 
-.spot {
-  position: absolute;
-  width: 0;
-  height: 0;
+/* A see-through button that lies over the cat. */
+.cat-handle {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  border-radius: 50%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.cat-handle:active {
+  cursor: grabbing;
 }
 
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 128px;
-  min-height: 48px;
-  padding: 0 24px;
-  background: var(--color-ink);
-  color: var(--color-paper);
-  font-weight: 700;
-  font-size: 18px;
-  text-decoration: none;
-}
-.button:hover {
-  background: var(--color-under);
-  color: var(--color-ink);
-}
-.button:active {
-  transform: translateY(1px);
+.icon {
+  flex: none;
 }
 
 .skip-link {
@@ -196,24 +245,41 @@
   top: -80px;
   z-index: 100;
   padding: 10px 16px;
+  border-radius: 10px;
   background: var(--color-ink);
-  color: var(--color-paper);
+  color: #fff;
 }
 .skip-link:focus {
   top: 12px;
 }
 
 .site-header {
-  position: relative;
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: max(8px, env(safe-area-inset-top)) var(--edge) 8px;
+  padding: max(10px, env(safe-area-inset-top)) var(--edge) 10px;
+  color: var(--sky-text, #fff);
+  font-weight: 600;
+  text-shadow: var(--sky-shadow, 0 0 3px #1c2a6680, 0 0 14px #1c2a66b3);
+}
+/* The sky is darker up there, which is also what makes white legible in front of a cloud or the moon. */
+.site-header::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 128px;
+  background: var(--sky-scrim, linear-gradient(#17215cb8, #17215c94 38%, #17215c38 72%, #17215c00));
+  content: "";
+  pointer-events: none;
 }
 .site-header nav {
   display: flex;
-  gap: clamp(12px, 2vw, 28px);
+  align-items: center;
+  gap: clamp(14px, 2.2vw, 30px);
 }
 .site-header a:not(.skip-link),
 .site-header button {
@@ -223,44 +289,352 @@
   text-decoration: none;
 }
 .site-header button {
-  gap: 0.3em;
+  justify-content: center;
+  min-width: 44px;
+  margin-right: -12px;
+  border-radius: 50%;
 }
 .site-header a:hover,
-.site-header button:hover {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-}
-.site-name,
 .site-header a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.site-header .site-name {
   font-weight: 700;
 }
-
-/* The footer has it too. */
 @media (max-width: 479px) {
-  .site-header a.site-source:not(.skip-link) {
+  .site-header a.site-source {
     display: none;
   }
 }
-@media (max-width: 359px) {
-  .site-header {
-    gap: 10px;
-    font-size: 14.5px;
-  }
-  .site-header nav {
-    gap: 10px;
+
+/* ————— things made of the same stuff as the letters ————— */
+
+.key {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 76px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 5px;
+  background: linear-gradient(#ff7550, #ff5a34 34%);
+  /* It is as thick as they are, and lit from above. */
+  box-shadow: inset 0 1px 0 #ffc3ac, 0 5px 0 var(--side), 0 12px 14px -4px #1b163859;
+  color: #180a08;
+  font: 19px/1 var(--font-display);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+}
+.key:hover {
+  background: linear-gradient(#ff8b69, #ff6f4a 34%);
+}
+.key:active {
+  transform: translateY(4px);
+  box-shadow: inset 0 1px 0 #ffc3ac, 0 1px 0 var(--side), 0 3px 5px -1px #1b163859;
+}
+
+/* ————— labels —————
+
+   One is glued to the side of a box and lit along with it, so it is paper in any light. */
+
+.label {
+  --color-ink: #2a1712;
+  --color-soft: #54301f;
+  --color-line: #2a171240;
+  --color-coral-text: #a52a0e;
+  --side: #97303a;
+  width: 100%;
+  padding: clamp(24px, 2.1vw, 32px) clamp(20px, 2vw, 30px) clamp(16px, 1.5vw, 22px);
+  color: var(--color-ink);
+}
+/* Until there are clouds, and if there never are, what goes on them needs some paper. None of this moves anything. */
+:root:not([data-sky="on"]) [data-written] > * {
+  border-radius: 2px;
+  background: #ffefe6;
+  box-shadow: 0 0 0 14px #ffefe6;
+  --color-ink: #1b1638;
+  --color-soft: #51456b;
+  color: var(--color-ink);
+}
+:root:not([data-sky="on"]) .label {
+  background: linear-gradient(var(--color-coral) 7px, #ffe9d6 7px);
+}
+/* Over the button that lies on the cat. */
+:is([data-written], [data-box]) > * {
+  z-index: 2;
+}
+
+/* ————— the bank at the foot of the screen ————— */
+
+/* A long cloud with a flat front. Three pictures: how solid it is, and where it is lit from the side and from behind. */
+.bank {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.bank i {
+  position: absolute;
+  inset: 0;
+  background: var(--cloud-shade);
+  mask: url("/fall/bank-solid.webp") 50% 0 / var(--edge-size, max(100vw, 1500px) auto) no-repeat;
+  transition: background-color 500ms;
+}
+.bank i:nth-child(2) {
+  background: var(--cloud);
+  mask-image: url("/fall/bank-side.webp");
+}
+.bank i:nth-child(3) {
+  background: var(--cloud-rim);
+  mask-image: url("/fall/bank-behind.webp");
+  opacity: 0.6;
+}
+.bank b {
+  position: absolute;
+  inset: 120px 0 0;
+  /* A colour and not a picture, because Safari paints its bar with it. */
+  background: var(--cloud);
+  mask: linear-gradient(transparent, #000 60px);
+}
+
+.dock {
+  --color-paper: transparent;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  isolation: isolate;
+  padding: 92px var(--edge) max(14px, env(safe-area-inset-bottom));
+  color: var(--color-ink);
+  pointer-events: none;
+}
+.dock-desk {
+  display: grid;
+  grid-template: "code bar" auto "log log" auto / minmax(0, 1fr) auto;
+  width: min(640px, 100%);
+  margin: 0 auto;
+  pointer-events: auto;
+}
+.dock .cm-content:focus-visible {
+  outline: none;
+}
+.dock-code {
+  grid-area: code;
+  align-self: center;
+  min-width: 0;
+  font-size: 16px;
+}
+.dock .cm-scroller,
+.dock-log {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+.dock-bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 8px;
+}
+.dock-run {
+  min-width: 96px;
+}
+.dock-run[data-running="true"] {
+  background: #fff;
+}
+.dock-run:disabled {
+  opacity: 0.5;
+}
+.dock-toggle {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-soft);
+}
+.dock-toggle:hover {
+  color: var(--color-ink);
+}
+.dock-more,
+.dock-state {
+  display: none;
+}
+.dock-log {
+  grid-area: log;
+  display: none;
+  max-height: min(24dvh, 200px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px 0;
+  font-size: 15px;
+}
+.dock-log p {
+  color: var(--color-soft);
+}
+.dock-log pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dock-log .diagnostic pre:first-child {
+  color: var(--code-word);
+  font-weight: 600;
+}
+.dock-log .diagnostic pre + pre {
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--color-soft);
+}
+.dock[data-open="false"]:has(.dock-log pre) .dock-log {
+  display: block;
+  padding: 0;
+}
+.dock[data-open="false"] .dock-log pre {
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+.dock[data-open="false"] .cm-gutters {
+  display: none;
+}
+.dock[data-open="false"] .cm-scroller {
+  max-height: 31px;
+  overflow: hidden;
+}
+.dock[data-open="false"] .cm-activeLine {
+  background: none;
+}
+
+.dock[data-open="true"] {
+  padding-top: 124px;
+}
+.dock[data-open="true"] .bank b {
+  top: 80px;
+}
+.dock[data-open="true"] .dock-desk {
+  grid-template: "code" auto "bar" auto "log" auto / minmax(0, 1fr);
+  width: min(760px, 100%);
+}
+.dock[data-open="true"] .cm-gutters {
+  background: var(--cloud);
+  transition: background-color 700ms;
+}
+.dock[data-open="true"] .cm-scroller {
+  max-height: min(38dvh, 340px);
+  min-height: 62px;
+}
+.dock[data-open="true"] .dock-more,
+.dock[data-open="true"] .dock-log {
+  display: block;
+}
+.dock[data-open="true"] .dock-state {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 6px;
+  color: var(--color-soft);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dock-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.dock-pick select {
+  min-height: 44px;
+  max-width: 200px;
+  padding: 0 30px 0 10px;
+  appearance: none;
+  background: none;
+  color: var(--color-ink);
+  font-size: 16px;
+  font-weight: 600;
+}
+.dock-pick select:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.dock-pick option,
+.dock-pick optgroup {
+  color: #0d1430;
+}
+.dock-pick .icon {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+}
+
+/* How far there is to go, on the bank as well. */
+.altitude {
+  position: absolute;
+  right: var(--edge);
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+.altitude .icon {
+  color: var(--color-soft);
+}
+.altitude:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+@media (max-width: 1099px) {
+  .altitude {
+    display: none;
   }
 }
 
-.site-footer {
-  max-width: 60ch;
-  padding: 0 var(--edge) max(28px, env(safe-area-inset-bottom));
-  font-size: 15px;
+.dock[data-tucked="true"] {
+  /* No wider than it needs to be, or Safari thinks this is what is at the foot of the page. */
+  left: auto;
+  padding: 0 var(--edge) max(18px, env(safe-area-inset-bottom));
+  text-align: right;
+}
+.dock[data-tucked="true"] .bank {
+  display: none;
+}
+.dock-untuck {
+  pointer-events: auto;
+}
+
+@media (max-width: 479px) {
+  .dock-bar {
+    gap: 4px;
+  }
+  .dock[data-open="true"] .dock-state {
+    padding: 0 2px;
+    font-size: 13px;
+  }
+  .dock[data-open="false"] .dock-toggle {
+    display: none;
+  }
+  .dock-pick select {
+    max-width: 132px;
+  }
 }
 
 /* Static listings. The editor uses the same rules in src/lib/meowscript-language.ts. */
 .tok-keyword,
 .tok-atom {
-  font-weight: 700;
+  color: var(--code-word);
+  font-weight: 600;
+}
+.tok-string {
+  color: var(--code-text);
+}
+.tok-number {
+  color: var(--code-number);
 }
 .tok-comment {
   color: var(--color-soft);
@@ -276,31 +650,84 @@
 
 .command p {
   margin-bottom: 6px;
+  color: var(--color-soft);
+  font-size: 15px;
 }
 .command-box {
   display: flex;
   align-items: stretch;
-  border: 1px solid var(--color-ink);
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 13px;
 }
 .command-box pre {
   flex: 1;
   min-width: 0;
   overflow-x: auto;
-  padding: 11px 14px;
+  padding: 12px 14px;
   font-size: 14px;
 }
 .command-box button {
-  min-width: 76px;
-  border-left: 1px solid var(--color-ink);
-  font-weight: 700;
+  min-width: 78px;
+  border-left: 1px solid var(--color-line);
+  font-weight: 600;
 }
 .command-box button:hover {
-  background: var(--color-under);
+  background: #7f8bb829;
 }
 
-/* The end of the sheet, on the pages where nothing is sticking out of it. */
-.end {
-  position: relative;
-  background: var(--color-under);
-  padding-top: 40px;
+.site-footer {
+  max-width: 62ch;
+  color: var(--color-soft);
+  font-size: 15px;
+}
+.site-footer p + p {
+  margin-top: 4px;
+}
+
+.key-big {
+  min-height: 54px;
+  margin-top: 18px;
+  padding: 0 28px;
+  font-size: 23px;
+}
+@media (max-width: 359px) {
+  .key-big {
+    padding: 0 16px;
+    font-size: 21px;
+  }
+}
+
+/* A heading that is up on the sign, for as long as there is one. */
+.sign {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* If it takes a while to load, there is a plain one meanwhile. */
+:root:not([data-sky]) .sign {
+  inset: 18svh 0 auto;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--color-coral);
+  font: min(150px, 17vw)/1 var(--font-display);
+  text-align: center;
+  animation: late 500ms 1.2s backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+[data-sky="off"] .sign {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--color-coral);
+  text-shadow: 0 1px 0 #a8321f, 0 3px 0 #a8321f;
+  font: 56px/1 var(--font-display);
 }

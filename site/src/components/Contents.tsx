@@ -29,7 +29,7 @@ export function Contents({ sections }: { sections: Section[] }) {
   }, [sections]);
 
   return (
-    <nav className="toc" aria-label="Contents" data-clear="14">
+    <nav className="toc" aria-label="Contents">
       <ul>
         {sections.map((section) => (
           <li key={section.id}>

@@ -1,53 +1,38 @@
 .lost {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-}
-.lost main {
   position: relative;
-  flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 40px;
-  padding: 20px var(--edge) 48px;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 100svh;
+  padding: 0 var(--edge) 112px;
+  color: #fff;
+  text-align: center;
 }
-.lost-number {
-  height: 52vh;
-  min-height: 260px;
-  overflow: hidden;
-  font-size: 46vw;
+.lost > i {
+  position: absolute;
+  top: 40lvh;
+  left: 50%;
+  width: min(44lvh, 40vw);
+  transform: translateX(-50%);
 }
-.lost-text {
-  align-self: flex-start;
-  display: grid;
-  justify-items: start;
-  gap: 8px;
+.lost h1 {
+  font: 40px/1.1 var(--font-display);
 }
-.lost-text h1 {
-  font-size: 30px;
-}
-.lost-text .button {
+.lost p {
+  max-width: 27em;
   margin-top: 12px;
+  text-wrap: balance;
 }
-.lost-spot {
-  left: 70%;
-  bottom: 110px;
-}
-@media (max-width: 719px) {
-  .lost main {
-    justify-content: flex-start;
+@media (max-height: 660px) {
+  .lost {
+    padding-bottom: 84px;
   }
-  .lost-number {
-    height: 200px;
-    min-height: 0;
+  .lost h1 {
+    font-size: 27px;
   }
-  .lost-text {
-    margin-top: 150px;
-  }
-  .lost-spot {
-    left: 58%;
-    top: 330px;
-    bottom: auto;
+  .lost p {
+    margin-top: 6px;
+    font-size: 15.5px;
   }
 }

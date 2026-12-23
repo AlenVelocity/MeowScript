@@ -3,15 +3,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { CloudEdge } from "@/components/CloudEdge";
 import { CodeBlock } from "@/components/CodeBlock";
 import { Contents } from "@/components/Contents";
-import { DocsHeading } from "@/components/DocsHeading";
 import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
 import { StdlibReference } from "@/components/StdlibReference";
 import { stdlib } from "@/generated/stdlib";
 import { outline, slug } from "@/lib/docs-outline";
-import "./docs.css";
+import "@/app/docs/docs.css";
 
 export const metadata: Metadata = {
   title: "Docs",
@@ -48,7 +47,6 @@ const components: Components = {
 
 export default function DocsPage() {
   const source = readFileSync(join(process.cwd(), "content", "docs.md"), "utf8");
-  // Each section is laid out on its own, so that its heading can sit on open sheet.
   const [opening, ...sections] = source.split(/^(?=## )/m);
   const render = (markdown: string) => (
     <Markdown remarkPlugins={[remarkGfm]} components={components}>
@@ -57,38 +55,30 @@ export default function DocsPage() {
   );
 
   return (
-    <>
-      <SiteHeader />
-      <div className="docs">
-        <Contents sections={outline(source)} />
-        <main id="main" tabIndex={-1}>
-          <h1 className="sr-only">MeowScript {stdlib.version} reference</h1>
-          <div className="docs-text docs-opening" data-clear="20">
-            {render(opening)}
-          </div>
-          {sections.map((markdown) => {
-            const title = /^## (.+)/.exec(markdown)?.[1].replace(/[`*]/g, "").trim() ?? "";
-            return (
-              <section key={title}>
-                <DocsHeading id={slug(title)}>{title}</DocsHeading>
-                <div className="docs-text" data-clear="20">
-                  {render(markdown)}
-                </div>
-              </section>
-            );
-          })}
-          <section>
-            <DocsHeading id="standard-library">Standard library</DocsHeading>
-            <div className="docs-text" data-clear="20">
-              <StdlibReference />
-            </div>
-          </section>
-        </main>
-        <i className="spot docs-roam" data-roam />
-      </div>
-      <div className="end" data-hem>
+    <main id="main" tabIndex={-1} className="docs" data-descent>
+      <CloudEdge />
+      <h1>
+        MeowScript <span>{stdlib.version}</span>
+      </h1>
+      <Contents sections={outline(source)} />
+      <div className="docs-body">
+        <div className="docs-text">{render(opening)}</div>
+        {sections.map((markdown) => {
+          const title = /^## (.+)/.exec(markdown)?.[1].replace(/[`*]/g, "").trim() ?? "";
+          return (
+            <section key={title} className="docs-text">
+              <h2 id={slug(title)}>{title}</h2>
+              {render(markdown)}
+            </section>
+          );
+        })}
+        <section className="docs-text">
+          <h2 id="standard-library">Standard library</h2>
+          <StdlibReference />
+        </section>
         <SiteFooter />
       </div>
-    </>
+      <i data-perch="title" className="docs-perch" />
+    </main>
   );
 }

@@ -193,10 +193,12 @@ const meowStream = StreamLanguage.define<TokenizerState>({
   },
 });
 
-// One ink, so the words the language owns are the heavy ones.
+// The colours are set in globals.css, once for the dock and once for paper.
 export const meowHighlight = HighlightStyle.define([
-  { tag: t.keyword, fontWeight: "700" },
-  { tag: t.atom, fontWeight: "700" },
+  { tag: t.keyword, color: "var(--code-word)", fontWeight: "600" },
+  { tag: t.atom, color: "var(--code-word)", fontWeight: "600" },
+  { tag: t.string, color: "var(--code-text)" },
+  { tag: t.number, color: "var(--code-number)" },
   { tag: t.comment, color: "var(--color-soft)", fontStyle: "italic" },
   { tag: t.operator, color: "var(--color-soft)" },
   { tag: t.punctuation, color: "var(--color-soft)" },
@@ -216,20 +218,20 @@ export const meowTheme = EditorView.theme({
     scrollbarColor: "var(--color-line) transparent",
   },
   ".cm-content": {
-    // The desk shows where the focus is.
+    // The dock shows where the focus is.
     boxShadow: "none",
-    padding: "4px 0 24px",
+    padding: "2px 0",
     caretColor: "var(--color-ink)",
   },
   ".cm-line": {
-    padding: "0 16px 0 10px",
+    padding: "0 12px 0 6px",
   },
   ".cm-cursor, .cm-dropCursor": {
     borderLeftColor: "var(--color-ink)",
-    borderLeftWidth: "3px",
+    borderLeftWidth: "2px",
   },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-    backgroundColor: "var(--color-under) !important",
+    backgroundColor: "var(--code-pick) !important",
   },
   ".cm-activeLine, .cm-activeLineGutter": {
     backgroundColor: "transparent",
@@ -237,7 +239,7 @@ export const meowTheme = EditorView.theme({
   // Long lines slide underneath.
   ".cm-gutters": {
     backgroundColor: "var(--color-paper)",
-    color: "#6b6b63",
+    color: "var(--color-soft)",
     border: "none",
   },
   "&.cm-focused .cm-activeLineGutter": {
@@ -249,7 +251,7 @@ export const meowTheme = EditorView.theme({
     minWidth: "22px",
   },
   ".cm-matchingBracket": {
-    backgroundColor: "var(--color-under) !important",
+    backgroundColor: "var(--code-pick) !important",
     outline: "none",
   },
   "&.cm-focused": {
