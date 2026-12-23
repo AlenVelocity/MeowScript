@@ -137,21 +137,31 @@ export function Sky() {
         type="button"
         className="cat-handle"
         hidden={state !== "on"}
-        aria-label="Throw the cat"
+        aria-label="Pet the cat"
+        aria-describedby="cat-help"
+        aria-keyshortcuts="Shift+Enter"
         onPointerDown={(event) => {
-          if (event.button !== 0) return;
+          if (!event.isPrimary || event.button !== 0) return;
           event.currentTarget.setPointerCapture(event.pointerId);
           fall.current?.grab(event.nativeEvent);
         }}
         onPointerMove={(event) => fall.current?.drag(event.nativeEvent)}
         onPointerUp={(event) => fall.current?.release(event.nativeEvent)}
-        onPointerCancel={(event) => fall.current?.release(event.nativeEvent)}
+        onPointerCancel={(event) => fall.current?.cancelGrab(event.pointerId)}
+        onLostPointerCapture={(event) => fall.current?.cancelGrab(event.pointerId)}
+        onClick={(event) => {
+          // Keyboard and assistive activation have no pointer release.
+          if (event.detail === 0) fall.current?.pet();
+        }}
         onKeyDown={(event) => {
-          if (event.key !== "Enter" && event.key !== " ") return;
+          if (!event.shiftKey || event.key !== "Enter") return;
           event.preventDefault();
-          fall.current?.shove();
+          if (!event.repeat) fall.current?.shove();
         }}
       />
+      <span hidden id="cat-help">
+        Hold and stroke to keep petting. Drag away or press Shift and Enter to throw.
+      </span>
     </>
   );
 }

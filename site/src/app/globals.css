@@ -311,11 +311,10 @@
   top: 0;
   z-index: 1;
   border-radius: 50%;
-  touch-action: pan-y;
-  cursor: grab;
-}
-.cat-handle:active {
-  cursor: grabbing;
+  touch-action: pan-y pinch-zoom;
+  cursor: pointer;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .icon {

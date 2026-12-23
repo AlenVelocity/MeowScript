@@ -169,6 +169,10 @@ export class Cat {
   doze = 0;
   /** How hard it is purring. You can see it. */
   purr = 0;
+  /** Which cheek is being stroked, from screen left to right. */
+  stroke: number | null = null;
+  private nuzzle = 0;
+  private cheek = 0;
   private clock = 0;
   private readonly holder = new Object3D();
 
@@ -329,13 +333,22 @@ export class Cat {
       target.y = clamp(Math.atan2(local.x, local.z), -1.35, 1.35) * this.attention;
       target.x = clamp(-Math.atan2(local.y, Math.hypot(local.x, local.z)), -1.0, 0.95) * this.attention;
     }
+    // Lift the chin into the hand and follow a stroke with the cheek.
+    const pleased = this.stroke !== null && !loose && !this.asleep && this.mood === "pleased";
     const ease = 1 - Math.exp(-dt * 16);
+    this.nuzzle += ((pleased ? drift : 0) - this.nuzzle) * (this.still ? 1 : 1 - Math.exp(-dt * (pleased ? 9 : 5)));
+    this.cheek += ((this.stroke ?? 0) - this.cheek) * ease;
+    const rub = this.nuzzle * (this.cheek * 0.8 + 0.2 * Math.sin(t * 5));
+    target.x -= this.nuzzle * 0.32;
+    target.y += rub * 0.24;
     this.gaze.x += (target.x - this.gaze.x) * ease;
     this.gaze.y += (target.y - this.gaze.y) * ease;
     const hx = this.headTurn.x.step(target.x, dt), hy = this.headTurn.y.step(target.y, dt);
     const looking = this.look ? this.attention * (1 - this.doze) : 0;
     bones.neck.rotation.set(sum("neck", 0) * (1 - looking) + hx * 0.4, hy * 0.42, 0, "YXZ");
     bones.head.rotation.set(sum("head", 0) * (1 - looking) + hx * 0.55, hy * 0.52, Math.sin(t * 0.7) * 0.03 * drift * (1 - this.doze) + hy * -0.08 + this.doze * 0.09, "YXZ");
+    bones.neck.rotation.z -= rub * 0.18;
+    bones.head.rotation.z -= rub * 0.24;
     bones.head.rotation.x -= breathe * (0.006 + 0.03 * this.doze) + hum;
 
     // Face.
@@ -373,7 +386,7 @@ export class Cat {
       // The near ear catches the switch a fraction before the head follows.
       const listen = hello === null ? 0 : there((hello - (m > 0 ? 0.05 : 0)) / 0.42, 0.25, 0.6);
       const back = Math.max(this.face.ears, yawn * 0.7);
-      ear.x += -back * 0.75;
+      ear.x += -back * 0.75 + this.nuzzle * 0.14;
       ear.y += m * back * 0.5 - listen * 0.36;
       ear.z += m * (back > 0 ? -back * 0.55 : 0.05) + twitch + m * listen * 0.22;
     }

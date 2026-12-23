@@ -54,7 +54,7 @@ The real text is always in the page, where a browser can find it and read it out
 
 1. **Nothing jumps.** The cat has one path from the first screen to the last (`paths` in `trip.ts`), and a layer of cloud covers the screen while one sky is swapped for the next. If you add something, it has to come from somewhere.
 2. **No lists on the way down.** The docs have every word and every package. The fall shows a few.
-3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be thrown.
+3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be petted or thrown.
 4. **It always lands on its feet.** It turns over in the air the way a cat does, front half first.
 5. **Real results only.** The sign says what the program printed. The television has all of it, and never waits for the show.
 6. **One loud colour.** Coral is for the letters and for what you can press.
@@ -177,7 +177,7 @@ The wind follows the speed of the fall and rises as each word goes past. Fabric 
 ## Floor
 
 - Text is at least 4.5:1 against what is behind it, or 3:1 when it is large.
-- The cat is a button. It can be thrown with a keyboard. Labels and the roof lie over it, so it never takes a click meant for something else.
+- The cat is a button. Tap it or press Enter or Space to pet it. Hold and stroke to keep it purring. Drag it away or press Shift+Enter to throw it. A vertical swipe on a phone still scrolls the page. Labels and the roof lie over it, so it never takes a click meant for something else.
 - Whatever the keyboard gets to is brought into view (`bringIntoView` in `components/Sky.tsx`). A crate says itself where the page has to be for that (`best` in `trip.ts`). Tab goes straight through the editor until something has been typed. After that it indents, and Escape then Tab leaves.
 - Controls are 44px on touch screens, and the editor is 16px there so Safari doesn't zoom.
 - Escape stops a running program. Ctrl or Cmd with Enter runs one.
