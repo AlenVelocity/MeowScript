@@ -24,7 +24,7 @@ jobs:
           - os: macos-latest
             target: x86_64-apple-darwin
           - os: windows-latest
-            target: x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-gnu
     steps:
       - uses: actions/checkout@v4
 
@@ -53,7 +53,7 @@ jobs:
         run: |
           name="meowscript-${{ matrix.target }}"
           mkdir -p "dist/$name"
-          cp README.md CHANGELOG.md "dist/$name/"
+          cp README.md CHANGELOG.md LICENSE "dist/$name/"
           cp -r examples "dist/$name/examples"
           case "${{ matrix.target }}" in
             *windows*)

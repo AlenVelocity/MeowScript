@@ -69,7 +69,7 @@ Prebuilt binaries for Windows x64, macOS (Apple silicon and Intel), and Linux (x
 With a Rust toolchain (1.88 or newer):
 
 ```bash
-cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.1.0 meowscript-cli
+cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.2.0 meowscript-cli
 ```
 
 ```

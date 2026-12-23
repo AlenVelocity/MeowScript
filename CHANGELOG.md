@@ -2,7 +2,7 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
-## Unreleased
+## 0.2.0 (2026-12-23)
 
 Error handling, text templates, `self`, default arguments and `+=`, and pawckages for JSON, HTTP, regular expressions and dates. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.
 
@@ -42,10 +42,15 @@ Error handling, text templates, `self`, default arguments and `+=`, and pawckage
 
 - `meowscript FILE a b` passes `a` and `b` to the program.
 - `meowscript eval` accepts code that starts with a minus sign.
+- The prebuilt binaries are here. 0.1.0 said it had them, but they were never published.
 
 ### Examples
 
 - `examples/ts_scanner` is TypeScript's scanner in MeowScript, a port of the one in ts-rattle. It gives the same tokens as TypeScript 7.1.2.
+
+### Playground
+
+- The site is new. It is one long fall, with the playground on a television at the bottom.
 
 ## 0.1.0 (2026-10-08)
 
