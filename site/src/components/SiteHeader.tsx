@@ -1,26 +1,38 @@
+"use client";
+
 import Link from "next/link";
-import { Paw } from "./Paw";
+import { usePathname } from "next/navigation";
+import { useSound } from "@/lib/voice";
+import { Icon } from "./Icon";
 
 export function SiteHeader() {
+  const path = usePathname();
+  const [sound, setSound] = useSound();
+  const here = (page: string) => (path === page ? "page" : undefined);
   return (
-    <header className="mx-auto flex w-full max-w-[1120px] items-center justify-between px-4 py-4 sm:px-6">
-      <Link
-        href="/"
-        className="group flex items-center gap-2 font-display text-[20px] font-extrabold text-text hover:text-accent"
-      >
-        <Paw className="size-6 text-accent transition-transform duration-150 group-hover:-rotate-12 motion-reduce:transition-none" />
-        meowscript
+    <header className="site-header">
+      <a href="#main" className="skip-link">
+        Skip to the content
+      </a>
+      <Link href="/" className="site-name">
+        MeowScript
       </Link>
-      <nav aria-label="Site" className="flex items-center gap-5 text-[14px] text-muted">
-        <Link href="/docs" className="py-2 hover:text-text">
+      <nav aria-label="Site">
+        <Link href="/#playground" className="site-try">
+          Try it
+        </Link>
+        <Link href="/docs" aria-current={here("/docs")}>
           Docs
         </Link>
-        <Link href="/download" className="py-2 hover:text-text">
+        <Link href="/download" aria-current={here("/download")}>
           Download
         </Link>
-        <a href="https://github.com/AlenVelocity/MeowScript" className="py-2 hover:text-text">
+        <a href="https://github.com/AlenVelocity/MeowScript" className="site-source">
           GitHub
         </a>
+        <button type="button" aria-pressed={sound} aria-label="Sound" onClick={() => setSound(!sound)}>
+          <Icon name={sound ? "sound" : "mute"} />
+        </button>
       </nav>
     </header>
   );

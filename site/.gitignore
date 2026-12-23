@@ -29,3 +29,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# blender
+__pycache__/
+*.blend1
+
+# downloaded models, see art/README.md
+/art/models/*/

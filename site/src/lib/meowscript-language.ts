@@ -234,69 +234,71 @@ const meowStream = StreamLanguage.define<TokenizerState>({
   },
 });
 
+// The colours are set in globals.css, once for the dock and once for paper.
 export const meowHighlight = HighlightStyle.define([
-  { tag: t.keyword, color: "var(--color-accent)" },
-  { tag: t.atom, color: "var(--color-catnip)" },
-  { tag: t.number, color: "var(--color-catnip)" },
-  { tag: t.string, color: "var(--color-paw)" },
-  { tag: t.comment, color: "var(--color-muted)", fontStyle: "italic" },
-  { tag: t.operator, color: "var(--color-text-soft)" },
-  { tag: t.punctuation, color: "var(--color-text-soft)" },
-  { tag: t.function(t.variableName), color: "var(--color-text)" },
-  { tag: t.propertyName, color: "var(--color-text)" },
-  { tag: t.variableName, color: "var(--color-text)" },
-  { tag: t.invalid, color: "var(--color-danger)", textDecoration: "underline wavy" },
+  { tag: t.keyword, color: "var(--code-word)", fontWeight: "600" },
+  { tag: t.atom, color: "var(--code-word)", fontWeight: "600" },
+  { tag: t.string, color: "var(--code-text)" },
+  { tag: t.number, color: "var(--code-number)" },
+  { tag: t.comment, color: "var(--color-soft)", fontStyle: "italic" },
+  { tag: t.operator, color: "var(--color-soft)" },
+  { tag: t.punctuation, color: "var(--color-soft)" },
+  { tag: t.invalid, textDecoration: "underline wavy" },
 ]);
 
-export const meowTheme = EditorView.theme(
-  {
-    "&": {
-      backgroundColor: "var(--color-surface)",
-      color: "var(--color-text)",
-      fontSize: "14px",
-      height: "100%",
-    },
-    ".cm-scroller": {
-      fontFamily: "var(--font-mono)",
-      lineHeight: "1.6",
-    },
-    ".cm-content": {
-      padding: "12px 0",
-      caretColor: "var(--color-accent)",
-    },
-    ".cm-line": {
-      padding: "0 16px 0 8px",
-    },
-    ".cm-cursor, .cm-dropCursor": {
-      borderLeftColor: "var(--color-accent)",
-      borderLeftWidth: "2px",
-    },
-    "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
-      backgroundColor: "color-mix(in oklab, var(--color-accent) 28%, transparent)",
-    },
-    ".cm-activeLine": {
-      backgroundColor: "color-mix(in oklab, var(--color-text) 4%, transparent)",
-    },
-    ".cm-gutters": {
-      backgroundColor: "var(--color-surface)",
-      color: "var(--color-muted)",
-      border: "none",
-      paddingLeft: "8px",
-    },
-    ".cm-activeLineGutter": {
-      backgroundColor: "transparent",
-      color: "var(--color-text-soft)",
-    },
-    ".cm-matchingBracket": {
-      backgroundColor: "color-mix(in oklab, var(--color-accent) 22%, transparent)",
-      outline: "none",
-    },
-    "&.cm-focused": {
-      outline: "none",
-    },
+export const meowTheme = EditorView.theme({
+  "&": {
+    backgroundColor: "transparent",
+    color: "var(--color-ink)",
+    fontSize: "var(--editor-size, 16px)",
+    height: "100%",
   },
-  { dark: true },
-);
+  ".cm-scroller": {
+    fontFamily: "var(--font-mono)",
+    lineHeight: "1.6",
+    scrollbarColor: "var(--color-line) transparent",
+  },
+  ".cm-content": {
+    // The dock shows where the focus is.
+    boxShadow: "none",
+    padding: "2px 0",
+    caretColor: "var(--color-ink)",
+  },
+  ".cm-line": {
+    padding: "0 12px 0 6px",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--color-ink)",
+    borderLeftWidth: "2px",
+  },
+  "&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection": {
+    backgroundColor: "var(--code-pick) !important",
+  },
+  ".cm-activeLine, .cm-activeLineGutter": {
+    backgroundColor: "transparent",
+  },
+  // Long lines slide underneath.
+  ".cm-gutters": {
+    backgroundColor: "var(--color-paper)",
+    color: "var(--color-soft)",
+    border: "none",
+  },
+  "&.cm-focused .cm-activeLineGutter": {
+    color: "var(--color-ink)",
+    fontWeight: "700",
+  },
+  ".cm-lineNumbers .cm-gutterElement": {
+    padding: "0 6px 0 0",
+    minWidth: "22px",
+  },
+  ".cm-matchingBracket": {
+    backgroundColor: "var(--code-pick) !important",
+    outline: "none",
+  },
+  "&.cm-focused": {
+    outline: "none",
+  },
+});
 
 export function meowscript(): LanguageSupport {
   return new LanguageSupport(meowStream, [syntaxHighlighting(meowHighlight)]);

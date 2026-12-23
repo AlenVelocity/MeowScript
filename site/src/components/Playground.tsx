@@ -1,111 +1,90 @@
 "use client";
 
-import { useCallback, useId, useState } from "react";
-import type { Example } from "@/generated/examples";
-import { takeHandedCode } from "@/lib/try-it";
-import { useMeowScript } from "@/lib/use-meowscript";
+import { useEffect, useRef, type Ref } from "react";
+import { tellSky } from "@/lib/sky";
+import type { Playground } from "@/lib/use-playground";
 import { Editor } from "./Editor";
-import { Output } from "./Output";
-import { Paw } from "./Paw";
 
-interface Props {
-  examples: Example[];
-  initialExampleId?: string;
+// The parts of a playground. The television on the roof and the one in the docs are both made of these.
+
+export function Code({ play }: { play: Playground }) {
+  return (
+    <>
+      <Editor
+        value={play.source}
+        onChange={play.edit}
+        onRun={() => (play.running ? play.stop() : play.start(play.source))}
+        onCaret={(x, y) => tellSky({ type: "typing", x, y })}
+        describedBy="editor-help"
+      />
+      <p id="editor-help" className="sr-only">
+        Once you have typed something, Tab indents. Press Escape, then Tab, to leave the editor. Control or Command and Enter runs the program.
+      </p>
+    </>
+  );
 }
 
-// Client-only (see PlaygroundLoader), so sessionStorage can be read while picking the first program.
-export function Playground({ examples, initialExampleId = "yarn" }: Props) {
-  const fallback = examples.find((e) => e.id === initialExampleId) ?? examples[0];
-  const [state, setState] = useState(() => {
-    const handed = takeHandedCode();
-    return handed !== null ? { code: handed, selected: "" } : { code: fallback.source, selected: fallback.id };
-  });
-  const meow = useMeowScript();
-  const selectId = useId();
-
-  const { code, selected } = state;
-  const setCode = useCallback((code: string) => setState((s) => ({ ...s, code })), []);
-  const run = useCallback(() => meow.run(code), [meow, code]);
-
-  const pickExample = (id: string) => {
-    const example = examples.find((e) => e.id === id);
-    if (!example) return;
-    setState({ code: example.source, selected: id });
-    meow.clear();
-  };
-
-  const busy = meow.status === "running";
-  const canRun = meow.status === "ready";
-  const current = examples.find((e) => e.id === selected);
-
+export function RunKey({ play, keyRef, className }: { play: Playground; keyRef?: Ref<HTMLButtonElement>; className: string }) {
   return (
-    <section id="playground" aria-label="Playground" className="scroll-mt-20">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
-        <div className="flex items-center gap-2">
-          <label htmlFor={selectId} className="text-[13px] text-muted">
-            Example
-          </label>
-          <select
-            id={selectId}
-            value={selected}
-            onChange={(e) => pickExample(e.target.value)}
-            className="h-9 rounded-md border border-line bg-surface px-2 text-[14px] text-text hover:border-muted focus-visible:border-accent"
-          >
-            {selected === "" && <option value="">from the docs</option>}
-            {examples.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.file}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={meow.clear}
-            disabled={meow.lines.length === 0}
-            className="h-9 rounded-md px-3 text-[14px] text-muted hover:text-text disabled:opacity-40 disabled:hover:text-muted"
-          >
-            Clear
-          </button>
-          {busy ? (
-            <button
-              type="button"
-              onClick={meow.stop}
-              className="h-9 rounded-md border border-danger px-4 text-[14px] font-medium text-danger hover:bg-danger/10 active:bg-danger/20"
-            >
-              Stop
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={run}
-              disabled={!canRun}
-              aria-keyshortcuts="Control+Enter"
-              className="group inline-flex h-9 items-center gap-1.5 rounded-md bg-accent pr-4 pl-3 text-[14px] font-semibold text-bg hover:bg-accent-strong active:translate-y-px disabled:cursor-wait disabled:opacity-50 disabled:hover:bg-accent"
-            >
-              <Paw className="size-4 transition-transform duration-150 group-hover:-rotate-12 motion-reduce:transition-none" />
-              {meow.status === "loading" ? "Loading…" : "Run"}
-            </button>
-          )}
-        </div>
-      </div>
+    <button
+      ref={keyRef}
+      type="button"
+      className={className}
+      data-key="run"
+      data-running={play.running}
+      disabled={play.failed}
+      onClick={() => (play.running ? play.stop() : play.start(play.source))}
+    >
+      {play.running ? "Stop" : "Run"}
+    </button>
+  );
+}
 
-      <div className="grid gap-3 lg:grid-cols-[3fr_2fr] lg:gap-4">
-        <div className="h-[22rem] overflow-hidden rounded-lg border border-line bg-surface sm:h-[26rem] lg:h-[30rem]">
-          <Editor value={code} onChange={setCode} onRun={run} />
-        </div>
-        <div className="h-[18rem] overflow-hidden rounded-lg border border-line bg-surface sm:h-[20rem] lg:h-[30rem]">
-          <Output
-            lines={meow.lines}
-            status={meow.status}
-            version={meow.version}
-            lastRunMillis={meow.lastRunMillis}
-            fatal={meow.fatal}
-          />
-        </div>
-      </div>
-      {current?.description && <p className="pt-3 text-[13px] text-muted">{current.description}</p>}
-    </section>
+export function State({ play }: { play: Playground }) {
+  return (
+    <span className="play-state" role="status">
+      {play.done && <span className="sr-only">Done in </span>}
+      {play.state}
+    </span>
+  );
+}
+
+/** What it printed. Until there is something, there is nothing here at all. */
+export function Log({ play }: { play: Playground }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { lines } = play;
+  useEffect(() => {
+    const log = ref.current;
+    if (!log) return;
+    // An error is read from its first line, everything else from the last.
+    const last = log.lastElementChild;
+    if (last?.classList.contains("diagnostic")) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 4;
+    else log.scrollTop = log.scrollHeight;
+  }, [lines]);
+  const empty = lines.length === 0 && !play.running && !play.done;
+  return (
+    <div ref={ref} className="play-log" role="log" aria-label="Output" data-empty={empty || undefined} tabIndex={empty ? -1 : 0}>
+      {lines.length === 0 && !empty && <p>{play.running ? "Nothing yet." : "It printed nothing."}</p>}
+      {lines.map((line, i) =>
+        line.kind === "error" ? (
+          <Diagnostic key={i} text={line.text} />
+        ) : (
+          <pre key={i} data-kind={line.kind}>
+            {line.text || " "}
+          </pre>
+        ),
+      )}
+    </div>
+  );
+}
+
+/** What went wrong, and below it the line it went wrong on. */
+function Diagnostic({ text }: { text: string }) {
+  const [message, ...where] = text.split("\n");
+  return (
+    <div className="diagnostic">
+      <pre>{message}</pre>
+      {where.length > 0 && <pre>{where.join("\n")}</pre>}
+    </div>
   );
 }

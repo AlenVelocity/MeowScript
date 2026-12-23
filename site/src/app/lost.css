@@ -1,0 +1,55 @@
+.lost {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 100svh;
+  padding: 0 var(--edge) 112px;
+  color: #fff;
+  text-align: center;
+}
+/* Where the cat goes. */
+.lost > i {
+  position: absolute;
+  top: 40lvh;
+  left: 50%;
+  width: min(44lvh, 40vw);
+  transform: translateX(-50%);
+}
+.lost h1 {
+  font: 40px/1.1 var(--font-display);
+}
+.lost p {
+  max-width: 27em;
+  margin-top: 12px;
+  text-wrap: balance;
+}
+.lost a {
+  margin-top: 26px;
+  padding: 8px 6px 10px;
+  font: 27px/1.2 var(--font-display);
+  text-decoration: underline 3px #ff6f4d;
+  text-underline-offset: 7px;
+}
+@media (hover: hover) {
+  .lost a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+@media (max-height: 660px) {
+  .lost {
+    padding-bottom: 84px;
+  }
+  .lost h1 {
+    font-size: 27px;
+  }
+  .lost p {
+    margin-top: 6px;
+    font-size: 15.5px;
+  }
+  .lost a {
+    margin-top: 6px;
+    font-size: 22px;
+  }
+}

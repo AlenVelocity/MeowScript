@@ -3,223 +3,833 @@
 /* Tokens. See DESIGN.md at the repository root for the reasoning. */
 @theme {
   --color-*: initial;
-  --color-bg: #171310;
-  --color-surface: #201a15;
-  --color-surface-2: #2a231c;
-  --color-line: #3b3128;
-  --color-text: #f1e8d8;
-  --color-text-soft: #cdbfab;
-  --color-muted: #a09078;
-  --color-accent: #f0a048;
-  --color-accent-strong: #ffb860;
-  --color-paw: #e9a9bd;
-  --color-catnip: #a7d79c;
-  --color-danger: #f0846f;
+
+  --color-ink: #0d1430;
+  --color-paper: #f3f6fb;
+  --color-soft: #55617f;
+  --color-line: #cfd8e8;
+  --color-coral: #ff5a34;
+  --color-cream: #fff3e6;
+  /* A deeper one, for cream to be read on. */
+  --color-key: #bd330e;
+
   --color-transparent: transparent;
   --color-current: currentColor;
 }
 
 @theme inline {
-  --font-display: var(--font-baloo), ui-rounded, "Segoe UI", system-ui, sans-serif;
+  --font-display: var(--font-bagel), "Arial Rounded MT Bold", "Arial Black", sans-serif;
+  --font-body: var(--font-onest), "Helvetica Neue", Arial, sans-serif;
   --font-mono: var(--font-fira), ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
-  --font-sans: var(--font-mono);
+  --font-sans: var(--font-body);
 }
 
 @layer base {
-  html {
-    color-scheme: dark;
-    scroll-behavior: smooth;
+  :root {
+    --edge: clamp(16px, 3.4vw, 56px);
+    --code-word: #ae2b0a;
+    --code-text: #7a4a00;
+    --code-number: #1c5ea8;
+    --code-pick: #ffd3c4;
   }
 
-  @media (prefers-reduced-motion: reduce) {
+  /* What cloud looks like in each light, and what to write on it with. Fall says which light the page is in.
+     `air` is the very top of that sky, for the bars around the page on a phone, and `backdrop` is what is there until
+     the real one is. */
+  :root,
+  [data-scene="dawn"],
+  :root[data-light="dawn"] {
+    --air: #30579d;
+    --foot: #ccd2e6;
+    --backdrop: linear-gradient(var(--air), #a08ac4 28%, #f0a08a 48%, #ffc07c 58%, #7fa9de 72%, #b9cbea);
+    --cloud: #ffefe6;
+    --cloud-shade: #a9b6e2;
+    --cloud-rim: #ffc08f;
+    --color-ink: #1b1638;
+    --color-soft: #5d5478;
+    --color-line: #1b163826;
+  }
+  [data-scene="sky"],
+  :root[data-light="sky"] {
+    --air: #2460b0;
+    --foot: #e3ebf6;
+    --backdrop: linear-gradient(var(--air), #7fb0e2 55%, #dbe8f6);
+    --cloud: #ffffff;
+    --cloud-shade: #a5c8f0;
+    --cloud-rim: #ffffff;
+    --color-ink: #0d1940;
+    --color-soft: #475579;
+    --color-line: #0d194026;
+  }
+  [data-scene="dusk"],
+  :root[data-light="dusk"] {
+    --air: #5a4796;
+    --foot: #8d7ab4;
+    --backdrop: linear-gradient(var(--air), #cf628f 42%, #f3a36c 58%, #8a76b4 78%);
+    --cloud: #ffdccb;
+    --cloud-shade: #9a7cc0;
+    --cloud-rim: #ff9a62;
+    --code-word: #9a2408;
+    --code-text: #663c00;
+    --color-ink: #231038;
+    --color-soft: #573b63;
+    --color-line: #23103829;
+  }
+  [data-scene="night"],
+  :root:not([data-light]):has([data-act="roof"]),
+  :root[data-light="night"] {
+    --air: #553c50;
+    --foot: #261231;
+    --backdrop: linear-gradient(var(--air), #5b2d47 50%, #1b1534);
+    --cloud: #14173a;
+    --cloud-shade: #0b0d26;
+    --cloud-rim: #8a4a62;
+    --color-ink: #f1edf8;
+    --color-soft: #b6bcde;
+    --color-line: #ffffff24;
+  }
+  :root:not([data-light]):has([data-act="lost"]),
+  :root[data-light="space"] {
+    --air: #0a121e;
+    --foot: #153466;
+    --backdrop: linear-gradient(var(--air) 40%, #1c3d70);
+    --cloud: #0c1a3c;
+    --cloud-shade: #050b1f;
+    --cloud-rim: #5e9fe0;
+    --color-ink: #eef3ff;
+    --color-soft: #a5b6da;
+    --color-line: #ffffff24;
+  }
+  :is([data-scene="night"], :root[data-light="night"], :root[data-light="space"], :root:not([data-light]):has([data-act="roof"], [data-act="lost"])) {
+    --code-word: #ff8d6b;
+    --code-text: #ffd59a;
+    --code-number: #9ed1ff;
+    --code-pick: #4a3a70;
+  }
+
+  html {
+    background: var(--air);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  /* The last of the roof, and not the sky over it. */
+  html[data-low]:has([data-act="roof"], [data-act="trip"]) {
+    background: var(--foot);
+  }
+  html[data-light="night"]:has([data-act="trip"]) {
+    --foot: #4b5482;
+  }
+  /* Reading is inside a cloud, all the way to the edges. On a phone there is sky over that, until you get to it. */
+  html:root:has([data-sheet]) {
+    --foot: var(--cloud);
+    background: var(--cloud);
+  }
+  @media (max-width: 799px) {
+    html:root:has([data-sheet]):not([data-covered]) {
+      background: var(--air);
+    }
+  }
+  /* A mouse has no use for pulling a page past its end. A thumb does: that is how it asks for the page again. */
+  @media (hover: hover) and (pointer: fine) {
     html {
-      scroll-behavior: auto;
+      overscroll-behavior-y: none;
     }
   }
 
   body {
-    background-color: var(--color-bg);
-    color: var(--color-text);
-    font-family: var(--font-mono);
-    font-size: 15px;
-    line-height: 1.6;
-    /* Prose is set in the code font, but ligatures only belong in code. */
-    font-variant-ligatures: none;
+    position: relative;
+    display: flow-root;
+    min-height: 100dvh;
+    overflow-x: clip;
+    color: var(--color-ink);
+    font-family: var(--font-body);
+    font-size: 17px;
+    line-height: 1.5;
     text-rendering: optimizeLegibility;
   }
 
   code,
   pre,
   .cm-editor {
-    font-variant-ligatures: normal;
-    font-feature-settings: "calt" 1;
+    font-family: var(--font-mono);
+    /* Joined-up operators would make a face like =^.^= unreadable. */
+    font-variant-ligatures: none;
   }
 
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
-    line-height: 1.15;
-    letter-spacing: -0.01em;
     text-wrap: balance;
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-accent);
+    outline: 3px solid var(--color-ink);
     outline-offset: 2px;
-    border-radius: 2px;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 7px #fff;
+  }
+
+  /* It only takes the focus so that the next Tab starts from there. */
+  main:focus {
+    outline: none;
+    box-shadow: none;
   }
 
   ::selection {
-    background: color-mix(in oklab, var(--color-accent) 35%, transparent);
+    background: var(--color-coral);
+    color: #180a08;
   }
 
-  button:not(:disabled) {
+  a {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.22em;
+  }
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  button:not(:disabled),
+  select:not(:disabled) {
     cursor: pointer;
   }
 
-  select {
-    appearance: none;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path d='M1 1.5l5 5 5-5' fill='none' stroke='%23a09078' stroke-width='1.6' stroke-linecap='round'/></svg>");
-    background-repeat: no-repeat;
-    background-position: right 10px center;
-    padding-right: 30px;
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-/* The pun is spelled wrong on purpose, so it gets the spellchecker's squiggle. */
-.squiggle {
-  text-decoration: underline wavy var(--color-danger);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+/* The sky behind every page. It is as tall as the screen gets, so a phone hiding its bars does not resize it. */
+.sky {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100lvh;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--air) var(--backdrop);
+  pointer-events: none;
+}
+.sky canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 500ms ease-out;
+}
+.sky[data-state="on"] canvas {
+  opacity: 1;
 }
 
-.paw-step {
-  animation: paw-step 240ms ease-out both;
+.sky[data-state="off"] {
+  background: url("/fall/dawn-small.webp") center / cover;
 }
-@keyframes paw-step {
+
+/* Nobody sees this. Safari on a phone does, and gives the bar along the bottom the same colour. */
+.sky-foot {
+  position: fixed;
+  inset: auto 0 0;
+  height: 12px;
+  background: var(--foot);
+  mask: linear-gradient(#0000, #0001);
+  pointer-events: none;
+}
+
+/* A see-through button that lies over the cat. */
+.cat-handle {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  border-radius: 50%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.cat-handle:active {
+  cursor: grabbing;
+}
+
+.icon {
+  flex: none;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -80px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--color-ink);
+  color: #fff;
+}
+.skip-link:focus {
+  top: 12px;
+}
+
+.site-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: max(12px, env(safe-area-inset-top)) var(--edge) 12px;
+  color: var(--sky-text, #fff);
+  font-weight: 600;
+}
+.site-header nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2.2vw, 30px);
+}
+.site-header a:not(.skip-link),
+.site-header button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+.site-header button {
+  justify-content: center;
+  min-width: 44px;
+  margin-right: -12px;
+  border-radius: 50%;
+}
+.site-header a:hover,
+.site-header a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.site-header .site-name {
+  font: 20px/1 var(--font-display);
+}
+@media (max-width: 519px) {
+  .site-header a:is(.site-source, .site-try) {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .site-header {
+    gap: 8px;
+  }
+  .site-header nav {
+    gap: 10px;
+    font-size: 16px;
+  }
+  .site-header .site-name {
+    font-size: 18px;
+  }
+}
+
+/* ————— buttons —————
+
+   A button is made of whatever it is on. In the sky it is letters, on a box it is a stamp, and on the television it is a button
+   of the television's. On a page it is ink: a block of it, with nothing under it and no shine. */
+
+.key {
+  user-select: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 0 20px 2px;
+  border-radius: 9px;
+  background: var(--color-key);
+  color: var(--color-cream);
+  font: 19px/1.1 var(--font-display);
+  text-align: center;
+  text-decoration: none;
+  transition: background-color 140ms ease-out, color 140ms ease-out, transform 90ms ease-out;
+}
+@media (hover: hover) {
+  .key:hover {
+    background: #982406;
+  }
+}
+.key:active {
+  transform: translateY(2px);
+}
+.key:disabled {
+  opacity: 0.5;
+}
+.key-big {
+  min-height: 60px;
+  padding: 0 26px 3px;
+  font-size: 25px;
+}
+
+/* Letters in the sky are what you see of this one. */
+.ask {
+  user-select: none;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  color: var(--color-cream);
+  font: 48px/1 var(--font-display);
+  text-align: center;
+  text-decoration: none;
+}
+.ask:hover {
+  text-decoration: none;
+}
+[data-sky="on"] .ask {
+  color: transparent;
+}
+
+/* ————— labels —————
+
+   One is glued to the side of a box and lit along with it, so it is paper in any light. */
+
+.label {
+  --color-ink: #2a1712;
+  --color-soft: #54301f;
+  --color-line: #2a171240;
+  width: 100%;
+  padding: clamp(26px, 2.2vw, 34px) clamp(20px, 2.1vw, 32px) clamp(18px, 1.6vw, 24px);
+  color: var(--color-ink);
+}
+/* Until there are boxes, and if there never are, what goes on them needs some paper. None of this moves anything. */
+:root:not([data-sky="on"]) .label {
+  background: linear-gradient(var(--color-coral) 7px, #ffe9d6 7px);
+}
+
+/* Over the button that lies on the cat. */
+[data-box] > * {
+  z-index: 2;
+}
+
+/* ————— the playground ————— */
+
+/* What is on, and what else there is. */
+.programs {
+  position: relative;
+  min-width: 0;
+}
+.programs-now {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.programs-now i,
+.programs-list i {
+  color: var(--color-soft);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+.programs-now b {
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.programs-now .icon {
+  flex: none;
+  transition: rotate 160ms ease-out;
+}
+.programs[data-open="true"] .programs-now .icon {
+  rotate: 180deg;
+}
+.programs-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+.programs-list:focus {
+  outline: none;
+  box-shadow: none;
+}
+.programs-list [role="option"] {
+  display: flex;
+  gap: 0.5em;
+  cursor: pointer;
+}
+.programs-list i {
+  flex: none;
+  width: 1.3em;
+  text-align: right;
+}
+.programs-list p {
+  color: var(--code-word);
+}
+
+/* A box in the picture, because a ring round it would go off the edge of the glass. */
+.tv .programs-now:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* A finger needs more room than the type does. */
+.tv .programs-now::after {
+  position: absolute;
+  inset: -8px 0;
+  content: "";
+}
+/* On the television it is the whole picture. The number of what is on is in a block, or it would be one more line number. */
+.tv .programs-now i {
+  padding: 0 0.3em;
+  background: var(--color-soft);
+  color: #0b1238;
+  text-shadow: none;
+}
+.tv .programs-list [aria-selected="true"] i {
+  color: var(--code-word);
+}
+.tv .programs {
+  position: static;
+  margin-left: -8px;
+}
+.tv .programs-now {
+  position: relative;
+  min-height: 30px;
+  font-weight: 400;
+}
+@media (hover: hover) {
+  .tv .programs-now:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 3px;
+  }
+}
+.tv .programs-list {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: start;
+  justify-content: space-between;
+  padding: 0.5em 0.9em;
+  background: #0b1238;
+  font-size: 0.9em;
+  line-height: 1.03;
+}
+.tv .programs-list p {
+  padding: 0.1em 0.4em 0.2em;
+}
+.tv .programs-list [role="option"] {
+  padding: 0 0.5em 0 0.2em;
+  white-space: nowrap;
+}
+.tv .programs-list [data-at="true"],
+.tv .programs-list [data-at="true"] i {
+  background: var(--color-ink);
+  color: #0b1238;
+  text-shadow: none;
+}
+
+/* In the docs it is more of the cloud. */
+.dock .programs {
+  position: static;
+}
+.dock .programs-list {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: min(92px, 100% - 370px);
+  z-index: 3;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 18px;
+  width: max-content;
+  max-width: 100%;
+  max-height: min(56dvh, 470px);
+  padding: 14px 12px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--cloud), var(--cloud-shade) 16%);
+  box-shadow: 0 0 0 1px var(--color-line), 0 18px 40px -12px #1b163859;
+  animation: open 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transform-origin: 40px 100%;
+}
+@keyframes open {
   from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.dock .programs-list p {
+  padding: 0 10px 6px;
+  font: 17px/1.2 var(--font-display);
+}
+.dock .programs-list [role="option"] {
+  padding: 4px 12px 4px 6px;
+  border-radius: 7px;
+  font-size: 15.5px;
+}
+.dock .programs-list [aria-selected="true"] {
+  font-weight: 700;
+}
+.dock .programs-list [data-at="true"] {
+  background: color-mix(in srgb, var(--color-ink) 11%, transparent);
+}
+@media (pointer: coarse) {
+  .programs-list [role="option"] {
+    align-items: center;
+    min-height: 40px;
+  }
+  .tv .programs-list {
+    padding-inline: 0.5em 0.3em;
+  }
+  .dock .programs-list {
+    left: 0;
+    gap: 0 6px;
+  }
+  .tv .programs-list [role="option"] {
+    min-height: 36px;
+  }
+}
+.play-run {
+  min-width: 86px;
+}
+.play-run[data-running="true"] {
+  background: var(--color-ink);
+  color: var(--cloud);
+}
+.play-state {
+  overflow: hidden;
+  color: var(--color-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.play-log {
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 15px;
+}
+.play-log,
+:is(.tv, .dock) .cm-scroller {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
+}
+.play-log p {
+  color: var(--color-soft);
+}
+.play-log[data-empty] {
+  padding: 0;
+}
+.play-log pre {
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.play-log .diagnostic pre:first-child {
+  color: var(--code-word);
+  font-weight: 600;
+}
+.play-log .diagnostic pre + pre {
+  overflow-x: auto;
+  white-space: pre;
+  color: var(--color-soft);
+}
+:is(.tv, .dock) .cm-content:focus-visible {
+  outline: none;
+}
+
+/* In the docs it is a bank of the cloud you are reading in, and it is only there when it has been asked for something.
+   Three pictures: how solid it is, and where it is lit from the side and from behind. */
+.bank {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.bank i {
+  position: absolute;
+  inset: 0;
+  background: var(--cloud-shade);
+  mask: url("/fall/bank-solid.webp") 50% 0 / var(--edge-size, max(100vw, 1500px) auto) no-repeat;
+  transition: background-color 500ms;
+}
+.bank i:nth-child(2) {
+  background: var(--cloud);
+  mask-image: url("/fall/bank-side.webp");
+}
+.bank i:nth-child(3) {
+  background: var(--cloud-rim);
+  mask-image: url("/fall/bank-behind.webp");
+  opacity: 0.6;
+}
+.bank b {
+  position: absolute;
+  inset: 120px 0 0;
+  /* A colour and not a picture, because Safari paints its bar with it. */
+  background: var(--cloud);
+  mask: linear-gradient(transparent, #000 60px);
+}
+.dock {
+  --color-paper: transparent;
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 10;
+  isolation: isolate;
+  padding: 124px var(--edge) max(14px, env(safe-area-inset-bottom));
+  color: var(--color-ink);
+  pointer-events: none;
+}
+.dock:not([hidden]) {
+  animation: up 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes up {
+  from {
+    transform: translateY(60%);
     opacity: 0;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .paw-step {
-    animation: none;
-  }
+.dock .bank b {
+  top: 80px;
 }
-
-/* Static listings. The editor uses the same colours in src/lib/meowscript-language.ts. */
-.tok-keyword {
-  color: var(--color-accent);
+.dock-desk {
+  width: min(760px, 100%);
+  margin: 0 auto;
+  pointer-events: auto;
 }
-.tok-atom,
-.tok-number {
-  color: var(--color-catnip);
+.dock-code {
+  min-width: 0;
+  font-size: 16px;
+}
+.dock .cm-scroller {
+  max-height: min(38dvh, 340px);
+  min-height: 62px;
+}
+.dock .cm-gutters {
+  background: var(--cloud);
+  transition: background-color 700ms;
+}
+.dock-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 8px;
+}
+.dock .play-state {
+  flex: 1;
+}
+.dock .play-log {
+  max-height: min(24dvh, 200px);
+  padding: 8px 0;
+}
+.dock-close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--color-soft);
+}
+.dock-close:hover {
+  color: var(--color-ink);
+}
+/* Static listings. The editor uses the same rules in src/lib/meowscript-language.ts. */
+.tok-keyword,
+.tok-atom {
+  color: var(--code-word);
+  font-weight: 600;
 }
 .tok-string {
-  color: var(--color-paw);
+  color: var(--code-text);
+}
+.tok-number {
+  color: var(--code-number);
 }
 .tok-comment {
-  color: var(--color-muted);
+  color: var(--color-soft);
   font-style: italic;
 }
 .tok-operator,
 .tok-punctuation {
-  color: var(--color-text-soft);
+  color: var(--color-soft);
 }
 .tok-invalid {
-  color: var(--color-danger);
   text-decoration: underline wavy;
 }
 
-.docs {
-  max-width: 72ch;
+.command p {
+  margin-bottom: 6px;
+  color: var(--color-soft);
+  font-size: 15px;
 }
-.docs h1 {
-  font-size: 36px;
-  font-weight: 800;
-  margin-bottom: 8px;
+.command-box {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 13px;
 }
-.docs h2 {
-  font-size: 24px;
-  font-weight: 700;
-  margin-top: 56px;
-  padding-top: 24px;
-  border-top: 1px solid var(--color-line);
-  scroll-margin-top: 80px;
-}
-.docs h3 {
-  font-size: 18px;
-  font-weight: 700;
-  margin-top: 32px;
-  scroll-margin-top: 80px;
-}
-.docs p,
-.docs ul,
-.docs ol {
-  margin-top: 12px;
-  color: var(--color-text-soft);
-}
-.docs li {
-  margin-top: 6px;
-  padding-left: 4px;
-}
-.docs ul {
-  list-style: disc;
-  padding-left: 22px;
-}
-.docs ol {
-  list-style: decimal;
-  padding-left: 22px;
-}
-.docs strong {
-  color: var(--color-text);
-  font-weight: 400;
-}
-.docs a {
-  color: var(--color-text);
-  text-decoration: underline;
-  text-decoration-color: var(--color-line);
-  text-underline-offset: 4px;
-}
-.docs a:hover {
-  color: var(--color-accent);
-  text-decoration-color: currentColor;
-}
-.docs :not(pre) > code {
-  color: var(--color-text);
-  background: var(--color-surface-2);
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 0.93em;
-}
-.docs table {
-  width: 100%;
-  margin-top: 16px;
-  border-collapse: collapse;
+.command-box pre {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 12px 14px;
   font-size: 14px;
 }
-.docs th {
-  text-align: left;
-  font-weight: 400;
-  color: var(--color-muted);
-  font-size: 13px;
-  padding: 0 12px 8px 0;
-  border-bottom: 1px solid var(--color-line);
+.command-box button {
+  min-width: 78px;
+  border-left: 1px solid var(--color-line);
+  font-weight: 600;
 }
-.docs td {
-  padding: 8px 12px 8px 0;
-  border-bottom: 1px solid var(--color-line);
-  vertical-align: top;
-  color: var(--color-text-soft);
+.command-box button:hover {
+  background: #7f8bb829;
 }
-.docs td:first-child {
-  white-space: nowrap;
+
+.site-footer {
+  max-width: 62ch;
+  color: var(--color-soft);
+  font-size: 15px;
 }
-.docs blockquote {
-  margin-top: 12px;
-  padding-left: 14px;
-  border-left: 2px solid var(--color-accent);
-  color: var(--color-text-soft);
+.site-footer p + p {
+  margin-top: 4px;
+}
+
+/* A heading that is up on the sign, for as long as there is one. */
+.sign {
+  user-select: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* If it takes a while to load, there is a plain one meanwhile. */
+:root:not([data-sky]) .sign {
+  inset: 18svh 0 auto;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--color-coral);
+  font: min(150px, 15vw)/1 var(--font-display);
+  text-align: center;
+  animation: late 500ms 1.2s backwards;
+}
+@keyframes late {
+  from {
+    opacity: 0;
+  }
+}
+[data-sky="off"] .sign {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  color: var(--color-coral);
+  text-shadow: 0 1px 0 #a8321f, 0 3px 0 #a8321f;
+  font: clamp(48px, 9vw, 96px)/1 var(--font-display);
 }

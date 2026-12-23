@@ -1,76 +1,160 @@
 # Design notes for the MeowScript site
 
-The site at `site/` is a playground first and a landing page second. These notes record the choices so later changes stay consistent. Tokens live in `site/src/app/globals.css`.
+These notes say what the site at `site/` is made of, and which rules keep it from falling apart when you change it.
 
-## Brief
+## The idea
 
-**Subject.** A toy programming language whose keywords are cat puns, with a real tree-walking interpreter written in Rust and compiled to WebAssembly. Its world is terminals, warm fur, yarn, and late-night tinkering. Playful, and still a working tool: the interpreter runs and the errors are specific.
+**The page is one fall.** A cat starts above the clouds at sunrise and comes down on a wet roof at night, in a cardboard box that says it is free to a good home. Scrolling is how it gets there, and it takes about eight screens. There is one way down and nothing to stop for.
 
-**Audience.** Developers arriving from GitHub or a tweet with about thirty seconds of curiosity. Mostly on a desktop, sometimes on a phone. They want to see a program run and understand the puns.
-
-**Job.** Run a MeowScript program and watch the cat answer. Then learn what the keywords mean.
-
-**Surface.** A working tool with a thin marketing wrapper. The playground sits at the top of the page, not below a hero and feature cards.
-
-## Plan
-
-**Color.** Dark only, because it is a code playground and the content is syntax-highlighted code. The neutrals are warm, tinted toward amber like a tabby, rather than blue-grey.
-
-| Token | Value | Role |
+| Where | What is there | What you came for |
 | --- | --- | --- |
-| `bg` | `#171310` | page |
-| `surface` | `#201a15` | editor, output, code listings |
-| `surface-2` | `#2a231c` | inline code, hover rows |
-| `line` | `#3b3128` | borders and table rules |
-| `text` | `#f1e8d8` | body (15:1 on `bg`) |
-| `text-soft` | `#cdbfab` | secondary prose, operators in code |
-| `muted` | `#a09078` | labels, hints, comments (5.3:1 on `bg`) |
-| `accent` | `#f0a048` | tabby orange: the Run button, the paw marks, keywords, link hover |
-| `paw` | `#e9a9bd` | strings in code only |
-| `catnip` | `#a7d79c` | numbers and `purrfect`/`clawful`/`mew` in code only |
-| `danger` | `#f0846f` | errors in output, the Stop button, the squiggle |
+| Home, sunrise | The name, standing in the clouds, and "Let go", which falls all the way by itself | |
+| Home, the sky | Four words a person would use. The cat goes through each one and leaves the MeowScript one behind | What the joke is |
+| Home, sunset | Five boxes on parachutes, each a package, and one for the cat | That there are packages |
+| Home, the roof | A television with the playground on it, a neon sign that says what it prints, and the cat in its box, with the download on the side | Run a program, or take it home |
+| Docs | A strip of the same fall down one side. It goes as far as you have read | Read |
+| Download | The roof again | The right file |
+| Credits | The strip again | Who made the things in the sky |
+| 404 | Space. The cat is the zero | A way home |
 
-The accent appears in four places: the primary button, the paw marks, keywords in code, and link hover. Headings and borders stay neutral so it keeps meaning something.
+The four words are the ones in the program that is on the television, so by the time you get there you can read it.
 
-**Type.** Baloo 2 (700, 800) for headings: rounded and a little chunky, which reads as soft and cat-like without becoming a children's book. Fira Code (400) for body and code, self-hosted. Setting prose in the code font says "everything here is code" and carries the old site's identity forward; ligatures are turned off outside code so prose doesn't get `=>` arrows. Scale: 13 / 14 / 15 / 18 / 24 / 40 (52 on wide screens).
+What the interpreter does happens to the roof:
 
-**Layout.** One left-aligned column, 1120px wide at most, 72 characters for docs prose. Narrow layout first: the editor stacks above the output, and on large screens they sit side by side at 3:2.
+| In the program | On the roof |
+| --- | --- |
+| It prints | The sign says it. The television has all of it |
+| An error | The sign has the word it shouted, and the cat is cross |
+| It never ends | Everything shakes harder until you stop it |
 
-```
-[paw meowscript                      Docs  GitHub]
+## Everything you read is on something
 
-The purrfect programming language.        . .
-One paragraph.                          .  . .
-                                           .  .
-Example [yarn.meow v]           Clear  [paw Run]
-+------------------------------+  +-----------------+
-| editor                       |  | output          |
-|                              |  |                 |
-+------------------------------+  | Ready   v1.0.0  |
-                                  +-----------------+
-Cat to human (table)
-Batteries, in a bag of nya (package list)
-Run it on your own machine
-footer
-```
+There is no interface in front of the sky. What you read is on something that is up there, and lit by the same sun.
 
-**Signature.** The output panel's voice. Every line a program prints with `meow` starts with `Meow!`, and the site sets that word in the accent with a small paw in front of it, so the program's output is visibly the cat talking. The status bar speaks the same way: "Playing…" while a program runs, "Purring" when it finishes, "Hissed" when it fails, and an error's cat exclamation ("Hiss!", "Meowch!") is set in the display face.
+| It is | On |
+| --- | --- |
+| The playground | The glass of a television on the roof. In the docs it is a bank of the cloud you are reading in, and only once you press Try it |
+| Which program it is | A channel. You turn the dial for the next one, or open the guide, which fills the screen |
+| A package, "Free to a good home", Download | Printed on the cardboard, by the same shader that draws the cardboard |
+| The download, how to build it | A label glued to a box |
+| The docs and the credits | The inside of a cloud. Its edge is on the right, with the fall going past, and it is lit by the part of the sky you have read down to |
 
-**Small jokes, placed once each.** A trail of faint paw prints walks from the headline toward the Run button on wide screens. "purrfect" in the headline carries a spellchecker squiggle, because it is misspelled on purpose. The paw on the logo and on the Run button tilts on hover. The 404 page is headed "Meow-sterious." None of these repeat elsewhere.
+So there are no cards, no panels and no glass. Text doesn't go on a white cloud in front of the sky. That was tried, and it looked stuck on.
 
-## Checked against the defaults
+The real text is always in the page, where a browser can find it and read it out. When the canvas shows the same words, the ones in the page are see-through and can't be selected, because two copies of a word look like a mistake.
 
-No gradients, no centered hero with three cards, no emoji as icons (the paw is one inline SVG, reused by reference), no uppercase letter-spaced labels, no numbered markers, no scroll animations. The one near-default is "dark background with one warm accent"; it stays because the accent is tied to the subject (an orange tabby) and the surfaces are tinted toward it rather than neutral.
+## Rules that hold it together
 
-## States
+1. **Nothing jumps.** The cat has one path from the first screen to the last (`paths` in `trip.ts`), and a layer of cloud covers the screen while one sky is swapped for the next. If you add something, it has to come from somewhere.
+2. **No lists on the way down.** The docs have every word and every package. The fall shows a few.
+3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be thrown.
+4. **It always lands on its feet.** It turns over in the air the way a cat does, front half first.
+5. **Real results only.** The sign says what the program printed. The television has all of it, and never waits for the show.
+6. **One loud colour.** Coral is for the letters and for what you can press.
+7. **Every model is somebody's.** Clouds, city, boxes, parachute, television, plants and cat are open models found online. Recolour them, bend them and light them, but don't model things here, and don't use generated textures. Only the letters are made here, out of a font.
+8. **Everybody gets credit.** Every model is on `/credits` with a link, CC0 or not. The list is `site/src/lib/credits.ts`.
 
-- Interpreter loading: Run reads "Loading…" and is disabled; the output panel says so.
-- Empty output: a faint paw and "Press Run, or Ctrl+Enter in the editor, to hear from the cat."
-- Running: Run becomes Stop (outlined, `danger`). Stop terminates the worker and starts a fresh one.
-- Error: the interpreter's rendered error, with its caret line, in `danger` and preserved whitespace.
-- Worker failed to start: an explanation and a link to the issue tracker.
-- Output over 3000 lines: the oldest are trimmed with a note.
+## Look
+
+The colours come from the light, so most of them change on the way down. `data-light` on the root says which light the page is in, and `globals.css` has a set of these for each:
+
+| Token | At dawn | At night | Role |
+| --- | --- | --- | --- |
+| `cloud` | `#ffefe6` | `#14173a` | what text is on |
+| `cloud-shade`, `cloud-rim` | `#a9b6e2`, `#ffc08f` | `#0b0d26`, `#8a4a62` | its shadows and its lit edge |
+| `ink` | `#1b1638` | `#f1edf8` | text |
+| `soft` | `#5d5478` | `#b6bcde` | hints and comments |
+| `line` | ink at 15% | white at 14% | table rules |
+| `coral` | `#ff5a34` | `#ff5a34` | letters and marks |
+| `key` | `#bd330e` | `#bd330e` | a deeper one, so that cream can be read on it. Printed buttons |
+| `air` | `#30579d` | `#553c50` | the very top of that sky. It is what shows when a phone pulls the page down, so it has to match |
+| `foot` | `#ccd2e6` | `#261231` | the same for the bottom |
+
+A label is paper in any light, so `.label` has its own brown ink.
+
+**Type.** Bagel Fat One for headings and for everything built out of letters. It is round and heavy, so it looks blown up when it has a side to it, and it stays readable. Onest for text and buttons. Fira Code for code, with ligatures off, since joined operators ruin faces like `=^.^=`. VT323 is on the television and nowhere else: everything on that glass is a picture on a tube, so all of it is in the tube's type, with its lines going over the words.
+
+**Buttons.** A button is made of whatever it is on, and there is no button that would work anywhere.
+
+| Button | What it is |
+| --- | --- |
+| Let go | Letters standing in the clouds, in indigo so that they aren't read as part of the name. They hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
+| Download, on the cat's box | A red stamp on the cardboard, with worn ink |
+| Run, and the dial | The television's own |
+| Try it, in the docs | The corner of the listing |
+| Run in the docs, and the download on the label | `.key`, a flat block of ink. `key-big` is the other size |
+
+Nothing has a gloss, a gradient or a shadow to say that it is a button. Nothing native either: the list of programs is ours (`Programs.tsx`), and works like a listbox should, with the arrows, Home, End, letters, Enter and Escape.
+
+**Voice.** Plain, dry, short. Say what happened and stop. The interpreter shouts ("Meow!", "Hiss!"). The site doesn't.
+
+## How the sky works
+
+All of it is in `site/src/fall/`, drawn with three.js on one canvas in the root layout, so the cat is still falling after you follow a link.
+
+- `fall.ts` keeps time: how far the page has been scrolled, which sky that is, and how one becomes the next. What happens in a sky is up to an act.
+- An act is what goes on behind one kind of page. `trip.ts` is the home page, `beside.ts` the docs and credits, `roof.ts` the download and `lost.ts` the 404. `world.ts` picks one by `data-act`.
+- `way.ts` turns a table of places into a smooth path. `deck.ts` is the cloud between two skies. `talk.ts` is the words, and the ones you can press. `television.ts` is the television.
+- `scenes.ts` has the light, the colours and the picture for each sky. Start here to change how one looks.
+- `dome.ts` draws the sky, the sun, the moon and the stars, and wraps the rendered clouds or city round the inside.
+- `letters.ts` cuts letters out of font outlines. `boxes.ts` is the boxes and parachutes, and `print.ts` puts what an element says on a box, in up to three inks. `weather.ts` is what goes past, and keeps it off the big letters and the menu.
+- `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses and moods are tables in `cat.ts`.
+- `stage.ts` owns the canvas, the glow and the final picture.
+
+The far clouds and the city are pictures rendered in Blender. The camera only ever turns, so a picture taken from the same spot lines up with the letters and the cat. The near clouds were rendered under three lamps each, and the page mixes those to match the time of day. `site/art/README.md` says how to make all of it again.
+
+### What the page tells it
+
+| In the markup | What it does |
+| --- | --- |
+| `data-act="trip"` | On `main`. Which act goes with this page |
+| `data-scene="dusk"` | This section is in that sky. How tall it is in `home.css` is how long that sky lasts |
+| `data-word`, `data-was` | A word, and what it was before the cat |
+| `data-crate` | A link that goes on a crate. When each comes down is in `drops` in `trip.ts` |
+| `data-tv`, `data-lands` | Where the television stands and where the box comes down. The models go wherever CSS has these, at whatever size |
+| `data-channel`, `data-running` | On the same element as `data-tv`: where the dial points, and whether the button is down |
+| `data-key="dial"`, `data-key="run"` | The real buttons. The ones on the model light up and go in with these |
+| `data-ask` | Something to press that is shown in letters |
+| `data-home` | What goes on the side of the cat's box |
+| `data-block` | Inside that: a block of red ink with its words in cream |
+| `data-box` | On the download page, a box with this element's child as its label |
+| `data-ledge` | On a phone, the cat sits on top of this |
+| `data-zero` | On the 404 page, where the cat goes |
+| `data-sheet` | This page covers the sky once you scroll |
+
+## The playground
+
+`lib/use-playground.ts` is all of it, and `components/Playground.tsx` has the parts. `Television.tsx` puts them on the roof and `Dock.tsx` puts them at the foot of the docs. The program is kept when you follow a link from one to the other.
+
+The interpreter runs in a Web Worker (`lib/meow.worker.ts`), and stopping a program ends that worker and starts another. Things start to shake when a program has run for 0.7 seconds. That is only a guess that it might not end, so the page never says it won't.
+
+A channel is a program's place in `programs`, so the numbers move by themselves when programs are added. The dial has ten places and points at the last digit.
+
+There is no hint about where the output goes, and no line drawn for it. It takes up no room until something has been printed, and then it is a block along the bottom of the picture.
+
+A comment marks the room for a Share button, on the top line of the picture.
 
 ## Motion
 
-The paw trail fades in once on load, staggered, 240ms per print. Hover tilts on the two paws, 150ms. Button presses nudge one pixel. `scroll-behavior: smooth` for in-page links. All of it is off under `prefers-reduced-motion`.
+- With `prefers-reduced-motion` every sky is a still picture, redrawn when you scroll or run something. "Let go" goes straight to the roof, and the television changes channel without static.
+- Phones get a lighter cat, smaller pictures and fewer clouds. Safari colours its bars from whatever solid colour is fixed at the edge of the page, so `.sky`, `.sky-foot` and the bank have one that you never see. If frames keep arriving late anywhere, the resolution goes down.
+- Nothing is drawn while the tab is hidden, or while the docs cover the whole sky on a phone.
+
+## Sound
+
+Off until someone turns it on in the header, and the choice is remembered. It is all generated in `lib/voice.ts`.
+
+## Floor
+
+- Text is at least 4.5:1 against what is behind it, or 3:1 when it is large.
+- The cat is a button. It can be thrown with a keyboard. Labels and the roof lie over it, so it never takes a click meant for something else.
+- Whatever the keyboard gets to is brought into view (`bringIntoView` in `components/Sky.tsx`). A crate says itself where the page has to be for that (`best` in `trip.ts`). Tab goes straight through the editor until something has been typed. After that it indents, and Escape then Tab leaves.
+- Controls are 44px on touch screens, and the editor is 16px there so Safari doesn't zoom.
+- Escape stops a running program. Ctrl or Cmd with Enter runs one.
+- Until the sky has loaded, each light has a plain backdrop, text is on paper, and after a second the headings are plain ones. Nothing moves when the real thing arrives.
+- Without WebGL the clouds are a background, the letters are ordinary type, the boxes and the television are plain rectangles, and everything still works.
+- The keyword list lives in `lib/meowscript-language.ts`. Don't write how many keywords, functions or packages there are. The generated files know.
+
+## Credits
+
+Everybody whose work is in the sky is on [`/credits`](site/src/lib/credits.ts), with what was changed. Most of it is CC BY 4.0, which asks for the credit, the link and the note about changes, so that page and the line in the footer have to stay. Bagel Fat One, Onest, Fira Code and VT323 are under the SIL Open Font License. The sounds were made here.

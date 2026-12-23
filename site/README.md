@@ -7,6 +7,15 @@ pnpm install
 pnpm dev          # http://localhost:3000
 ```
 
+The site is one long fall, with a cat on the way down. [DESIGN.md](../DESIGN.md) explains how it works and what to keep in mind when changing it.
+
+| Folder           | What is in it                                                      |
+| ---------------- | ------------------------------------------------------------------ |
+| `src/fall`       | The sky, the city, the cat, and everything else that is drawn      |
+| `src/components` | The television with the playground on it, and the parts of the other pages |
+| `src/lib`        | The interpreter's worker, the editor's language support, the credits |
+| `art`            | How the files in `public/fall` were made. Not needed to build the site |
+
 Three things are generated and committed, so the site builds anywhere without Rust:
 
 | Command            | Produces                     | From                                         |

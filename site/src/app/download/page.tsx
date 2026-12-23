@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CodeBlock } from "@/components/CodeBlock";
+import { Builds, type System } from "@/components/Builds";
+import { CommandLine } from "@/components/CommandLine";
 import { SiteFooter } from "@/components/SiteFooter";
-import { SiteHeader } from "@/components/SiteHeader";
 import { stdlib } from "@/generated/stdlib";
+import type { BuildId } from "@/lib/machine";
+import "./download.css";
 
 export const metadata: Metadata = {
   title: "Download",
@@ -13,90 +15,82 @@ export const metadata: Metadata = {
 const RELEASES = "https://github.com/AlenVelocity/MeowScript/releases";
 const LATEST = `${RELEASES}/latest/download`;
 
-const builds = [
-  { os: "Windows", chip: "x64", file: "meowscript-x86_64-pc-windows-msvc.zip" },
-  { os: "macOS", chip: "Apple silicon", file: "meowscript-aarch64-apple-darwin.tar.gz" },
-  { os: "macOS", chip: "Intel", file: "meowscript-x86_64-apple-darwin.tar.gz" },
-  { os: "Linux", chip: "x64", file: "meowscript-x86_64-unknown-linux-gnu.tar.gz" },
-  { os: "Linux", chip: "arm64", file: "meowscript-aarch64-unknown-linux-gnu.tar.gz" },
+const build = (id: BuildId, chip: string, file: string) => ({ id, chip, file, href: `${LATEST}/${file}` });
+
+const systems: System[] = [
+  { name: "Windows", builds: [build("windows", "x64", "meowscript-x86_64-pc-windows-msvc.zip")] },
+  {
+    name: "macOS",
+    builds: [
+      build("mac-arm", "Apple silicon", "meowscript-aarch64-apple-darwin.tar.gz"),
+      build("mac-intel", "Intel", "meowscript-x86_64-apple-darwin.tar.gz"),
+    ],
+  },
+  {
+    name: "Linux",
+    builds: [
+      build("linux", "x64", "meowscript-x86_64-unknown-linux-gnu.tar.gz"),
+      build("linux-arm", "arm64", "meowscript-aarch64-unknown-linux-gnu.tar.gz"),
+    ],
+  },
 ];
 
 export default function DownloadPage() {
   const version = `v${stdlib.version}`;
   return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pt-6 pb-16 sm:px-6 sm:pt-10">
-        <div className="max-w-[72ch]">
-          <h1 className="font-display text-[36px] font-extrabold sm:text-[44px]">Download</h1>
-          <p className="mt-3 text-text-soft">
-            The command line build runs <code>.meow</code> files, has a REPL, and can read and write files, which the
-            playground can&apos;t. The current release is {version}. Every release, with checksums, is on the{" "}
-            <a href={RELEASES} className="text-text underline decoration-line underline-offset-4 hover:text-accent">
-              releases page
-            </a>
-            .
+    <main id="main" tabIndex={-1} className="download" data-act="roof">
+      <h1 className="sign">Download</h1>
+      <section data-box="builds" aria-label="Builds" data-ledge>
+        <div className="label">
+          <p>
+            Runs <code>.meow</code> files, has a REPL, and can read and write files, which the playground can&apos;t. This is{" "}
+            {version}. Every release, with checksums, is on the <a href={RELEASES}>releases page</a>.
           </p>
-
-          <ul className="mt-8 divide-y divide-line border-y border-line">
-            {builds.map((b) => (
-              <li key={b.file}>
-                <a
-                  href={`${LATEST}/${b.file}`}
-                  className="group flex min-h-14 items-center justify-between gap-4 py-3 hover:text-accent"
-                >
-                  <span>
-                    <span className="font-display text-[18px] font-bold">{b.os}</span>
-                    <span className="ml-2 text-muted">{b.chip}</span>
-                  </span>
-                  <span className="shrink-0 text-[13px] text-muted group-hover:text-accent">{b.file}</span>
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <h2 className="mt-12 font-display text-[24px] font-bold">After downloading</h2>
-          <p className="mt-2 text-text-soft">
-            The archive holds the <code>meowscript</code> program, the README, and the example programs. Unpack it
-            anywhere and either run it from that folder or put it on your PATH.
+          <Builds systems={systems} />
+        </div>
+      </section>
+      <section data-box="unpacking" aria-labelledby="unpacking">
+        <div className="label">
+          <h2 id="unpacking">Unpacking</h2>
+          <p>
+            The archive holds the <code>meowscript</code> program, the README, and the example programs. Unpack it anywhere and
+            either run it from that folder or put it on your PATH.
           </p>
-          <CodeBlock
-            plain
-            code={`meowscript examples/hello.meow
-meowscript                      # the REPL; type scram to leave`}
-          />
-          <ul className="mt-4 space-y-3 text-text-soft">
-            <li>
-              <strong className="text-text">Windows</strong> may say the publisher is unknown, because the binary is
-              not signed. Choose <em>More info</em>, then <em>Run anyway</em>.
-            </li>
-            <li>
-              <strong className="text-text">macOS</strong> blocks unsigned downloads until you clear the quarantine
-              flag: run <code>xattr -d com.apple.quarantine ./meowscript</code> once, or right-click the file and
+          <CommandLine label="Run a file:" code="meowscript examples/hello.meow" />
+          <CommandLine label="Or start the REPL. Type scram to leave:" code="meowscript" />
+        </div>
+      </section>
+      <section data-box="warnings" aria-labelledby="warnings">
+        <div className="label">
+          <h2 id="warnings">If your computer is suspicious</h2>
+          <dl>
+            <dt>Windows</dt>
+            <dd>
+              It may say the publisher is unknown, because the binary is not signed. Choose <em>More info</em>, then{" "}
+              <em>Run anyway</em>.
+            </dd>
+            <dt>macOS</dt>
+            <dd>
+              It blocks unsigned downloads until you clear the quarantine flag. Run this once, or right-click the file and
               choose Open.
-            </li>
-            <li>
-              <strong className="text-text">Linux</strong> needs nothing extra. The tarball keeps the executable
-              bit.
-            </li>
-          </ul>
-
-          <h2 className="mt-12 font-display text-[24px] font-bold">Build from source</h2>
-          <p className="mt-2 text-text-soft">With a Rust toolchain (1.88 or newer), cargo can build and install it:</p>
-          <CodeBlock
-            plain
-            code={`cargo install --git https://github.com/AlenVelocity/MeowScript --tag ${version} meowscript-cli`}
-          />
-          <p className="mt-4 text-text-soft">
-            The commands and the REPL are described at the end of the{" "}
-            <Link href="/docs#the-command-line" className="text-text underline decoration-line underline-offset-4 hover:text-accent">
-              reference
-            </Link>
-            .
+              <CommandLine code="xattr -d com.apple.quarantine ./meowscript" />
+            </dd>
+            <dt>Linux</dt>
+            <dd>Nothing extra. The tarball keeps the executable bit.</dd>
+          </dl>
+        </div>
+      </section>
+      <section data-box="from-source" aria-labelledby="from-source">
+        <div className="label">
+          <h2 id="from-source">Build your own</h2>
+          <p>With a Rust toolchain (1.88 or newer), cargo can build and install it:</p>
+          <CommandLine code={`cargo install --git https://github.com/AlenVelocity/MeowScript --tag ${version} meowscript-cli`} />
+          <p>
+            The commands and the REPL are described at the end of the <Link href="/docs#the-command-line">reference</Link>.
           </p>
         </div>
-      </main>
+      </section>
       <SiteFooter />
-    </>
+    </main>
   );
 }

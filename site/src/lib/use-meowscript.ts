@@ -15,6 +15,13 @@ export interface MeowState {
   fatal: string | null;
 }
 
+/** The same news the reducer gets, for things that react to a run rather than show it. */
+export type MeowEvent =
+  | { type: "lines"; lines: string[] }
+  | { type: "done"; millis: number }
+  | { type: "error"; message: string }
+  | { type: "stopped" };
+
 const MAX_LINES = 3000;
 
 type Action =
@@ -57,8 +64,12 @@ function reducer(state: MeowState, action: Action): MeowState {
   }
 }
 
-export function useMeowScript() {
+export function useMeowScript(onEvent?: (event: MeowEvent) => void) {
   const [state, dispatch] = useReducer(reducer, initial);
+  const onEventRef = useRef(onEvent);
+  useEffect(() => {
+    onEventRef.current = onEvent;
+  });
   const workerRef = useRef<Worker | null>(null);
   const runIdRef = useRef(0);
   // Incoming lines are gathered here and handed to React once per frame, so a fast program
@@ -72,6 +83,7 @@ export function useMeowScript() {
     const lines = pendingRef.current;
     pendingRef.current = [];
     dispatch({ type: "lines", lines: lines.length > MAX_LINES ? lines.slice(-MAX_LINES) : lines });
+    onEventRef.current?.({ type: "lines", lines });
   }, []);
 
   const discardPending = useCallback(() => {
@@ -104,11 +116,13 @@ export function useMeowScript() {
           if (msg.id !== runIdRef.current) break;
           flushPending();
           dispatch({ type: "done", millis: msg.millis });
+          onEventRef.current?.({ type: "done", millis: msg.millis });
           break;
         case "error":
           if (msg.id !== runIdRef.current) break;
           flushPending();
           dispatch({ type: "error", message: msg.message });
+          onEventRef.current?.({ type: "error", message: msg.message });
           break;
       }
     };
@@ -129,12 +143,13 @@ export function useMeowScript() {
   const run = useCallback(
     (source: string) => {
       const worker = workerRef.current;
-      if (!worker || state.status !== "ready") return;
+      if (!worker || state.status !== "ready") return false;
       runIdRef.current += 1;
       discardPending();
       dispatch({ type: "start" });
       const request: WorkerRequest = { type: "run", id: runIdRef.current, source };
       worker.postMessage(request);
+      return true;
     },
     [state.status, discardPending],
   );
@@ -143,6 +158,7 @@ export function useMeowScript() {
     runIdRef.current += 1;
     flushPending();
     dispatch({ type: "stopped" });
+    onEventRef.current?.({ type: "stopped" });
     spawn();
   }, [spawn, flushPending]);
 

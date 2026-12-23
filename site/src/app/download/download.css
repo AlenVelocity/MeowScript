@@ -1,0 +1,89 @@
+/* The roof again, with the cat already on it, and a pile of boxes to look through. */
+.download {
+  --wide: min(540px, 90vw);
+  position: relative;
+  padding: 50svh var(--edge) 120px;
+}
+.download > section {
+  position: relative;
+  width: var(--wide);
+  /* As much as there is cardboard round two labels. */
+  margin: 0 0 calc(var(--wide) * 0.11) clamp(0px, 3vw, 60px);
+}
+.download > section:nth-of-type(even) {
+  left: 14px;
+}
+.download > section:nth-of-type(3) {
+  left: -6px;
+}
+.download .label h2 {
+  margin-bottom: 8px;
+  font: 32px/1.1 var(--font-display);
+}
+.download .label > * + *,
+.download dd .command {
+  margin-top: 16px;
+}
+.download .label h2 + * {
+  margin-top: 0;
+}
+.download dt {
+  margin-top: 16px;
+  font-weight: 700;
+}
+.builds .key {
+  margin: 4px 0 16px;
+}
+.builds-mine p {
+  color: var(--color-soft);
+  font-size: 15px;
+}
+.build-file {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 13.5px/1.5 var(--font-mono);
+}
+.builds ul {
+  margin-top: 18px;
+  border-top: 1px solid var(--color-line);
+}
+.builds li a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--color-line);
+  text-decoration: none;
+}
+.builds li:last-child a {
+  border-bottom: 0;
+  margin-bottom: -10px;
+}
+.builds li a:hover b {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.builds li span {
+  color: var(--color-soft);
+}
+.builds li .build-kind {
+  margin-left: auto;
+  font: 14px var(--font-mono);
+}
+@media (max-width: 799px) {
+  .download {
+    padding-top: 61svh;
+  }
+  .download > section {
+    margin-inline: auto;
+    left: 0 !important;
+  }
+  /* Its cloud is taller here, and there is something to read at the bottom of the last box. */
+  .download .site-footer {
+    margin-top: 72px;
+  }
+}
+/* It is on the roof, and the roof is wet. */
+.download > .site-footer {
+  color: #dfe0f3;
+}

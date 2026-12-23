@@ -1,0 +1,519 @@
+.fall section[data-scene] {
+  position: relative;
+}
+/* How long each part of the way down is. Fall.sections reads it from here. */
+.dawn {
+  height: 150lvh;
+}
+.words {
+  height: 275lvh;
+}
+.packages {
+  height: 240lvh;
+}
+/* It is letters, and they stand where this is. */
+.let-go {
+  position: absolute;
+  top: calc(100svh - 92px - max(3svh, 12px));
+  left: 50%;
+  width: 260px;
+  height: 92px;
+  translate: -50%;
+}
+
+/* These are up in the sky, in letters. This is for whoever can't see those. */
+.words dl {
+  user-select: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* ————— printed on a box ————— */
+
+.crate,
+.free {
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #2b1409;
+  text-align: center;
+  text-decoration: none;
+}
+.crate small {
+  margin-bottom: 8px;
+  padding: 2px 10px 3px;
+  border: 2px solid;
+  border-radius: 5px;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.2;
+}
+.crate b {
+  font: 46px/1 var(--font-display);
+}
+.crate[data-long] b {
+  font-size: 37px;
+}
+.crate span {
+  margin-top: 8px;
+  font-weight: 600;
+  font-size: 23px;
+  line-height: 1.1;
+}
+/* The boxes have it printed on them. This is what can be clicked, and read out. */
+[data-sky="on"] :is(.crate, .free) {
+  color: transparent;
+  user-select: none;
+}
+.free {
+  gap: 18px;
+}
+.free p {
+  font: 47px/1.02 var(--font-display);
+}
+/* Stamped on, once it is down. */
+.stamp {
+  user-select: none;
+  padding: 11px 26px 13px;
+  border-radius: 9px;
+  color: inherit;
+  font: 37px/1 var(--font-display);
+  text-decoration: none;
+}
+.free:not([data-landed]) .stamp {
+  pointer-events: none;
+}
+
+/* ————— the roof ————— */
+
+/* It stays where it is while the camera comes down to it. */
+.night::after {
+  display: block;
+  height: 120lvh;
+  content: "";
+}
+/* The television is where the page ends. It only looks as if it was somewhere before that. */
+#playground {
+  position: absolute;
+  bottom: 0;
+}
+.roof {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 600px;
+  overflow: clip;
+  /* Over the button that lies on the cat, but only where there is something. */
+  z-index: 2;
+  pointer-events: none;
+}
+.roof > :not(.lands) {
+  pointer-events: auto;
+}
+.roof .site-footer {
+  position: absolute;
+  inset: auto var(--edge) max(16px, env(safe-area-inset-bottom));
+  max-width: none;
+  color: #efecf9;
+  font-size: 14px;
+}
+.roof .site-footer p {
+  display: inline;
+}
+.roof .site-footer p + p {
+  margin-left: 0.3em;
+}
+
+/* The page fits on the television: where the glass, the dial and the button are on the model is where they are here, too (`makes` in television.ts). */
+.tv {
+  --wide: min(80svh, 52vw, 800px);
+  --tube: max(17px, calc(var(--wide) * 0.0319));
+  --font-mono: var(--font-tube), monospace;
+  /* This type comes in one weight, and the browser would make up another. */
+  font-synthesis: none;
+  --color-paper: transparent;
+  --color-ink: #f4f1e4;
+  --color-soft: #a7b6e8;
+  --color-line: #8fa0d655;
+  --code-word: #ff8f6e;
+  --code-text: #ffd98f;
+  --code-number: #8fdcff;
+  --code-pick: #3c4a9a;
+  position: absolute;
+  bottom: max(9.5svh, 64px);
+  left: max(var(--edge), 6.4vw);
+  width: var(--wide);
+  aspect-ratio: 1 / 0.7613;
+  color: var(--color-ink);
+}
+.tv-glass {
+  position: absolute;
+  inset: 13.1% 30.2% 27% 9.9%;
+  overflow: hidden;
+  /* A tube bulges, so its corners are round. */
+  border-radius: 6.2% / 8%;
+  font: var(--tube) / 1.1 var(--font-mono);
+}
+.tv-picture {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  text-shadow: 0 0 9px color-mix(in srgb, currentColor 55%, transparent);
+}
+/* The lines of the picture go over the words as well, or the words would be in front of the glass. */
+.tv-glass::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: repeating-linear-gradient(#0000 0 2px, #02041030 2px 3px), radial-gradient(120% 120% at 50% 45%, #0000 62%, #01020a99);
+  content: "";
+  pointer-events: none;
+}
+.tv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.35em 1em 0 0.85em;
+}
+.tv .play-state {
+  color: var(--color-soft);
+  font-size: inherit;
+}
+.tv-code {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding-left: 0.5em;
+}
+.tv-code .cm-editor {
+  --editor-size: var(--tube);
+  height: 100%;
+}
+.tv .cm-scroller {
+  font-family: inherit;
+  line-height: 1.09;
+}
+.tv .cm-gutters {
+  background: none;
+}
+.tv :is(.tok-keyword, .tok-atom) {
+  font-weight: 400;
+}
+.tv .cm-cursor {
+  width: 0.4em;
+  border: 0;
+  background: var(--color-ink);
+  opacity: 0.75;
+}
+/* A program prints in a block of its own along the bottom, the way words were put on a picture. */
+.tv .play-log {
+  flex: none;
+  max-height: 48%;
+  min-height: 0;
+  padding: 0.35em 1.2em 0.5em;
+  background: #2438a066;
+  font-size: inherit;
+}
+.tv .play-log pre,
+.tv .play-log p {
+  color: inherit;
+  font-family: inherit;
+  line-height: 1.05;
+}
+.tv .play-log .diagnostic pre:first-child {
+  color: var(--code-word);
+  font-weight: 400;
+}
+.tv .play-log .diagnostic pre + pre {
+  color: #c3cdf2;
+}
+.tv .play-log[data-empty] {
+  display: none;
+}
+/* What is under it fades, or it would cut a line in half. */
+.tv-code:has(+ .play-log:not([data-empty])) {
+  mask: linear-gradient(#000 calc(100% - 1.1em), #0000);
+}
+/* It loses the picture for a moment when it is turned to something else. */
+.tv-picture[data-tune="a"] {
+  animation: tune-a 340ms steps(5);
+}
+.tv-picture[data-tune="b"] {
+  animation: tune-b 340ms steps(5);
+}
+@keyframes tune-a {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes tune-b {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.tv-dial,
+.tv-run {
+  position: absolute;
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.tv-dial {
+  left: 85.35%;
+  top: 25.4%;
+  width: 13.4%;
+  touch-action: none;
+}
+.tv-run {
+  left: 85.35%;
+  top: 48%;
+  width: 10.6%;
+  color: #fff3e2;
+  font: calc(var(--wide) * 0.0345) / 1 var(--font-display);
+  text-shadow: 0 0 12px #ffb08a;
+  transition: scale 90ms ease-out;
+}
+.tv-run:active,
+.tv-run[data-running="true"] {
+  scale: 0.95;
+}
+.tv-run:disabled {
+  opacity: 0.4;
+}
+/* Printed on the front of it. */
+.tv-word,
+.tv-maker {
+  user-select: none;
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.tv-word {
+  left: 85.35%;
+  top: 37.1%;
+  color: #24161c;
+  font: 700 calc(var(--wide) * 0.0178) / 1 var(--font-body);
+}
+.tv-maker {
+  left: 85.35%;
+  top: 9.2%;
+  color: #d9cdbf;
+  font: calc(var(--wide) * 0.029) / 1 var(--font-display);
+}
+/* It comes on when there is somebody to look at it. */
+.roof > .tv {
+  transition: opacity 260ms;
+}
+[data-sky="on"] .roof:not([data-on]) > .tv {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Where the box comes down, and how wide it is. */
+.lands {
+  position: absolute;
+  bottom: max(12svh, 84px);
+  left: 63.5%;
+  width: min(23vw, 36svh, 340px);
+  aspect-ratio: 1.5 / 1.26;
+}
+
+@media (max-aspect-ratio: 1) {
+  .roof {
+    --wide: min(120vw, 640px);
+    height: auto;
+    min-height: 0;
+    padding-top: max(66svh, 430px);
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+  .lands {
+    top: calc(max(66svh, 430px) - 34px - min(50vw, 26svh) * 0.84);
+    bottom: auto;
+    left: calc(50% - min(25vw, 13svh));
+    width: min(50vw, 26svh);
+  }
+  /* The box is small here, and a thumb isn't. */
+  .free {
+    gap: 12px;
+  }
+  .stamp {
+    padding: 19px 30px 22px;
+    font-size: 46px;
+  }
+  /* The same television with its controls underneath, where there is room for them. */
+  .tv {
+    --wide: min(110vw, 600px);
+    --tube: max(17px, calc(var(--wide) * 0.0513));
+    position: relative;
+    left: calc(50% - var(--wide) / 2);
+    bottom: auto;
+    aspect-ratio: 1 / 1.374;
+  }
+  .tv-glass {
+    inset: 7.5% 9.7% 39.8% 10.1%;
+  }
+  .tv-top {
+    padding-inline: 0.6em 0.8em;
+  }
+  .tv-code {
+    padding-left: 0.1em;
+  }
+  .tv-dial {
+    left: 18.2%;
+    top: 77.3%;
+    width: 22.6%;
+  }
+  .tv-run {
+    left: 80%;
+    top: 79.1%;
+    width: 23%;
+    font-size: calc(var(--wide) * 0.074);
+  }
+  .tv-word {
+    left: 18.2%;
+    top: 88.3%;
+    font-size: calc(var(--wide) * 0.0335);
+  }
+  .tv-maker {
+    left: 47.6%;
+    top: 71.3%;
+    font-size: calc(var(--wide) * 0.036);
+  }
+  .roof .site-footer {
+    position: static;
+    padding: 18px var(--edge) 0;
+  }
+}
+
+/* A phone on its side. */
+@media (min-aspect-ratio: 1) and (max-height: 520px) {
+  .let-go {
+    top: calc(100svh - 47px);
+    height: 46px;
+  }
+  .roof {
+    min-height: 640px;
+  }
+  .tv {
+    --wide: min(58vw, 560px);
+    left: 4vw;
+  }
+}
+
+/* ————— without the sky ————— */
+
+[data-sky="off"] .fall section[data-scene] {
+  height: auto;
+  padding: 10svh var(--edge);
+}
+[data-sky="off"] .dawn {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 32px;
+  min-height: 100svh;
+  text-align: center;
+}
+[data-sky="off"] .let-go {
+  display: none;
+}
+[data-sky="off"] .words dl {
+  position: static;
+  display: grid;
+  gap: 20px;
+  width: min(640px, 100%);
+  height: auto;
+  clip-path: none;
+  margin: 0 auto;
+  padding: 40px 20px;
+  background: var(--cloud);
+  color: var(--color-ink);
+  font: clamp(30px, 7vw, 64px)/1.1 var(--font-display);
+  text-align: center;
+}
+[data-sky="off"] .words dd {
+  color: var(--code-word);
+}
+[data-sky="off"] .lands {
+  display: grid;
+  justify-items: center;
+}
+[data-sky="off"] .roof .site-footer {
+  padding: 16px 20px;
+  background: #1b2137;
+}
+[data-sky="off"] .packages ul {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 20px;
+}
+[data-sky="off"] :is(.crate, .free) {
+  width: 300px;
+  padding: 34px 20px;
+  background: #d29a63;
+}
+[data-sky="off"] .night::after {
+  content: none;
+}
+[data-sky="off"] .roof {
+  position: static;
+  display: grid;
+  justify-items: center;
+  gap: 32px;
+  height: auto;
+  padding: 0;
+  text-align: center;
+}
+[data-sky="off"] .roof > * {
+  position: static;
+  width: min(640px, 100%);
+  height: auto;
+}
+[data-sky="off"] .tv {
+  aspect-ratio: auto;
+  padding: 12px;
+  background: #1b2137;
+  text-align: left;
+}
+[data-sky="off"] .tv > * {
+  position: static;
+  translate: none;
+}
+[data-sky="off"] .tv .tv-glass {
+  position: relative;
+  inset: auto;
+  border-radius: 0;
+}
+[data-sky="off"] .tv-glass::after {
+  display: none;
+}
+[data-sky="off"] .tv-code {
+  height: 260px;
+}
+[data-sky="off"] :is(.tv-dial, .tv-word, .tv-maker) {
+  display: none;
+}
+[data-sky="off"] .tv-run {
+  width: auto;
+  margin-top: 12px;
+  padding: 12px 24px;
+  border-radius: 9px;
+  background: var(--color-key);
+  aspect-ratio: auto;
+  font-size: 19px;
+}
+[data-sky="off"] .stamp {
+  background: var(--color-key);
+  color: #fff;
+}

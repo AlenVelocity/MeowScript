@@ -1,0 +1,318 @@
+/* Reading here is being inside the cloud. Its edge is on the right, with a strip of the fall showing past it,
+   and it is lit by whatever part of the sky you have read down to. */
+.docs {
+  position: relative;
+  display: grid;
+  grid-template: auto 1fr / 210px minmax(0, 720px);
+  justify-content: center;
+  gap: 0 64px;
+  margin-right: var(--strip);
+  padding: 104px var(--edge) 150px;
+}
+:root:has(.docs) {
+  --strip: clamp(240px, 23vw, 380px);
+}
+body:has(.docs) {
+  background: var(--cloud);
+  transition: background-color 700ms, color 700ms;
+}
+body:has(.docs) .sky {
+  left: auto;
+  right: 0;
+  z-index: 0;
+  width: calc(var(--strip) + 60px);
+}
+body:has(.docs) .site-header {
+  --sky-text: var(--color-ink);
+  right: calc(var(--strip) + 40px);
+}
+/* The same bank as the one at the foot of the screen, on its side. */
+.docs-edge {
+  --edge-size: max(100lvh, 1300px) auto;
+  position: fixed;
+  inset: 0 auto auto calc(100vw - var(--strip) + 74px);
+  z-index: 1;
+  width: 100lvh;
+  height: 190px;
+  transform: rotate(90deg);
+  transform-origin: 0 0;
+}
+.docs-edge b {
+  inset: 74px 0 0;
+}
+/* On top of the cloud, not in it. */
+.docs > :is(nav, h1, .docs-body) {
+  position: relative;
+  z-index: 2;
+}
+.docs > nav {
+  grid-area: 1 / 1 / span 2;
+}
+.docs > :is(h1, .docs-body) {
+  grid-column: -2;
+}
+
+.docs h1 {
+  margin-bottom: 20px;
+  font: clamp(52px, 6vw, 84px) / 1 var(--font-display);
+}
+.docs h1 span {
+  color: var(--color-soft);
+  font-size: 0.42em;
+}
+
+.toc > ul {
+  margin-left: -20px;
+  padding-left: 20px;
+}
+.toc ul {
+  position: sticky;
+  top: 28px;
+  max-height: calc(100dvh - 56px);
+  overflow-y: auto;
+  font-size: 15.5px;
+}
+.toc ul ul {
+  position: static;
+  max-height: none;
+}
+.toc a {
+  display: block;
+  padding: 5px 10px;
+  margin-left: -10px;
+  border-radius: 8px;
+  color: var(--color-soft);
+  text-decoration: none;
+}
+.toc a:hover {
+  color: var(--color-ink);
+}
+.toc a[aria-current] {
+  color: var(--color-ink);
+  font-weight: 700;
+}
+/* A bit of the same stuff as the letters. */
+.toc a[aria-current]::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin: 0 8px 2px -17px;
+  border-radius: 50%;
+  background: var(--color-coral);
+}
+.toc-parts {
+  padding: 2px 0 6px 14px;
+}
+.toc .toc-parts a {
+  padding-block: 3px;
+  font-size: 14.5px;
+}
+
+.docs-text > * + *,
+.docs-text section > * + * {
+  margin-top: 18px;
+}
+.docs-text h2 {
+  margin-top: 88px;
+  scroll-margin-top: 32px;
+  font: clamp(36px, 3.6vw, 48px) / 1.08 var(--font-display);
+}
+.docs-text h3 {
+  margin-top: 40px;
+  scroll-margin-top: 28px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.docs-text ul {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+.docs-text li + li {
+  margin-top: 6px;
+}
+.docs-text :not(pre) > code {
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+/* Too long for one line of a phone. */
+.docs-text :not(pre) > code[data-long] {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+@media (max-width: 359px) {
+  .docs-text :not(pre) > code {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+.docs-text :not(pre, h3, a) > code {
+  padding: 0.12em 0.34em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+
+/* Pressed into the cloud, so there is no edge to draw. */
+.listing {
+  position: relative;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+.listing pre {
+  overflow-x: auto;
+  padding: 16px 20px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.listing[data-try="true"] pre {
+  padding-bottom: 0;
+}
+/* The corner of the listing, and not something lying on it. */
+.listing .key {
+  display: flex;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 20px 1px;
+  border-radius: 12px 0;
+  background: color-mix(in srgb, var(--code-word) 9%, transparent);
+  color: var(--code-word);
+}
+@media (hover: hover) {
+  .listing .key:hover {
+    background: var(--code-word);
+    color: var(--cloud);
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+.docs-text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15.5px;
+}
+.docs-text th {
+  text-align: left;
+  font-weight: 600;
+}
+.docs-text th,
+.docs-text td {
+  padding: 9px 20px 9px 0;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+.docs .site-footer {
+  margin-top: 96px;
+  color: var(--color-soft);
+}
+
+/* ————— credits ————— */
+
+.credits {
+  grid-template-columns: minmax(0, 720px);
+}
+.docs-body {
+  min-width: 0;
+}
+.works {
+  margin-top: 22px;
+  border-top: 1px solid var(--color-line);
+}
+.docs-text .works {
+  padding: 0;
+  list-style: none;
+}
+.docs-text .works li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.72fr) 86px;
+  gap: 2px 20px;
+  align-items: baseline;
+  margin: 0;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+.works li > :first-child {
+  font-weight: 600;
+}
+.works li > :last-child {
+  color: var(--color-soft);
+  font-size: 14.5px;
+  text-align: right;
+}
+@media (max-width: 519px) {
+  .docs-text .works li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .works li > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1199px) {
+  .docs {
+    grid-template-columns: minmax(0, 720px);
+  }
+  .toc {
+    display: none;
+  }
+}
+
+/* No room for a strip, so the sky is above the page and the cloud comes up over it. */
+@media (max-width: 799px) {
+  .docs {
+    margin: 62svh 0 0;
+    padding: 20px var(--edge) 120px;
+    background: var(--cloud);
+    transition: background-color 700ms;
+  }
+  .docs-edge {
+    --edge-size: max(100vw, 900px) auto;
+    position: absolute;
+    inset: -84px 0 auto;
+    z-index: -1;
+    width: auto;
+    height: 180px;
+    transform: none;
+  }
+  body:has(.docs) {
+    background: none;
+  }
+  body:has(.docs) .sky {
+    left: 0;
+    z-index: -1;
+    width: 100%;
+  }
+  body:has(.docs) .site-header {
+    --sky-text: #fff;
+    right: 0;
+  }
+  .toc {
+    display: block;
+  }
+  .toc ul {
+    position: static;
+    max-height: none;
+    columns: 2;
+  }
+  .toc ul ul {
+    display: none;
+  }
+  .docs > nav {
+    grid-area: auto;
+    margin-bottom: 26px;
+  }
+  .docs h1 {
+    margin-bottom: 12px;
+  }
+  .toc a[aria-current] {
+    color: var(--color-soft);
+    font-weight: inherit;
+  }
+  .toc a[aria-current]::before {
+    display: none;
+  }
+}
