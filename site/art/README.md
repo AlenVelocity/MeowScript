@@ -103,7 +103,17 @@ b blender/cat_paint.py -- build ../public/fall cat-colours.blend
 
 `cat-colours.blend` has the colours the cat has now. To try others, open it, change the swatches in the Material tab, save it, and paint again.
 
-The coat, nose and ears come across. The eyes and eyelids are drawn by `src/fall/cat-model.ts`, so those colours have to be copied by hand. `blender/cat_colours.py` makes the file again from nothing.
+The coat, nose and ears come across. So does the inside of the mouth: `cat_build.py` marks which points are in there, so that the page can darken it as it opens, and moves the lips a little so that they shut. The eyes and eyelids are drawn by `src/fall/cat-model.ts`, so those colours have to be copied by hand. `blender/cat_colours.py` makes the file again from nothing.
+
+The cat that falls while the page is loading is `far.webp`: twelve pictures of the finished cat, a whole turn, side by side. They were taken with the site's own code (`cat-model.ts` and `coat.ts`, in the light of the dawn sky), 128 pixels each, so if the coat changes a lot, take them again.
+
+## The cat's voice
+
+```sh
+sh sounds.sh ../public/sound
+```
+
+That fetches seven recordings from Freesound, all of them CC0, and cuts each to the good part. It needs `ffmpeg`. If you change one, change its credit too.
 
 ## The letters
 

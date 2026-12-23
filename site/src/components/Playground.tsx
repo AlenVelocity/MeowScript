@@ -1,22 +1,41 @@
 "use client";
 
-import { useEffect, useRef, type Ref } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { tellSky } from "@/lib/sky";
 import type { Playground } from "@/lib/use-playground";
-import { Editor } from "./Editor";
+
+const Editor = dynamic(() => import("./Editor").then((made) => made.Editor), { ssr: false });
 
 // The parts of a playground. The television on the roof and the one in the docs are both made of these.
 
+/** Whether the sky has got what it needed. An editor is a lot of code, and it can wait for a cat. */
+function useSettled() {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement, look = () => root.dataset.sky && setSettled(true);
+    const watch = new MutationObserver(look), late = window.setTimeout(() => setSettled(true), 10_000);
+    watch.observe(root, { attributeFilter: ["data-sky"] });
+    look();
+    return () => {
+      watch.disconnect();
+      window.clearTimeout(late);
+    };
+  }, []);
+  return settled;
+}
+
 export function Code({ play }: { play: Playground }) {
+  const settled = useSettled();
   return (
     <>
-      <Editor
+      {settled && <Editor
         value={play.source}
         onChange={play.edit}
         onRun={() => (play.running ? play.stop() : play.start(play.source))}
         onCaret={(x, y) => tellSky({ type: "typing", x, y })}
         describedBy="editor-help"
-      />
+      />}
       <p id="editor-help" className="sr-only">
         Once you have typed something, Tab indents. Press Escape, then Tab, to leave the editor. Control or Command and Enter runs the program.
       </p>

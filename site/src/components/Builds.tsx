@@ -17,7 +17,7 @@ export interface System {
 
 /** Every build, with the one for this computer on top. */
 export function Builds({ systems }: { systems: System[] }) {
-  const [mine, setMine] = useState<BuildId | null>(null);
+  const [mine, setMine] = useState<BuildId | null | undefined>();
   useEffect(() => {
     let live = true;
     void guessBuild().then((id) => live && setMine(id));
@@ -31,7 +31,7 @@ export function Builds({ systems }: { systems: System[] }) {
 
   return (
     <div className="builds">
-      <div className="builds-mine">
+      <div className={mine === undefined ? "builds-mine builds-wait" : "builds-mine"}>
         {best ? (
           <>
             <a href={best.href} className="key key-big">

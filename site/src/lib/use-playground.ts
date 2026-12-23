@@ -3,13 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { examples } from "@/generated/examples";
 import { badFood } from "./bad-food";
+import { hear, type Heard } from "./ears";
 import { first } from "./first";
 import { tellSky } from "./sky";
 import { useMeowScript, type MeowEvent } from "./use-meowscript";
 import { voice } from "./voice";
 
-/** How often the big letters may change while a program is printing. */
-const REWRITE_EVERY = 900;
+/** How long each thing a program prints stays up before the next, and how many it can be behind. The rest is only on the television. */
+const BEAT = 850;
+const BEHIND = 6;
+/** Long enough for a cat to look up. */
+const NOTICE = 260;
 const LONGEST = 46;
 const shorten = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONGEST).replace(/\s+\S*$/, "")}…` : text);
 
@@ -29,25 +33,37 @@ export function usePlayground() {
   const [turns, setTurns] = useState(0);
   const [queued, setQueued] = useState(false);
   const waiting = useRef<string | null>(null);
-  const said = useRef({ timer: 0, at: 0, next: "", printed: 0 });
+  /** What the sign and the cat still have to get through, one thing at a time. */
+  const show = useRef<{ timer: number; free: number; queue: (Heard | { until: number })[]; printed: number }>({ timer: 0, free: 0, queue: [], printed: 0 });
 
-  /** If lines come too fast to read, only the latest is written. */
-  const say = useCallback((text: string) => {
-    const s = said.current;
-    s.next = shorten(text);
-    const write = () => {
-      s.timer = 0;
-      s.at = performance.now();
-      tellSky({ type: "say", text: s.next });
-    };
+  const go = useCallback(function go() {
+    const s = show.current;
     if (s.timer) return;
-    const wait = REWRITE_EVERY - (performance.now() - s.at);
-    if (wait <= 0) write();
-    else s.timer = window.setTimeout(write, wait);
+    const wait = s.free - performance.now();
+    if (wait > 0) {
+      s.timer = window.setTimeout(() => {
+        s.timer = 0;
+        go();
+      }, wait);
+      return;
+    }
+    const next = s.queue.shift();
+    if (!next) return;
+    if ("until" in next) tellSky({ type: "nap", until: next.until });
+    else {
+      s.free = performance.now() + BEAT;
+      tellSky({ type: "say", ...next, text: shorten(next.text) });
+      if (next.loud) voice.meow();
+      else voice.purr();
+    }
+    go();
   }, []);
   const hush = useCallback(() => {
-    window.clearTimeout(said.current.timer);
-    said.current.timer = 0;
+    const s = show.current;
+    window.clearTimeout(s.timer);
+    s.timer = s.free = 0;
+    s.queue = [];
+    voice.quiet();
   }, []);
   useEffect(() => hush, [hush]);
 
@@ -55,14 +71,18 @@ export function usePlayground() {
     (event: MeowEvent) => {
       switch (event.type) {
         case "lines": {
-          said.current.printed += event.lines.length;
-          const last = event.lines.findLast((line) => line.trim() !== "");
-          if (last) say(last.replace(/^Meow! (?=.)/, ""));
-          if (event.lines.some((line) => line.startsWith("Meow!"))) voice.meow();
+          const s = show.current;
+          s.printed += event.lines.length;
+          s.queue = [...s.queue, ...event.lines.slice(-BEHIND * 4).filter((line) => line.trim() !== "").map(hear)].slice(-BEHIND);
+          go();
           break;
         }
+        case "nap":
+          show.current.queue.push({ until: performance.now() + event.millis });
+          go();
+          break;
         case "done":
-          tellSky({ type: "done", quiet: said.current.printed === 0 });
+          tellSky({ type: "done", quiet: show.current.printed === 0 });
           break;
         case "error":
           hush();
@@ -75,7 +95,7 @@ export function usePlayground() {
           break;
       }
     },
-    [say, hush],
+    [go, hush],
   );
 
   const { status, lines, lastRunMillis, fatal, run, stop, clear } = useMeowScript(onEvent);
@@ -84,7 +104,9 @@ export function usePlayground() {
 
   const start = useCallback(
     (code: string) => {
-      said.current.printed = 0;
+      hush();
+      show.current.printed = 0;
+      show.current.free = performance.now() + NOTICE;
       if (!run(code)) {
         // Still loading. It goes as soon as it can.
         waiting.current = code;
@@ -95,7 +117,7 @@ export function usePlayground() {
       setQueued(false);
       tellSky({ type: "start" });
     },
-    [run],
+    [run, hush],
   );
   useEffect(() => {
     if (status === "ready" && waiting.current !== null) start(waiting.current);
@@ -109,7 +131,10 @@ export function usePlayground() {
   /** The next one, or the one before. After the last comes the first. */
   const turn = (by: number) => pick(every[now < 0 ? 0 : (now + by + every.length) % every.length].id);
   const edit = (code: string) => {
-    if (code !== source) tellSky({ type: "edited" });
+    if (code !== source) {
+      if (!running) hush();
+      tellSky({ type: "edited" });
+    }
     kept = code;
     setSource(code);
   };
@@ -117,6 +142,7 @@ export function usePlayground() {
     const program = every.find((p) => p.id === id);
     if (!program) return;
     if (running) stop();
+    hush();
     tune(id);
     setTurns((n) => n + 1);
     clear();

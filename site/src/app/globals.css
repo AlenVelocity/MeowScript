@@ -24,6 +24,18 @@
   --font-sans: var(--font-body);
 }
 
+/* These are declared as colours so that they can change slowly. */
+@property --cloud { syntax: "<color>"; inherits: true; initial-value: #ffefe6; }
+@property --cloud-shade { syntax: "<color>"; inherits: true; initial-value: #a9b6e2; }
+@property --cloud-rim { syntax: "<color>"; inherits: true; initial-value: #ffc08f; }
+@property --color-ink { syntax: "<color>"; inherits: true; initial-value: #1b1638; }
+@property --color-soft { syntax: "<color>"; inherits: true; initial-value: #5d5478; }
+@property --color-line { syntax: "<color>"; inherits: true; initial-value: #1b163826; }
+@property --code-word { syntax: "<color>"; inherits: true; initial-value: #ae2b0a; }
+@property --code-text { syntax: "<color>"; inherits: true; initial-value: #7a4a00; }
+@property --code-number { syntax: "<color>"; inherits: true; initial-value: #1c5ea8; }
+@property --code-pick { syntax: "<color>"; inherits: true; initial-value: #ffd3c4; }
+
 @layer base {
   :root {
     --edge: clamp(16px, 3.4vw, 56px);
@@ -112,6 +124,14 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+  }
+  /* Where the page is made of the same cloud as the edge of it, all of it changes at once and at the same speed. Anything that
+     has a transition of its own to one of these runs behind, and there is a line between the two. */
+  :root:has(.docs) {
+    /* What is written on it changes over half way, or for a moment it would be grey on grey. */
+    transition:
+      --cloud 450ms linear, --cloud-shade 450ms linear, --cloud-rim 450ms linear,
+      --color-ink 450ms steps(2, jump-none), --color-soft 450ms steps(2, jump-none), --color-line 450ms steps(2, jump-none), --code-word 450ms steps(2, jump-none), --code-text 450ms steps(2, jump-none), --code-number 450ms steps(2, jump-none), --code-pick 450ms steps(2, jump-none);
   }
   /* The last of the roof, and not the sky over it. */
   html[data-low]:has([data-act="roof"], [data-act="trip"]) {
@@ -229,6 +249,44 @@
 }
 .sky[data-state="on"] canvas {
   opacity: 1;
+}
+
+/* Until there is a real one: the same cat, a long way off, getting nearer. Nobody sees it if that doesn't take long, and it
+   goes on falling when the real one comes. */
+.sky::before {
+  position: absolute;
+  top: 26%;
+  left: calc(50% - 40px);
+  width: 80px;
+  height: 80px;
+  background: url("/fall/far.webp") 0 0 / 1200% 100%;
+  content: "";
+  animation: tumble 1.3s steps(12, jump-none) infinite, nearer 9s cubic-bezier(0.1, 0.6, 0.3, 1) both, late 400ms 500ms backwards;
+}
+/* The sign is there on that page. */
+:root:has([data-act="roof"]) .sky::before {
+  top: 44%;
+}
+.sky:not([data-state="waiting"])::before {
+  translate: 0 70vh;
+  opacity: 0;
+  transition: translate 450ms ease-in, opacity 200ms 200ms, visibility 0s 450ms;
+  visibility: hidden;
+}
+@keyframes tumble {
+  to {
+    background-position: 100% 0;
+  }
+}
+@keyframes nearer {
+  from {
+    scale: 0.35;
+  }
+}
+@media (scripting: none) {
+  .sky::before {
+    display: none;
+  }
 }
 
 .sky[data-state="off"] {
@@ -384,8 +442,9 @@
 .ask:hover {
   text-decoration: none;
 }
-[data-sky="on"] .ask {
+:root:has(.sky[data-state="on"]) .ask {
   color: transparent;
+  transition: color 200ms;
 }
 
 /* ————— labels —————
@@ -657,7 +716,6 @@
   inset: 0;
   background: var(--cloud-shade);
   mask: url("/fall/bank-solid.webp") 50% 0 / var(--edge-size, max(100vw, 1500px) auto) no-repeat;
-  transition: background-color 500ms;
 }
 .bank i:nth-child(2) {
   background: var(--cloud);
@@ -712,7 +770,6 @@
 }
 .dock .cm-gutters {
   background: var(--cloud);
-  transition: background-color 700ms;
 }
 .dock-bar {
   position: relative;
@@ -808,16 +865,38 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-/* If it takes a while to load, there is a plain one meanwhile. */
-:root:not([data-sky]) .sign {
-  inset: 18svh 0 auto;
+/* Until then there is a plain one, in the same place and as big, or it would jump. How far down is where the feet of it are. */
+:root:not([data-sky]) :is(.dawn, .download) > .sign {
+  --big: 15.4vw;
+  --row: var(--big);
+  --feet: 80svh;
+  inset: calc(var(--feet) - var(--row) * (var(--rows, 1) - 0.5) - var(--big) * 0.43) 0 auto;
   width: auto;
   height: auto;
+  overflow: visible;
   clip-path: none;
   color: var(--color-coral);
-  font: min(150px, 15vw)/1 var(--font-display);
+  font: var(--big) / var(--row) var(--font-display);
   text-align: center;
-  animation: late 500ms 1.2s backwards;
+  animation: late 500ms 500ms backwards;
+}
+:root:not([data-sky]) .download > .sign {
+  --big: min(21.4svh, 19.2vw);
+  --feet: 32svh;
+}
+@media (orientation: portrait) {
+  :root:not([data-sky]) .dawn > .sign {
+    --big: 31.5vw;
+    --row: 26.5vw;
+    --rows: 2;
+    --feet: 75.8svh;
+  }
+  :root:not([data-sky]) .dawn > .sign span {
+    display: block;
+  }
+  :root:not([data-sky]) .download > .sign {
+    --feet: 35svh;
+  }
 }
 @keyframes late {
   from {

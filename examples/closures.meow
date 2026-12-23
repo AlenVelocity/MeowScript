@@ -1,17 +1,22 @@
-// Pawctions remember the scope they were born in.
-pawction make_counter(name) {
+// Pawctions remember the scope they were born in. So do cats.
+pawction petting(name, limit) {
     scratch count = 0;
     tail pawction() {
-        amew count = count + 1;
-        meow(name, "has been petted", count, "times");
-        tail count;
+        amew count += 1;
+        purrhaps count > limit {
+            meow(name, "bites. That was number", count);
+        } meowtually {
+            purr(name, "purrs.", count, "of", limit);
+        }
     };
 }
 
-scratch pet_tom = make_counter("Tom");
-scratch pet_luna = make_counter("Luna");
+scratch pet_tom = petting("Tom", 3);
+scratch pet_luna = petting("Luna", 1);
 
 pet_tom();
-pet_tom();
 pet_luna();
+pet_luna();
+pet_tom();
+pet_tom();
 pet_tom();

@@ -1,3 +1,4 @@
+import { getPicture } from "@/lib/early";
 import { BackSide, BufferAttribute, BufferGeometry, Color, LinearMipmapLinearFilter, Mesh, ShaderMaterial, SRGBColorSpace, Texture, Vector3, Vector4 } from "three";
 import { light } from "./light";
 
@@ -118,9 +119,7 @@ export class Dome {
 }
 
 export async function loadTexture(url: string, colour = true): Promise<Texture> {
-  const image = new Image();
-  image.decoding = "async";
-  image.src = url;
+  const image = getPicture(url);
   await image.decode();
   const texture = new Texture(image);
   if (colour) texture.colorSpace = SRGBColorSpace;

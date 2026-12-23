@@ -1,17 +1,21 @@
 "use client";
 
 import { VT323 } from "next/font/google";
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { backToRest } from "@/lib/rest";
 import { usePlayground, type Playground } from "@/lib/use-playground";
 import { Code, Log, RunKey, State } from "./Playground";
 import { Programs } from "./Programs";
 
 /** What a television writes with. */
-const tube = VT323({ subsets: ["latin"], weight: "400", variable: "--font-tube", display: "swap" });
+const tube = VT323({ subsets: ["latin"], weight: "400", variable: "--font-tube", display: "swap", preload: false, adjustFontFallback: false });
 
 /** The playground, on a television that somebody left on the roof. What it prints also goes on the sign across the street. */
 export function Television() {
-  const play = usePlayground();
+  const play = usePlayground(), { running } = play;
+  useEffect(() => {
+    if (running) backToRest();
+  }, [running]);
   return (
     <section aria-label="Playground" className={`tv ${tube.variable}`} data-tv data-channel={play.channel} data-running={play.running}>
       <div className="tv-glass">

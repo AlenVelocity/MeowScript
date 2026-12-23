@@ -1,11 +1,18 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
+import { EYE } from "./boxes";
 import type { Act, Fall, Section } from "./fall";
+import { Landing } from "./landing";
 import type { SceneName } from "./scenes";
 import { Way } from "./way";
 
+const { clamp, lerp, smoothstep } = MathUtils;
 const all: SceneName[] = ["dawn", "sky", "dusk", "night"];
+/** How far away the cat is while there is nothing under it. */
+const NEAR = 7.5;
+/** How far down the screen it lands. */
+const FLOOR = 0.82;
 
-/** Something long to read, with the fall going past the edge of it. It goes as far as you have read. */
+/** Something long to read, with the fall going past the edge of it. It goes as far as you have read, and there is a roof at the end. */
 export class Beside implements Act {
   private long = 1;
   /** How much of the left of the sky is behind the edge of the page. */
@@ -14,10 +21,26 @@ export class Beside implements Act {
     { at: 0, x: 0.5, y: 0.2, pose: "spread", heading: -0.6, tilt: 0.6, roll: 0.2 },
     { at: 0.2, x: 0.5, y: 0.34, pose: "reach", heading: -0.3, tilt: 0.7, roll: 0.4 },
     { at: 0.4, x: 0.5, y: 0.44, pose: "loll", heading: -0.4, tilt: 0.1, roll: 2.9 },
-    { at: 0.6, x: 0.5, y: 0.52, pose: "loll", heading: -0.1, tilt: 0.2, roll: 3.6 },
-    { at: 0.8, x: 0.5, y: 0.6, pose: "spread", heading: -0.5, tilt: 0.4, roll: 6.4 },
-    { at: 1, x: 0.5, y: 0.7, pose: "spread", heading: -0.75, tilt: 0, roll: 6.6 },
+    { at: 0.6, x: 0.5, y: 0.5, pose: "loll", heading: -0.1, tilt: 0.2, roll: 3.6 },
+    { at: 0.8, x: 0.5, y: 0.46, pose: "spread", heading: -0.5, tilt: 0.4, roll: 6.4 },
+    { at: 1, x: 0.5, y: 0.4, pose: "reach", heading: -0.42, tilt: 0.15, roll: 6.28 },
   ]);
+  private readonly landing = new Landing();
+  /** Whether it is on its way down to the roof, or on it. */
+  private home = false;
+  /** Where that left it, and how much of the way back up from there is still to go. */
+  private low = 0;
+  private behind = 0;
+  private left = 0;
+  private readonly ray = new Vector3();
+
+  constructor(private readonly fall: Fall) {
+    fall.stage.scene.add(this.landing.shade);
+  }
+
+  set onLand(tell: () => void) {
+    this.landing.onLand = tell;
+  }
 
   sections(): Section[] {
     return all.map((name, i) => ({ name, from: i ? (this.long * i) / 4 : -1 }));
@@ -40,18 +63,47 @@ export class Beside implements Act {
     letters.write(text, (stage.width - this.edge) * k * 0.88, 13, 4, now, quick);
   }
 
-  step(fall: Fall, _dt: number, t: number) {
-    const { cat, stage } = fall, { width, height } = stage, read = MathUtils.clamp(fall.flow / this.long, 0, 1), sway = fall.still ? 0 : 1;
+  step(fall: Fall, dt: number, t: number) {
+    const { cat, stage } = fall, { width, height } = stage, read = clamp(fall.flow / this.long, 0, 1), sway = fall.still ? 0 : 1;
+    // How much there is to go, in screens. A short page has less of everything.
+    const short = Math.min(1, this.long / height / 6), before = this.left;
+    this.left = (this.long - fall.flow) / height / short;
+    const near = 1 - smoothstep(this.left, 0.5, 1.4);
     fall.give = 1 - this.edge / width;
-    fall.look(fall.scene === "night" ? 4 : 0.6, t);
+    fall.look(fall.scene === "night" ? lerp(4, -4, near) : 0.6, t);
     this.way.go(read);
     this.way.hold(cat, 5);
-    const { now } = this.way, whole = this.edge ? (width - this.edge * 0.7) * 0.8 : Math.min(width * 0.62, height * 0.34);
-    cat.size = (whole * fall.unit(7.5)) / 2.9;
-    fall.point(now.x * (width + this.edge), now.y * height, 7.5, cat.at).add(fall.pushed);
+    if (cat.asleep) cat.hold("loll", 2.6);
+
+    // It gets further away on the way to the roof without getting any smaller, so there is nothing to see until it lands.
+    const x = this.way.now.x * (width + this.edge), y = this.way.now.y * height;
+    const down = fall.point(x, FLOOR * height, 1, this.ray).sub(stage.camera.position).y, far = lerp(NEAR, clamp(EYE / Math.max(0.05, -down), 4, 14), near);
+    const whole = this.edge ? (width - this.edge * 0.7) * 0.8 : Math.min(width * 0.62, height * 0.34);
+    cat.size = (whole * fall.unit(far)) / 2.9;
+    fall.point(x, y, far, cat.at).add(fall.pushed);
     cat.at.y += Math.sin(t * 1.15) * 0.07 * sway;
     cat.at.x += Math.sin(t * 0.73) * 0.05 * sway;
+
+    const { landing } = this, home = this.left < (this.home ? 0.75 : 0.45);
+    landing.shade.visible = fall.scene === "night";
+    if (fall.jumping || home !== this.home) {
+      if (home) landing.start(t, fall.jumping && before < 1 ? 0 : Math.max(0.01, landing.over(fall, -EYE) / cat.size));
+      this.behind = fall.jumping ? 0 : this.low - cat.at.y;
+      this.home = home;
+    }
+    if (home) {
+      cat.roll = this.way.now.roll;
+      landing.fall(fall, dt, t);
+      landing.put(fall, -EYE, cat.size, dt, t);
+    } else {
+      this.behind *= Math.exp(-dt * 5);
+      cat.at.y += this.behind;
+      landing.dim(fall, -EYE);
+    }
+    this.low = cat.at.y;
   }
 
-  leave() {}
+  leave() {
+    this.fall.stage.scene.remove(this.landing.shade);
+  }
 }

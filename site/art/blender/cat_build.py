@@ -39,13 +39,25 @@ info = []
 for p in parts[1:]:
     c = np.array([bm.verts[i].co[:] for i in p]); info.append((len(p), c.min(0).round(3).tolist(), c.max(0).round(3).tolist()))
 print('PARTS', info)
-tb = bm.copy(); tb.verts.ensure_lookup_table(); trim = {i for q in parts[1:] if len(q) == 34 for i in q}
+tb = bm.copy(); tb.verts.ensure_lookup_table(); trim = {i for q in parts[1:] if len(q) == 34 for i in q}  # the teeth
 bmesh.ops.delete(tb, geom=[v for v in tb.verts if v.index not in trim], context='VERTS'); bmesh.ops.triangulate(tb, faces=tb.faces); bmesh.ops.recalc_face_normals(tb, faces=tb.faces); tb.normal_update(); tb.verts.index_update()
 trimP = np.array([v.co[:] for v in tb.verts], 'f4'); trimN = np.array([v.normal[:] for v in tb.verts], 'f4'); trimT = np.array([[v.index for v in f.verts] for f in tb.faces], 'i4')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.index not in body], context='VERTS')
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 bmesh.ops.join_triangles(bm, faces=bm.faces, angle_face_threshold=1.0, angle_shape_threshold=1.2, cmp_seam=False, cmp_sharp=False, cmp_uvs=False, cmp_vcols=False, cmp_materials=False)
 print('BODY verts', len(bm.verts), 'faces', len(bm.faces), 'boundary', sum(e.is_boundary for e in bm.edges))
+# The lips are modelled one on top of the other, and smoothing opens a ledge between them. So the chin goes back a little and
+# the two cushions of the muzzle come down over it, which is how a cat keeps its mouth shut.
+jaw = {g.index for g in me.vertex_groups if short(g.name) == 'mouth'}; dl = bm.verts.layers.deform.active
+ins = bm.verts.layers.float.new('inside')
+for v in bm.verts:
+    x, y, z = v.co; ax, w = abs(x), sum(v[dl].get(g, 0) for g in jaw)
+    within = z > .97 and ax < .18 and .28 < y < .372 and (abs(v.normal.y) > .9 or (z < 1.05 and ax < .172))
+    v[ins] = within
+    if within and w < .5 and z > 1.1: v.co.y += .012
+    if w > .3: v.co.z -= .030 * w; v.co.x *= 1 - .10 * w; v.co.y -= .004 * w
+    elif not within and .30 < y < .372 and z > 1.10 and ax < .16: v.co.y -= .030 if ax > .03 else .018; v.co.z += .005
+bm.normal_update()
 nm = bpy.data.meshes.new('body'); bm.to_mesh(nm); ob = bpy.data.objects.new('body', nm); bpy.context.scene.collection.objects.link(ob)
 for g in me.vertex_groups: ob.vertex_groups.new(name=g.name)
 os.makedirs(out, exist_ok=True)
@@ -62,7 +74,9 @@ def dump(level):
         g.sort(key=lambda x: -x[1]); g = g[:4]; s = sum(w for _, w in g) or 1
         if not g: g = [(0, 1.)]; s = 1
         for k, (b, w) in enumerate(g): I[v.index, k] = b; W[v.index, k] = w / s
-    return P, N, T, I, W
-np.savez(out + '/raw.npz', trimP=trimP, trimN=trimN, trimT=trimT, **{f'{k}{l}': a for l in (1, 2) for k, a in zip('PNTIW', dump(l))})
+    # How far into the mouth it is: 0 is fur, 1 is not, and the lips are half way.
+    M = np.empty(n, 'f4'); d.attributes['inside'].data.foreach_get('value', M)
+    return P, N, T, I, W, M
+np.savez(out + '/raw.npz', trimP=trimP, trimN=trimN, trimT=trimT, **{f'{k}{l}': a for l in (1, 2) for k, a in zip('PNTIWM', dump(l))})
 json.dump(bones, open(out + '/bones.json', 'w'))
 print('BONES', len(bones), [b['name'] for b in bones])

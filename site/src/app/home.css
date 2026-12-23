@@ -133,7 +133,8 @@
 .tv {
   --wide: min(80svh, 52vw, 800px);
   --tube: max(17px, calc(var(--wide) * 0.0319));
-  --font-mono: var(--font-tube), monospace;
+  /* It has no Cyrillic, and a cat might need some. */
+  --font-mono: var(--font-tube), var(--font-fira), monospace;
   /* This type comes in one weight, and the browser would make up another. */
   font-synthesis: none;
   --color-paper: transparent;
@@ -330,29 +331,38 @@
 
 @media (max-aspect-ratio: 1) {
   .roof {
-    --wide: min(120vw, 640px);
+    --tv: min(100vw, 600px, 50svh);
+    --shelf: max(66svh, 430px);
+    /* As big as it can be with the whole cat over it and the button under it still on the screen. */
+    --box: clamp(112px, calc((100svh - var(--tv) * 1.26 - 20px) / 1.88), min(50vw, 26svh));
     height: auto;
     min-height: 0;
-    padding-top: max(66svh, 430px);
+    padding-top: var(--shelf);
     padding-bottom: max(22px, env(safe-area-inset-bottom));
   }
   .lands {
-    top: calc(max(66svh, 430px) - 34px - min(50vw, 26svh) * 0.84);
+    top: calc(var(--shelf) - 34px - var(--box) * 0.84);
     bottom: auto;
-    left: calc(50% - min(25vw, 13svh));
-    width: min(50vw, 26svh);
+    left: calc(50% - var(--box) / 2);
+    width: var(--box);
   }
   /* The box is small here, and a thumb isn't. */
   .free {
     gap: 12px;
   }
   .stamp {
+    position: relative;
     padding: 19px 30px 22px;
     font-size: 46px;
   }
+  .stamp::after {
+    position: absolute;
+    inset: -24px;
+    content: "";
+  }
   /* The same television with its controls underneath, where there is room for them. */
   .tv {
-    --wide: min(110vw, 600px);
+    --wide: var(--tv);
     --tube: max(17px, calc(var(--wide) * 0.0513));
     position: relative;
     left: calc(50% - var(--wide) / 2);

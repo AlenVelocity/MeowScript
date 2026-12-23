@@ -6,7 +6,8 @@ import "./globals.css";
 
 const bagel = Bagel_Fat_One({ subsets: ["latin"], weight: "400", variable: "--font-bagel", display: "swap" });
 const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap" });
-const fira = Fira_Code({ subsets: ["latin"], variable: "--font-fira", display: "swap" });
+// Nothing at the top of a page is in this one.
+const fira = Fira_Code({ subsets: ["latin"], variable: "--font-fira", display: "swap", preload: false });
 
 const title = "MeowScript";
 const description = "A programming language for cats. Runs in your browser.";

@@ -1,50 +1,31 @@
-import { Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from "three";
+import { Group, MathUtils, Vector3 } from "three";
 import { EYE, Pile, top, type Goods } from "./boxes";
 import type { Act, Fall, Place, Section } from "./fall";
+import { Landing } from "./landing";
 
-const { clamp, lerp, smoothstep } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 
 /** The roof again, with a pile of boxes to look through. Nobody scrolled the cat here, so it drops in, and it lands on its feet. */
 export class Roof implements Act {
   private readonly group = new Group();
   private readonly pile: Pile;
   private ledge: Place | null = null;
-  private readonly shade: Mesh<PlaneGeometry, ShaderMaterial>;
-  private state: "drop" | "down" = "drop";
-  private since = 0;
-  private height = 30;
-  private speed = 0;
-  private struck = -99;
-  private stand = 0.6;
+  private readonly landing = new Landing();
   private readonly spot = new Vector3();
   private readonly lid = new Vector3();
   /** What it lands on, and how much nearer that is than the roof was. */
   private floor = -EYE;
   private near = 1;
   private moon: Vector3 | null = null;
-  onLand: (() => void) | null = null;
 
   constructor(fall: Fall, goods: Goods) {
-    const material = new ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { uDark: { value: 0 }, uWide: { value: 1 }, uRing: { value: 9 } },
-      vertexShader: "varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
-      fragmentShader: /* glsl */ `
-varying vec2 vQ; uniform float uDark,uWide,uRing;
-void main(){
-  float r=length(vQ*vec2(1.,1.35))/uWide; float a=uDark*(.80*exp(-r*r*3.2)+.35*exp(-r*r*.9));
-  // The wet part of the roof notices.
-  float ring=exp(-pow((length(vQ)-uRing)*5.,2.))*max(0.,1.-uRing/3.)*.5;
-  gl_FragColor=vec4(vec3(1.,.42,.25)*ring,a*(1.-ring)); if(ring>a) gl_FragColor=vec4(1.,.42,.25,ring);
-}`,
-    });
-    this.shade = new Mesh(new PlaneGeometry(7, 7), material);
-    this.shade.rotation.x = -Math.PI / 2;
-    this.shade.renderOrder = -10;
     this.pile = new Pile(goods);
-    this.group.add(this.shade, this.pile.group);
+    this.group.add(this.landing.shade, this.pile.group);
     fall.stage.scene.add(this.group);
+  }
+
+  set onLand(tell: () => void) {
+    this.landing.onLand = tell;
   }
 
   leave(fall: Fall) {
@@ -107,44 +88,12 @@ void main(){
       this.floor = Math.max(-EYE * this.near, this.lid.y);
     }
     cat.size = (fall.portrait ? 0.9 : 1) * this.near;
-    if (fall.jumping) {
-      this.state = fall.still ? "down" : "drop";
-      this.height = fall.still ? 0 : 13;
-      this.speed = 0;
-      this.since = t - 9;
-    }
-    if (this.state === "drop") {
-      this.speed += 26 * dt;
-      this.height -= this.speed * dt;
-      cat.hold("reach", 13);
-      cat.tilt = 0.12;
-      if (this.height <= 0) {
-        this.height = 0;
-        this.state = "down";
-        this.since = t;
-        this.struck = t;
-        this.onLand?.();
-      }
-    } else {
-      const s = t - this.since;
-      cat.rush += (0 - cat.rush) * (1 - Math.exp(-dt * 9));
-      cat.tilt = s < 1.5 ? 0 : 0.07;
-      if (s < 0.24) cat.hold("crouch", 26);
-      else if (s < 1.5) cat.hold("stand", 9);
-      else cat.hold("sit", 3.4);
-    }
+    if (fall.jumping) this.landing.start(t, fall.still ? 0 : 13);
+    this.landing.fall(fall, dt, t);
     cat.heading = -0.42;
     cat.roll = 0;
-    cat.at.set(this.spot.x + fall.pushed.x, Math.max(this.floor, this.floor + this.height * this.near + fall.pushed.y), this.spot.z);
-    cat.at.y += this.stand;
+    cat.at.set(this.spot.x + fall.pushed.x, 0, this.spot.z);
+    this.landing.put(fall, this.floor, this.near, dt, t);
     this.pile.update(fall);
-    // However it is holding its legs, the lowest paw is what touches the roof.
-    this.stand += (cat.soles - this.stand) * (fall.jumping ? 1 : 1 - Math.exp(-dt * 24));
-    const lift = Math.max(0, cat.at.y - this.floor - this.stand);
-    this.shade.position.set(cat.at.x, this.floor + 0.02, cat.at.z);
-    const u = this.shade.material.uniforms;
-    u.uDark.value = 0.86 * clamp(1 - lift / 5, 0, 1) ** 2;
-    u.uWide.value = 1.15 + lift * 0.4;
-    u.uRing.value = fall.still ? 9 : (t - this.struck) * 3.4;
   }
 }

@@ -38,6 +38,23 @@
   color: var(--color-soft);
   font-size: 15px;
 }
+/* The same height as what is about to be here, so that the list under it stays where it is. */
+@media (scripting: enabled) {
+  .builds-wait {
+    visibility: hidden;
+    min-height: 123px;
+  }
+}
+@media (scripting: enabled) and (pointer: coarse) {
+  .builds-wait {
+    min-height: 45px;
+  }
+}
+@media (scripting: enabled) and (pointer: coarse) and (max-width: 359px) {
+  .builds-wait {
+    min-height: 68px;
+  }
+}
 .build-file {
   display: block;
   overflow-wrap: anywhere;
