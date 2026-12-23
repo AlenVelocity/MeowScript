@@ -377,7 +377,8 @@ export class Fall {
         this.cat.drop();
         this.next = null;
         this.heard = { cue: null, at: -99 };
-        this.began = now;
+        // It looks up for a moment, and a still picture has none.
+        this.began = this.still ? -99 : now;
         break;
       case "say":
         this.say(news.text);
@@ -551,9 +552,10 @@ export class Fall {
   /** One picture, when nothing is running to make the next. */
   draw() {
     if (this.still && this.cat && this.act && !this.gone && !this.covered()) {
+      const now = performance.now() / 1000;
       this.jumping = true;
       for (let i = 0; i < 12; i++) {
-        this.step(0.05, 1, i === 11);
+        this.step(0.05, now, i === 11);
         this.jumping = i < 11;
       }
     }
@@ -585,7 +587,7 @@ export class Fall {
 
     const now = performance.now() / 1000, asleep = this.asleep(now);
     // Only the cat can tell a long nap from a loop that never ends.
-    if (this.running) this.endless = asleep ? 0 : this.endless + dt;
+    if (this.running) this.endless = asleep || this.still ? 0 : this.endless + dt;
     if (this.next && now > this.next.at) {
       if (!asleep) cat.do(this.next.trick);
       this.next = null;

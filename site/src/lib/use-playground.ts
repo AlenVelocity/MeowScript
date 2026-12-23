@@ -39,7 +39,10 @@ export function usePlayground() {
   const go = useCallback(function go() {
     const s = show.current;
     if (s.timer) return;
-    const wait = s.free - performance.now();
+    const head = s.queue[0];
+    if (!head) return;
+    // A nap starts as soon as whatever was said before it has been said. It doesn't take a turn.
+    const wait = "until" in head ? 0 : s.free - performance.now();
     if (wait > 0) {
       s.timer = window.setTimeout(() => {
         s.timer = 0;
@@ -47,13 +50,12 @@ export function usePlayground() {
       }, wait);
       return;
     }
-    const next = s.queue.shift();
-    if (!next) return;
-    if ("until" in next) tellSky({ type: "nap", until: next.until });
+    s.queue.shift();
+    if ("until" in head) tellSky({ type: "nap", until: head.until });
     else {
       s.free = performance.now() + BEAT;
-      tellSky({ type: "say", ...next, text: shorten(next.text) });
-      if (next.loud) voice.meow();
+      tellSky({ type: "say", ...head, text: shorten(head.text) });
+      if (head.loud) voice.meow();
       else voice.purr();
     }
     go();

@@ -27,19 +27,35 @@ function useSettled() {
 
 export function Code({ play }: { play: Playground }) {
   const settled = useSettled();
+  const [ready, setReady] = useState(false);
   return (
     <>
-      {settled && <Editor
-        value={play.source}
-        onChange={play.edit}
-        onRun={() => (play.running ? play.stop() : play.start(play.source))}
-        onCaret={(x, y) => tellSky({ type: "typing", x, y })}
-        describedBy="editor-help"
-      />}
+      {!ready && <Plain source={play.source} />}
+      {settled && (
+        <Editor
+          value={play.source}
+          onChange={play.edit}
+          onRun={() => (play.running ? play.stop() : play.start(play.source))}
+          onCaret={(x, y) => tellSky({ type: "typing", x, y })}
+          onReady={() => setReady(true)}
+          describedBy="editor-help"
+        />
+      )}
       <p id="editor-help" className="sr-only">
         Once you have typed something, Tab indents. Press Escape, then Tab, to leave the editor. Control or Command and Enter runs the program.
       </p>
     </>
+  );
+}
+
+/** The program as text, where the editor is about to have it. */
+function Plain({ source }: { source: string }) {
+  return (
+    <pre className="code-plain">
+      {source.split("\n").map((line, i) => (
+        <span key={i}>{line || " "}</span>
+      ))}
+    </pre>
   );
 }
 

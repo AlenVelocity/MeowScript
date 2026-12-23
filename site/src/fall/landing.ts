@@ -87,6 +87,11 @@ void main(){
     u.uWide.value = 1.15 + lift * 0.4;
   }
 
+  dispose() {
+    this.shade.geometry.dispose();
+    this.shade.material.dispose();
+  }
+
   /** How far over the floor the cat is now. */
   over({ cat }: Fall, floor: number) {
     return cat.at.y - floor - this.stand;

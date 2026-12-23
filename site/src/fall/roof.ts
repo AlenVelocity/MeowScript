@@ -31,6 +31,7 @@ export class Roof implements Act {
   leave(fall: Fall) {
     this.pile.settle();
     fall.stage.scene.remove(this.group);
+    this.landing.dispose();
   }
 
   sections(): Section[] {

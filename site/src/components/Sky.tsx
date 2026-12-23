@@ -58,6 +58,8 @@ export function Sky() {
         };
         made.draw();
         setState("on");
+        // Heard about below, but it can go wrong before anybody gets there.
+        made.rest.catch(() => {});
         // What stood in for it stays until it can be seen.
         await new Promise((done) => setTimeout(done, 460));
         if (!live) return;
@@ -67,6 +69,7 @@ export function Sky() {
         console.warn("The sky could not be drawn here.", error);
         if (!live) return;
         setState("off");
+        off.splice(0).forEach((f) => f());
         fall.current?.dispose();
         fall.current = null;
         document.documentElement.dataset.sky = "off";

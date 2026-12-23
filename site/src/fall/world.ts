@@ -25,7 +25,8 @@ export async function createWorld(canvas: HTMLCanvasElement, options: { still: b
     }
     // On that page there is something to read on every one of them.
     if (act === "roof" && !here) {
-      void arrived().then(() => fall.arrive());
+      // By then there may be another page in front of it. If it doesn't come at all, `rest` says so.
+      void arrived().then(() => asked() === "roof" && fall.arrive(), () => {});
       return null;
     }
     const made = act === "roof" ? new Roof(fall, goods) : new Trip(fall, goods);

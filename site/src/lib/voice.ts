@@ -32,8 +32,9 @@ function setSound(value: boolean): void {
     // Not remembered, then.
   }
   listeners.forEach((notify) => notify());
-  if (value) voice.meow();
-  else voice.quiet();
+  if (value) return voice.meow();
+  voice.quiet();
+  if (shared) saying?.gain.setTargetAtTime(0, shared.ctx.currentTime, 0.02);
 }
 
 export function useSound(): [boolean, (value: boolean) => void] {
@@ -51,6 +52,8 @@ let shared: Audio | null = null;
 let purring: { gain: GainNode; source: AudioBufferSourceNode; end: number } | null = null;
 let saying: GainNode | null = null;
 let lastMeow = 0;
+/** How often it has been told to be quiet. Anything asked for before the last time stays unsaid. */
+let hushed = 0;
 let take = 0;
 
 const MEOWS = ["meow-1", "meow-2", "meow-3", "meow-4"];
@@ -59,9 +62,13 @@ function recording({ ctx, takes }: Audio, name: string): Promise<AudioBuffer | n
   let take = takes.get(name);
   if (!take) {
     take = fetch(at(`/sound/${name}.mp3`))
-      .then((r) => r.arrayBuffer())
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`${name}: ${r.status}`))))
       .then((bytes) => ctx.decodeAudioData(bytes))
-      .catch(() => null);
+      .catch(() => {
+        // It can be asked for again.
+        takes.delete(name);
+        return null;
+      });
     takes.set(name, take);
   }
   return take;
@@ -141,7 +148,7 @@ export const voice = {
   purr(): void {
     const a = audio();
     if (!a) return;
-    const until = a.ctx.currentTime + 1.5;
+    const until = a.ctx.currentTime + 1.5, before = hushed;
     const fade = (p: NonNullable<typeof purring>) => {
       const { gain } = p.gain, now = a.ctx.currentTime;
       p.end = until;
@@ -152,7 +159,7 @@ export const voice = {
     };
     if (purring && purring.end + 1 > a.ctx.currentTime) return fade(purring);
     void recording(a, "purr").then((buffer) => {
-      if (!buffer || !read() || (purring && purring.end + 1 > a.ctx.currentTime)) return;
+      if (!buffer || !read() || hushed !== before || (purring && purring.end + 1 > a.ctx.currentTime)) return;
       const source = a.ctx.createBufferSource(), gain = a.ctx.createGain();
       source.buffer = buffer;
       source.loop = true;
@@ -167,6 +174,7 @@ export const voice = {
   },
   /** Stops purring. */
   quiet(): void {
+    hushed++;
     if (!purring || !shared) return;
     const { gain, source } = purring, now = shared.ctx.currentTime;
     gain.gain.cancelScheduledValues(now);

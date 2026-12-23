@@ -224,6 +224,7 @@
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;
+      transition-delay: 0s !important;
     }
   }
 }
@@ -678,6 +679,26 @@
 :is(.tv, .dock) .cm-scroller {
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
+}
+.code-plain {
+  overflow: hidden;
+  padding: 2px 0;
+  font: var(--editor-size, 16px) / 1.6 var(--font-mono);
+  font-variant-ligatures: none;
+  counter-reset: line;
+}
+.code-plain span {
+  display: block;
+  counter-increment: line;
+}
+.code-plain span::before {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  padding-right: 6px;
+  color: var(--color-soft);
+  text-align: right;
+  content: counter(line);
 }
 .play-log p {
   color: var(--color-soft);

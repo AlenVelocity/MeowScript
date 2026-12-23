@@ -105,5 +105,6 @@ export class Beside implements Act {
 
   leave() {
     this.fall.stage.scene.remove(this.landing.shade);
+    this.landing.dispose();
   }
 }
