@@ -15,13 +15,18 @@ const shorten = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONG
 
 /** The last program, so that it is still there on the next page. */
 let kept = first.source;
+/** And which one it was, if it was one of these. */
+let tuned: string = first.id;
 
 export const programs = { good: [first, ...examples], bad: badFood };
+const every = [...programs.good, ...programs.bad];
 
 /** Everything the playground does, whatever it is built into. */
 export function usePlayground() {
   const [source, setSource] = useState(kept);
-  const [picked, setPicked] = useState("");
+  const [picked, setPicked] = useState(tuned);
+  /** How often it was changed for another one. */
+  const [turns, setTurns] = useState(0);
   const [queued, setQueued] = useState(false);
   const waiting = useRef<string | null>(null);
   const said = useRef({ timer: 0, at: 0, next: "", printed: 0 });
@@ -75,6 +80,7 @@ export function usePlayground() {
 
   const { status, lines, lastRunMillis, fatal, run, stop, clear } = useMeowScript(onEvent);
   const running = status === "running";
+  const now = every.findIndex((p) => p.id === picked);
 
   const start = useCallback(
     (code: string) => {
@@ -99,16 +105,20 @@ export function usePlayground() {
     kept = code.replace(/\n+$/, "");
     setSource(kept);
   }, []);
+  const tune = useCallback((id: string) => setPicked((tuned = id)), []);
+  /** The next one, or the one before. After the last comes the first. */
+  const turn = (by: number) => pick(every[now < 0 ? 0 : (now + by + every.length) % every.length].id);
   const edit = (code: string) => {
     if (code !== source) tellSky({ type: "edited" });
     kept = code;
     setSource(code);
   };
   const pick = (id: string) => {
-    const program = [...programs.good, ...programs.bad].find((p) => p.id === id);
+    const program = every.find((p) => p.id === id);
     if (!program) return;
     if (running) stop();
-    setPicked(id);
+    tune(id);
+    setTurns((n) => n + 1);
     clear();
     tellSky({ type: "edited" });
     put(program.source);
@@ -132,7 +142,11 @@ export function usePlayground() {
             ? `${lastRunMillis} ms`
             : "";
 
-  return { source, edit, put, picked, pick, setPicked, start, stop, running, failed: status === "failed", done: lastRunMillis !== null && !running && !queued, state, lines };
+  /** Which of them it is, counted from 1. Something from the docs isn't any of them. */
+  const channel = now + 1;
+  const name = now < 0 ? "from the docs" : every[now].file + (source === every[now].source.replace(/\n+$/, "") ? "" : "*");
+
+  return { source, edit, put, channel, name, turns, pick, turn, tune, start, stop, running, failed: status === "failed", done: lastRunMillis !== null && !running && !queued, state, lines };
 }
 
 export type Playground = ReturnType<typeof usePlayground>;

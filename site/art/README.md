@@ -12,7 +12,7 @@ Only the cat is in the repository, because `cargo install --git` downloads all o
 | Stylized clouds | `models/clouds/stylized-clouds.glb` |
 | Cardboard Boxes | `models/boxes/cardboard-boxes.glb` |
 | Army Parachute | `models/boxes/army-parachute.glb` |
-| Television 02 | `models/tv/television_02/`, the 1K glTF as it comes |
+| Television 01 | `models/tv/Television_01/`, the glTF as it comes, with the 4K `diff` and `arm` textures |
 | Everything in "The city" and "The roof" | `models/city/`, see below |
 
 All of it runs in Blender 5 without opening a window:
@@ -76,13 +76,23 @@ b blender/lamps.py -- edge . bank
 
 Then turn the PNGs into WebP: `puffs` at about 80, and the three `bank-*` at 60 with the alpha at 40. The banks are CSS masks, for the edge of the docs and of the playground there.
 
-## The boxes, the parachute and the television
+## The boxes and the parachute
 
 ```sh
-b blender/boxes.py -- models/boxes/cardboard-boxes.glb models/boxes/army-parachute.glb models/tv/television_02/television_02.gltf ../public/fall pictures
+b blender/boxes.py -- models/boxes/cardboard-boxes.glb models/boxes/army-parachute.glb ../public/fall pictures
 ```
 
-That writes `boxes.bin`, and `box.png`, `chute.png` and `tv.png` to turn into WebP at 80, 60 and 82. It takes the handwriting off the cardboard and the maker's name off the television, and folds down the front of the open box. The stripes on the parachute are put on in `src/fall/boxes.ts`, and the television gets wider in `src/fall/television.ts`.
+That writes `boxes.bin`, and `box.png` and `chute.png` to turn into WebP at 80 and 60. It takes the handwriting off the cardboard and folds down the front of the open box. The stripes on the parachute are put on in `src/fall/boxes.ts`.
+
+## The television
+
+```sh
+b blender/tv.py -- models/tv/Television_01/Television_01.gltf ../public/fall pictures
+```
+
+That writes `tv.bin`, and `tv.png` to turn into WebP at 84. There are two sets in it, `wide` and `tall`. The dial and the button are apart from both, so that the page can turn one and press the other. The sizes at the top of the second half (`wide` and `tall` in `tv.py`) are also in `makes` in `src/fall/television.ts` and in the `.tv` rules in `src/app/home.css`. If you move something, move it in all three.
+
+`pack.py` is what `boxes.py` and `tv.py` share.
 
 ## The cat
 

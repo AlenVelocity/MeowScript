@@ -11,9 +11,7 @@ export default function NotFound() {
       <i data-zero />
       <h1>There is nothing up here</h1>
       <p>You have gone past the page, and the sky, and the cat is not coming down on its own.</p>
-      <Link href="/" className="key key-big">
-        Back down to MeowScript
-      </Link>
+      <Link href="/">Back down to MeowScript</Link>
     </main>
   );
 }

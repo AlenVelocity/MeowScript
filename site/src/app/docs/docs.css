@@ -168,10 +168,23 @@ body:has(.docs) .site-header {
   line-height: 1.6;
 }
 .listing[data-try="true"] pre {
-  padding-bottom: 6px;
+  padding-bottom: 0;
 }
+/* The corner of the listing, and not something lying on it. */
 .listing .key {
-  margin: 0 0 18px 20px;
+  display: flex;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 20px 1px;
+  border-radius: 12px 0;
+  background: color-mix(in srgb, var(--code-word) 9%, transparent);
+  color: var(--code-word);
+}
+@media (hover: hover) {
+  .listing .key:hover {
+    background: var(--code-word);
+    color: var(--cloud);
+  }
 }
 
 .table-scroll {

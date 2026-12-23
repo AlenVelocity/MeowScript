@@ -25,7 +25,7 @@ float n2(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(h2
 
 const card = /* glsl */ `
 varying vec3 vN,vW,vP; varying vec2 vUv; ${glslLight} ${noise}
-uniform sampler2D uMap; uniform vec2 uSize; uniform float uBorder; uniform float uLabel,uInside,uSeed,uPaws,uCalm; uniform sampler2D uPrint; uniform vec4 uPrintOn; uniform float uPrintAt; uniform vec3 uInk;
+uniform sampler2D uMap; uniform vec2 uSize; uniform float uBorder; uniform float uLabel,uInside,uSeed,uPaws,uCalm; uniform sampler2D uPrint; uniform vec4 uPrintOn; uniform float uPrintAt,uStamp,uHot; uniform vec3 uInk;
 float paw(vec2 p, vec2 at, float turn, float size){
   p-=at; float s=sin(turn),k=cos(turn); p=mat2(k,-s,s,k)*p/size;
   float d=length(p*vec2(1.,1.25)-vec2(0.,-.12))-.56;
@@ -51,8 +51,11 @@ void main(){
   } else c*=.94+.12*n2(vUv*vec2(1900.,1300.));
   if(vP.z>uPrintAt){
     // Printed straight on it, so the card shows through a little where the ink is thin.
-    vec2 q=(vP.xy-uPrintOn.xy)/uPrintOn.zw; float ink=texture2D(uPrint,q).a*step(max(abs(q.x-.5),abs(q.y-.5)),.5);
-    c=mix(c,uInk*(.8+.5*c),ink*(.86+.12*n2(q*vec2(210.,140.))));
+    vec2 q=(vP.xy-uPrintOn.xy)/uPrintOn.zw; vec3 ink=texture2D(uPrint,q).rgb*step(max(abs(q.x-.5),abs(q.y-.5)),.5); float thin=n2(q*vec2(210.,140.));
+    c=mix(c,uInk*(.8+.5*c),ink.r*(.86+.12*thin));
+    // The red is a stamp, and nobody ever inks one evenly.
+    float worn=smoothstep(.02,.30,thin*.55+n2(q*vec2(46.,38.))*.45), bare=c.r*1.6;
+    c=mix(c,mix(vec3(.34,.020,.005),vec3(.54,.034,.007),uHot)*(.80+.30*bare),ink.g*uStamp*(.80+.20*worn)); c=mix(c,vec3(1.12,1.01,.86)*(.92+.10*bare),ink.b*uStamp);
   }
   shade*=mix(1.,.55+.45*smoothstep(.05,1.2,vP.y),uInside);
   float sun=clamp(dot(N,uSunDir)*.88+.12,0.,1.), face=clamp(dot(N,uFillDir)*.7+.3,0.,1.);
@@ -92,7 +95,7 @@ export function cardboard(goods: Goods, shape: BufferGeometry, { label = false, 
     shape,
     new ShaderMaterial({
       vertexShader: vertex, fragmentShader: card, side: open ? DoubleSide : FrontSide,
-      uniforms: { ...lightUniforms(), uMap: { value: goods.cardboard }, uSize: { value: new Vector2(400, 260) }, uBorder: { value: 20 }, uLabel: { value: label ? 1 : 0 }, uInside: { value: open ? 1 : 0 }, uSeed: { value: (seed * 0.618) % 1 }, uPaws: { value: 0 }, uCalm: { value: calm }, uPrint: { value: null }, uPrintOn: { value: new Vector4(-0.5, -0.5, 1, 1) }, uPrintAt: { value: 99 }, uInk: { value: new Color(INK) }, uSpread: { value: 0 }, uReach: { value: 1 } },
+      uniforms: { ...lightUniforms(), uMap: { value: goods.cardboard }, uSize: { value: new Vector2(400, 260) }, uBorder: { value: 20 }, uLabel: { value: label ? 1 : 0 }, uInside: { value: open ? 1 : 0 }, uSeed: { value: (seed * 0.618) % 1 }, uPaws: { value: 0 }, uCalm: { value: calm }, uPrint: { value: null }, uPrintOn: { value: new Vector4(-0.5, -0.5, 1, 1) }, uPrintAt: { value: 99 }, uInk: { value: new Color(INK) }, uStamp: { value: 0 }, uHot: { value: 0 }, uSpread: { value: 0 }, uReach: { value: 1 } },
     }),
   );
 }
@@ -160,15 +163,18 @@ export interface Goods {
   box: BufferGeometry;
   open: BufferGeometry;
   chute: BufferGeometry;
-  tv: BufferGeometry;
+  tv: Record<"wide" | "wideglass" | "tall" | "tallglass" | "knob" | "push", BufferGeometry> & { paint: Texture };
   cardboard: Texture;
   weave: Texture;
-  tin: Texture;
 }
 
 export async function loadGoods(): Promise<Goods> {
-  const [{ attribute }, cardboard, weave, tin] = await Promise.all([unpack("/fall/boxes.bin"), loadTexture("/fall/box.webp"), loadTexture("/fall/chute.webp", false), loadTexture("/fall/tv.webp")]);
-  return { box: thing(attribute, "box"), open: thing(attribute, "open"), chute: thing(attribute, "chute"), tv: thing(attribute, "tv"), cardboard, weave, tin };
+  const [boxes, set, cardboard, weave, paint] = await Promise.all([unpack("/fall/boxes.bin"), unpack("/fall/tv.bin"), loadTexture("/fall/box.webp"), loadTexture("/fall/chute.webp", false), loadTexture("/fall/tv.webp")]);
+  const box = (name: string) => thing(boxes.attribute, name), part = (name: string) => thing(set.attribute, name);
+  return {
+    box: box("box"), open: box("open"), chute: box("chute"), cardboard, weave,
+    tv: { wide: part("wide"), wideglass: part("wideglass"), tall: part("tall"), tallglass: part("tallglass"), knob: part("knob"), push: part("push"), paint },
+  };
 }
 
 /** The ones that made it down. They are in a pile on the roof, and each goes wherever the page has its label. */

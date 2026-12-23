@@ -25,8 +25,17 @@
   margin-top: 12px;
   text-wrap: balance;
 }
-.lost .key {
-  margin-top: 24px;
+.lost a {
+  margin-top: 26px;
+  padding: 8px 6px 10px;
+  font: 27px/1.2 var(--font-display);
+  text-decoration: underline 3px #ff6f4d;
+  text-underline-offset: 7px;
+}
+@media (hover: hover) {
+  .lost a:hover {
+    text-decoration-color: currentColor;
+  }
 }
 @media (max-height: 660px) {
   .lost {
@@ -39,7 +48,8 @@
     margin-top: 6px;
     font-size: 15.5px;
   }
-  .lost .key {
-    margin-top: 14px;
+  .lost a {
+    margin-top: 6px;
+    font-size: 22px;
   }
 }

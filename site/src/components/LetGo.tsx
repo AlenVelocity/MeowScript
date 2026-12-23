@@ -36,7 +36,7 @@ export function LetGo() {
   };
 
   return (
-    <button type="button" className="key key-big let-go" onClick={go}>
+    <button type="button" className="ask let-go" data-ask onClick={go}>
       Let go
     </button>
   );

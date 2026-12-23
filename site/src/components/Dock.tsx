@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { onFeed } from "@/lib/feed";
 import { usePlayground } from "@/lib/use-playground";
 import { Icon } from "./Icon";
-import { Code, Controls, Log, State } from "./Playground";
+import { Code, Log, RunKey, State } from "./Playground";
+import { Programs } from "./Programs";
 
 /** The playground in the docs. It is not there until something is handed to it. */
 export function Dock() {
@@ -13,13 +14,13 @@ export function Dock() {
   const run = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLElement>(null);
   const from = useRef<Element | null>(null);
-  const { put, start, setPicked } = play;
+  const { put, start, tune } = play;
 
   useEffect(
     () =>
       onFeed((meal) => {
         put(meal.code);
-        setPicked("");
+        tune("");
         setOpen(true);
         start(meal.code);
         from.current = meal.from ?? null;
@@ -30,7 +31,7 @@ export function Dock() {
           if (under > 0) window.scrollBy({ top: under });
         });
       }),
-    [put, start, setPicked],
+    [put, start, tune],
   );
 
   const close = () => {
@@ -52,13 +53,14 @@ export function Dock() {
           <Code play={play} />
         </div>
         <div className="dock-bar">
-          <Controls play={play} runRef={run} />
+          <RunKey play={play} keyRef={run} className="key play-run" />
+          <Programs play={play} />
           <State play={play} />
           <button type="button" className="dock-close" aria-label="Close the playground" onClick={close}>
             <Icon name="close" />
           </button>
         </div>
-        <Log play={play} idle="What it prints goes here." />
+        <Log play={play} />
       </div>
     </section>
   );

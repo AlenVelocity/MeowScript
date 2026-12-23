@@ -53,8 +53,8 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
   },
   {
     title: "The television",
-    changed: "Widened, wiped down and repainted. It gets one channel.",
-    works: [polyhaven("television_02", "Benny Weimer")],
+    changed: "Taken apart so that the dial turns, and given a bigger button. A second one was made taller, for phones.",
+    works: [polyhaven("Television_01", "Gabriel Radić")],
   },
   {
     title: "The city",
@@ -99,7 +99,7 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
   },
   {
     title: "The letters",
-    changed: "The big ones are Bagel Fat One, made thick. The rest is Onest, and code is in Fira Code.",
-    works: [font("Bagel Fat One", "Kyungwon Kim and JAMO"), font("Onest", "Dmitri Voloshin and Andrey Kudryavtsev"), font("Fira Code", "Nikita Prokopov and the Fira authors")],
+    changed: "The big ones are Bagel Fat One, made thick. The rest is Onest, code is in Fira Code, and the television has VT323.",
+    works: [font("Bagel Fat One", "Kyungwon Kim and JAMO"), font("Onest", "Dmitri Voloshin and Andrey Kudryavtsev"), font("Fira Code", "Nikita Prokopov and the Fira authors"), font("VT323", "Peter Hull")],
   },
 ];

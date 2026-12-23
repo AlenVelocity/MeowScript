@@ -11,10 +11,13 @@
 .packages {
   height: 240lvh;
 }
+/* It is letters, and they stand where this is. */
 .let-go {
   position: absolute;
-  top: calc(100svh - 58px - max(5svh, 22px));
+  top: calc(100svh - 92px - max(3svh, 12px));
   left: 50%;
+  width: 260px;
+  height: 92px;
   translate: -50%;
 }
 
@@ -68,19 +71,21 @@
   user-select: none;
 }
 .free {
-  gap: 20px;
+  gap: 18px;
 }
 .free p {
   font: 47px/1.02 var(--font-display);
 }
-.free .key {
-  min-height: 58px;
-  padding: 0 34px;
-  font-size: 23px;
-  transition: opacity 300ms, transform 140ms ease-out, filter 140ms ease-out;
+/* Stamped on, once it is down. */
+.stamp {
+  user-select: none;
+  padding: 11px 26px 13px;
+  border-radius: 9px;
+  color: inherit;
+  font: 37px/1 var(--font-display);
+  text-decoration: none;
 }
-.free:not([data-landed]) .key {
-  opacity: 0;
+.free:not([data-landed]) .stamp {
   pointer-events: none;
 }
 
@@ -124,73 +129,186 @@
   margin-left: 0.3em;
 }
 
-/* As wide as it is because the program has to fit on it. The rest of these are where the glass and the controls are on the model. */
+/* The page fits on the television: where the glass, the dial and the button are on the model is where they are here, too (`makes` in television.ts). */
 .tv {
-  --tall: min(62svh, 38vw, 600px);
+  --wide: min(80svh, 52vw, 800px);
+  --tube: max(17px, calc(var(--wide) * 0.0319));
+  --font-mono: var(--font-tube), monospace;
+  /* This type comes in one weight, and the browser would make up another. */
+  font-synthesis: none;
   --color-paper: transparent;
-  --color-ink: #f6eedf;
-  --color-soft: #a3accb;
-  --color-line: #ffffff2e;
-  --code-word: #ff9273;
-  --code-text: #ffd59a;
-  --code-number: #9ed1ff;
-  --code-pick: #4a3a70;
+  --color-ink: #f4f1e4;
+  --color-soft: #a7b6e8;
+  --color-line: #8fa0d655;
+  --code-word: #ff8f6e;
+  --code-text: #ffd98f;
+  --code-number: #8fdcff;
+  --code-pick: #3c4a9a;
   position: absolute;
   bottom: max(9.5svh, 64px);
-  left: max(var(--edge), 7vw);
-  width: calc(var(--tall) * 1.3);
-  height: var(--tall);
+  left: max(var(--edge), 6.4vw);
+  width: var(--wide);
+  aspect-ratio: 1 / 0.7613;
   color: var(--color-ink);
 }
 .tv-glass {
   position: absolute;
-  inset: 10.4% 12.8% 35.8% 13.2%;
+  inset: 13.1% 30.2% 27% 9.9%;
+  overflow: hidden;
+  /* A tube bulges, so its corners are round. */
+  border-radius: 6.2% / 8%;
+  font: var(--tube) / 1.1 var(--font-mono);
+}
+.tv-picture {
   display: flex;
   flex-direction: column;
-  padding: 6px 4px 4px;
+  height: 100%;
+  text-shadow: 0 0 9px color-mix(in srgb, currentColor 55%, transparent);
+}
+/* The lines of the picture go over the words as well, or the words would be in front of the glass. */
+.tv-glass::after {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: repeating-linear-gradient(#0000 0 2px, #02041030 2px 3px), radial-gradient(120% 120% at 50% 45%, #0000 62%, #01020a99);
+  content: "";
+  pointer-events: none;
+}
+.tv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0.35em 1em 0 0.85em;
+}
+.tv .play-state {
+  color: var(--color-soft);
+  font-size: inherit;
 }
 .tv-code {
   flex: 1 1 auto;
   min-height: 0;
-  overflow: hidden;
-  font-size: 15.5px;
+  padding-left: 0.5em;
 }
 .tv-code .cm-editor {
+  --editor-size: var(--tube);
   height: 100%;
+}
+.tv .cm-scroller {
+  font-family: inherit;
+  line-height: 1.09;
 }
 .tv .cm-gutters {
   background: none;
 }
+.tv :is(.tok-keyword, .tok-atom) {
+  font-weight: 400;
+}
+.tv .cm-cursor {
+  width: 0.4em;
+  border: 0;
+  background: var(--color-ink);
+  opacity: 0.75;
+}
+/* A program prints in a block of its own along the bottom, the way words were put on a picture. */
 .tv .play-log {
-  flex: 0 1 auto;
-  /* Four lines of it. */
-  max-height: 95px;
-  min-height: 48px;
-  margin-top: 4px;
-  padding: 7px 8px 0;
-  border-top: 1px solid var(--color-line);
+  flex: none;
+  max-height: 48%;
+  min-height: 0;
+  padding: 0.35em 1.2em 0.5em;
+  background: #2438a066;
+  font-size: inherit;
 }
-.tv-panel {
+.tv .play-log pre,
+.tv .play-log p {
+  color: inherit;
+  font-family: inherit;
+  line-height: 1.05;
+}
+.tv .play-log .diagnostic pre:first-child {
+  color: var(--code-word);
+  font-weight: 400;
+}
+.tv .play-log .diagnostic pre + pre {
+  color: #c3cdf2;
+}
+.tv .play-log[data-empty] {
+  display: none;
+}
+/* What is under it fades, or it would cut a line in half. */
+.tv-code:has(+ .play-log:not([data-empty])) {
+  mask: linear-gradient(#000 calc(100% - 1.1em), #0000);
+}
+/* It loses the picture for a moment when it is turned to something else. */
+.tv-picture[data-tune="a"] {
+  animation: tune-a 340ms steps(5);
+}
+.tv-picture[data-tune="b"] {
+  animation: tune-b 340ms steps(5);
+}
+@keyframes tune-a {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes tune-b {
+  0%,
+  45% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+.tv-dial,
+.tv-run {
   position: absolute;
-  inset: 79.7% 4.2% 6.6% 47.5%;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
 }
-.tv-panel .play-pick {
-  order: -1;
-  flex: 0 1 auto;
-  min-width: 0;
+.tv-dial {
+  left: 85.35%;
+  top: 25.4%;
+  width: 13.4%;
+  touch-action: none;
 }
-.tv-panel select {
-  width: 100%;
-  max-width: 164px;
+.tv-run {
+  left: 85.35%;
+  top: 48%;
+  width: 10.6%;
+  color: #fff3e2;
+  font: calc(var(--wide) * 0.0345) / 1 var(--font-display);
+  text-shadow: 0 0 12px #ffb08a;
+  transition: scale 90ms ease-out;
 }
-.tv-panel .play-state {
-  order: -2;
-  flex: 1 1 0;
-  text-align: right;
+.tv-run:active,
+.tv-run[data-running="true"] {
+  scale: 0.95;
+}
+.tv-run:disabled {
+  opacity: 0.4;
+}
+/* Printed on the front of it. */
+.tv-word,
+.tv-maker {
+  user-select: none;
+  position: absolute;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+.tv-word {
+  left: 85.35%;
+  top: 37.1%;
+  color: #24161c;
+  font: 700 calc(var(--wide) * 0.0178) / 1 var(--font-body);
+}
+.tv-maker {
+  left: 85.35%;
+  top: 9.2%;
+  color: #d9cdbf;
+  font: calc(var(--wide) * 0.029) / 1 var(--font-display);
 }
 /* It comes on when there is somebody to look at it. */
 .roof > .tv {
@@ -226,43 +344,50 @@
   }
   /* The box is small here, and a thumb isn't. */
   .free {
-    gap: 14px;
+    gap: 12px;
   }
-  .free .key {
-    min-height: 86px;
-    padding: 0 48px;
-    font-size: 33px;
+  .stamp {
+    padding: 19px 30px 22px;
+    font-size: 46px;
   }
+  /* The same television with its controls underneath, where there is room for them. */
   .tv {
+    --wide: min(110vw, 600px);
+    --tube: max(17px, calc(var(--wide) * 0.0513));
     position: relative;
     left: calc(50% - var(--wide) / 2);
     bottom: auto;
-    width: var(--wide);
-    height: calc(var(--wide) * 1.06);
+    aspect-ratio: 1 / 1.374;
   }
   .tv-glass {
-    inset-inline: 12.6% 12.2%;
+    inset: 7.5% 9.7% 39.8% 10.1%;
+  }
+  .tv-top {
+    padding-inline: 0.6em 0.8em;
   }
   .tv-code {
-    font-size: 16px;
+    padding-left: 0.1em;
   }
-  .tv-panel {
-    left: 47%;
-    right: max(4.2%, calc((var(--wide) - 100vw) / 2 + 12px));
+  .tv-dial {
+    left: 18.2%;
+    top: 77.3%;
+    width: 22.6%;
   }
-  .tv .play-run {
-    min-width: 90px;
-    padding: 0 16px 0 12px;
+  .tv-run {
+    left: 80%;
+    top: 79.1%;
+    width: 23%;
+    font-size: calc(var(--wide) * 0.074);
   }
-  .tv .play-pick select {
-    max-width: 104px;
-    padding: 0 22px 0 6px;
+  .tv-word {
+    left: 18.2%;
+    top: 88.3%;
+    font-size: calc(var(--wide) * 0.0335);
   }
-  .tv .play-pick .icon {
-    right: 2px;
-  }
-  .tv-panel .play-state {
-    display: none;
+  .tv-maker {
+    left: 47.6%;
+    top: 71.3%;
+    font-size: calc(var(--wide) * 0.036);
   }
   .roof .site-footer {
     position: static;
@@ -270,27 +395,17 @@
   }
 }
 
-/* No room for the word next to all that. */
-@media (max-width: 359px) {
-  .tv .play-run {
-    min-width: 52px;
-    padding: 0;
-    font-size: 0;
-  }
-}
 /* A phone on its side. */
 @media (min-aspect-ratio: 1) and (max-height: 520px) {
   .let-go {
-    top: calc(100svh - 52px);
-    min-height: 44px;
-    padding: 0 26px;
-    font-size: 17px;
+    top: calc(100svh - 47px);
+    height: 46px;
   }
   .roof {
     min-height: 640px;
   }
   .tv {
-    --tall: min(44vw, 380px);
+    --wide: min(58vw, 560px);
     left: 4vw;
   }
 }
@@ -366,19 +481,39 @@
   height: auto;
 }
 [data-sky="off"] .tv {
+  aspect-ratio: auto;
   padding: 12px;
   background: #1b2137;
   text-align: left;
 }
 [data-sky="off"] .tv > * {
   position: static;
+  translate: none;
 }
-[data-sky="off"] .tv-panel {
-  --color-ink: #f6eedf;
-  --color-soft: #a3accb;
-  padding-top: 12px;
+[data-sky="off"] .tv .tv-glass {
+  position: relative;
+  inset: auto;
+  border-radius: 0;
 }
-[data-sky="off"] .free .key {
-  opacity: 1;
-  pointer-events: auto;
+[data-sky="off"] .tv-glass::after {
+  display: none;
+}
+[data-sky="off"] .tv-code {
+  height: 260px;
+}
+[data-sky="off"] :is(.tv-dial, .tv-word, .tv-maker) {
+  display: none;
+}
+[data-sky="off"] .tv-run {
+  width: auto;
+  margin-top: 12px;
+  padding: 12px 24px;
+  border-radius: 9px;
+  background: var(--color-key);
+  aspect-ratio: auto;
+  font-size: 19px;
+}
+[data-sky="off"] .stamp {
+  background: var(--color-key);
+  color: #fff;
 }

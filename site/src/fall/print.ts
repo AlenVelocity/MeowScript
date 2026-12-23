@@ -1,17 +1,20 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter } from "three";
 
+/** Three inks. Each has one of the colours of the picture to itself, and what is printed on says what they really look like. */
+const inks = { dark: "#f00", red: "#0f0", cream: "#00f" };
 /** Dots to a CSS pixel. The boxes come close enough to be read. */
 const FINE = 3;
 
 /**
- * Prints what an element says on something else: the same words, in the same type, in the same places. Only how much ink
- * there is comes out, and what is printed on says what colour that is. `userData.draw` does it again, for when the page has moved it.
+ * Prints what an element says on something else: the same words, in the same type, in the same places. Anything in it with `data-block`
+ * is a block of red with its words in cream. `userData.draw` does it again, for when the page has moved it.
  */
 export function print(el: HTMLElement, w: number, h: number) {
   const canvas = document.createElement("canvas"), texture = new CanvasTexture(canvas);
   canvas.width = w * FINE;
   canvas.height = h * FINE;
   texture.anisotropy = 8;
+  texture.premultiplyAlpha = true;
   texture.minFilter = LinearMipmapLinearFilter;
   texture.magFilter = LinearFilter;
   const draw = () => {
@@ -23,9 +26,17 @@ export function print(el: HTMLElement, w: number, h: number) {
     pen.setTransform(FINE, 0, 0, FINE, 0, 0);
     pen.clearRect(0, 0, w, h);
     pen.textBaseline = "alphabetic";
+    for (const block of el.querySelectorAll<HTMLElement>("[data-block]")) {
+      const r = block.getBoundingClientRect();
+      pen.fillStyle = inks.red;
+      pen.beginPath();
+      pen.roundRect(r.left - from.left, r.top - from.top, r.width, r.height, parseFloat(getComputedStyle(block).borderTopLeftRadius));
+      pen.fill();
+    }
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
       const parent = node.parentElement!, style = getComputedStyle(parent);
-      if (parent.closest("[data-unprinted]") || !node.textContent?.trim()) continue;
+      if (!node.textContent?.trim()) continue;
+      pen.fillStyle = pen.strokeStyle = parent.closest("[data-block]") ? inks.cream : inks.dark;
       range.selectNodeContents(node);
       const r = range.getBoundingClientRect();
       pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;

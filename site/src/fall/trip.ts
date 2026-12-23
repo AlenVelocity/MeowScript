@@ -3,7 +3,7 @@ import { cardboard, EYE, INK, parachute, shadow, stick, type Card, type Goods } 
 import type { Act, Fall, Section } from "./fall";
 import { tub } from "./light";
 import { print } from "./print";
-import { Talk } from "./talk";
+import { Ask, Talk } from "./talk";
 import { Television } from "./television";
 import { Way, type Key } from "./way";
 
@@ -123,11 +123,13 @@ export class Trip implements Act {
   private from = { sky: 1, dusk: 2, night: 3 };
   private h = 1;
   private readonly talk: Talk;
+  private readonly ask: Ask | null;
   private readonly crates: Crate[];
   private readonly tv: Television;
   private readonly ride: { group: Group; swing: Group; hung: Group; box: Card; chute: Card; shade: ReturnType<typeof shadow> };
   private readonly swinging = { x: 0, v: 0 };
   private readonly home: HTMLElement | null;
+  private readonly stamp: HTMLElement | null;
   private readonly roof: HTMLElement | null;
   /** Where the box lands, how big the cat is there, and where the page stops being pinned. */
   private readonly spot = new Vector3();
@@ -144,7 +146,10 @@ export class Trip implements Act {
   constructor(private readonly fall: Fall, goods: Goods) {
     const { scene } = fall.stage;
     this.talk = new Talk(fall.letters, [...document.querySelectorAll<HTMLElement>("[data-word]")].map((el) => ({ was: el.dataset.was!, is: el.dataset.word! })));
+    const ask = document.querySelector<HTMLElement>("[data-ask]");
+    this.ask = ask && new Ask(fall.letters, ask);
     this.home = document.querySelector<HTMLElement>("[data-home]");
+    this.stamp = this.home?.querySelector<HTMLElement>("[data-block]") ?? null;
     this.roof = document.querySelector<HTMLElement>("[data-roof]");
     this.crates = [...document.querySelectorAll<HTMLElement>("[data-crate]")].map((el, i) => {
       const group = new Group(), swing = new Group(), load = cardboard(goods, goods.box, { seed: i }), chute = parachute(goods, i % 2 ? "#f04c2c" : "#3158c6");
@@ -167,8 +172,9 @@ export class Trip implements Act {
     group.add(swing);
     const shade = shadow();
     this.ride = { group, swing, hung, box, chute, shade };
-    this.tv = new Television(goods);
+    this.tv = new Television(goods, document.querySelector<HTMLElement>("[data-tv]"));
     scene.add(this.talk.group, group, shade, this.tv.group);
+    if (this.ask) scene.add(this.ask.group);
     if (!this.home) return;
     this.home.style.cssText = `position:fixed;left:0;top:0;width:${HOME.w}px;height:${HOME.h}px;transform-origin:0 0;opacity:0;pointer-events:none`;
     Object.assign(box.material.uniforms, { uPrint: { value: print(this.home, HOME.w, HOME.h) }, uPrintOn: { value: new Vector4(-0.74, 0.03, 1.48, 1.22) }, uPrintAt: { value: 0.7 } });
@@ -176,6 +182,8 @@ export class Trip implements Act {
 
   leave(fall: Fall) {
     tub.uTubbed.value = 0;
+    if (this.ask) fall.stage.scene.remove(this.ask.group);
+    this.ask?.leave();
     fall.stage.scene.remove(this.talk.group, this.ride.group, this.ride.shade, this.tv.group, ...this.crates.map((crate) => crate.group));
   }
 
@@ -199,6 +207,7 @@ export class Trip implements Act {
     const h = (this.h = fall.stage.height), path = paths[fall.portrait ? "tall" : "wide"];
     const top = (name: string) => this.top(name) - h / 2;
     this.from = { sky: top("sky"), dusk: top("dusk"), night: top("night") };
+    this.ask?.measure(fall);
     this.ways = { dawn: new Way(path.dawn), sky: new Way(path.sky), dusk: new Way(path.dusk) };
     const { roof } = this;
     if (!roof) return;
@@ -210,7 +219,7 @@ export class Trip implements Act {
     };
     const pitch = (DOWN * Math.PI) / 180;
     const tv = on(document.querySelector("[data-tv]")!), stand = this.ground(fall, tv.x, tv.bottom, this.to);
-    this.tv.place(this.to, tv.w * fall.unit(stand), tv.h * fall.unit(stand), pitch);
+    this.tv.place(this.to, tv.w * fall.unit(stand), pitch, fall.portrait);
     const box = on(document.querySelector("[data-lands]")!), far = this.ground(fall, box.x, box.bottom, this.spot);
     this.spotSize = (box.w * fall.unit(far)) / 1.5;
     this.spot.z -= 0.75 * this.spotSize;
@@ -277,6 +286,7 @@ export class Trip implements Act {
 
     this.talk.group.visible = sky > -0.1 && dusk < 0.1;
     if (this.talk.group.visible) this.talk.update(fall, (i) => (sky - wordAt(i)) / 0.54, t);
+    this.ask?.update(fall, dt, t);
     this.moveCat(fall, dawn, sky, dusk, night, dt, t);
     this.dropCrates(fall, dusk, dt, t);
 
@@ -385,6 +395,9 @@ export class Trip implements Act {
     tub.uTub.value.copy(box.matrixWorld).invert();
     tub.uTubbed.value = dusk > 0.4 ? 1 : 0;
     this.show(true, down);
+    const { uStamp, uHot } = box.material.uniforms, slow = fall.still ? 1 : 1 - Math.exp(-dt * 14);
+    uStamp.value += ((down ? 1 : 0) - uStamp.value) * slow;
+    uHot.value += ((this.stamp?.matches(":hover, :focus-visible") ? 1 : 0) - uHot.value) * slow;
     if (this.home) stick(fall, this.home, HOME.w, HOME.h, box, 0.74, [0.03, 1.25], 0.79);
   }
 

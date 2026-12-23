@@ -1,5 +1,5 @@
-import { Group, MathUtils, type ShaderMaterial } from "three";
-import type { Fall } from "./fall";
+import { Color, Group, MathUtils, type ShaderMaterial } from "three";
+import type { Fall, Place } from "./fall";
 import type { Letters, Piece } from "./letters";
 
 const { clamp, smoothstep } = MathUtils;
@@ -69,6 +69,75 @@ export class Talk {
     this.words.forEach((word, i) => {
       const side = i % 2 ? -1 : 1;
       word.update(fall, at(i), side, portrait ? 0.5 : 0.5 - side * 0.13, portrait ? 0.6 : 0.52, portrait ? -0.16 : -0.24, t);
+    });
+  }
+}
+
+const rest = new Color("#43309a"), hot = new Color("#ff5230");
+
+/** Something you can press, in letters. The real button is on the page in the same place, and you can see through it. */
+export class Ask {
+  readonly group = new Group();
+  private readonly word: { pieces: Piece[]; width: number };
+  private readonly dye: ShaderMaterial;
+  private place: Place | null = null;
+  private warm = 0;
+  private down = 0;
+  /** Seconds since it was pressed and fell off, or since it came back. */
+  private since = 9;
+  private fell = false;
+
+  constructor(letters: Letters, private readonly el: HTMLElement) {
+    this.dye = letters.dye("#43309a", "#8f8fd0");
+    this.word = letters.spell(el.textContent ?? "", this.dye);
+    for (const { holder } of this.word.pieces) this.group.add(holder);
+    el.addEventListener("click", this.drop);
+  }
+
+  leave() {
+    this.el.removeEventListener("click", this.drop);
+  }
+
+  private readonly drop = () => {
+    this.fell = true;
+    this.since = 0;
+  };
+
+  measure(fall: Fall) {
+    if (this.el.isConnected) this.place = fall.place(this.el);
+  }
+
+  update(fall: Fall, dt: number, t: number) {
+    const { place, group, el, word } = this;
+    if (!place) return;
+    const { stage, still } = fall, y = place.y - fall.scroll, sway = still ? 0 : 1;
+    this.since += dt;
+    if (this.fell && this.since > 1.4 && fall.scroll < 12) {
+      this.fell = false;
+      this.since = 0;
+    }
+    group.visible = y > -place.h && y < stage.height + place.h && !(still && this.fell);
+    if (!group.visible) return;
+    const ease = still ? 1 : 1 - Math.exp(-dt * 14), k = fall.unit(DEEP), size = Math.min((place.w * 0.84 * k) / word.width, place.h * 0.56 * k);
+    this.warm += ((el.matches(":hover, :focus-visible") ? 1 : 0) - this.warm) * ease;
+    this.down += ((el.matches(":active") ? 1 : 0) - this.down) * ease;
+    this.dye.uniforms.uColor.value.copy(rest).lerp(hot, this.warm);
+    fall.point(place.x, y, DEEP, group.position);
+    group.quaternion.copy(stage.camera.quaternion);
+    group.rotateX(0.1 + Math.sin(t * 0.8) * 0.03 * sway);
+    group.rotateY(Math.sin(t * 0.55) * 0.07 * sway);
+    group.scale.setScalar(size * (1 + 0.07 * this.warm - 0.1 * this.down));
+    word.pieces.forEach(({ holder, x }, i) => {
+      const wave = Math.sin(t * (1.3 + this.warm * 5) - i * 0.8) * (0.025 + 0.07 * this.warm) * sway, r = ((i + 1) * 0.618) % 1;
+      const f = Math.max(0, this.since - i * 0.045);
+      if (this.fell) {
+        holder.position.set(x + (r - 0.5) * f * 2, f * 1.4 - f * f * 11, f * r * 3);
+        holder.rotation.set(f * (3 + r * 5), f * (r - 0.5) * 6, f * (r - 0.5) * 9);
+      } else {
+        const e = over(clamp(f / 0.5, 0, 1));
+        holder.position.set(x, wave - (1 - e) * 3, 0);
+        holder.rotation.set(0, 0, wave * 0.5);
+      }
     });
   }
 }

@@ -64,7 +64,7 @@ export default function Home() {
                 Free to a<br />
                 good home
               </p>
-              <Link href="/download" className="key" data-unprinted>
+              <Link href="/download" className="stamp" data-block>
                 Download
               </Link>
             </div>

@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, type Ref } from "react";
 import { tellSky } from "@/lib/sky";
-import { programs, type Playground } from "@/lib/use-playground";
+import type { Playground } from "@/lib/use-playground";
 import { Editor } from "./Editor";
-import { Icon } from "./Icon";
 
 // The parts of a playground. The television on the roof and the one in the docs are both made of these.
 
@@ -25,45 +24,19 @@ export function Code({ play }: { play: Playground }) {
   );
 }
 
-export function Controls({ play, runRef }: { play: Playground; runRef?: Ref<HTMLButtonElement> }) {
+export function RunKey({ play, keyRef, className }: { play: Playground; keyRef?: Ref<HTMLButtonElement>; className: string }) {
   return (
-    <>
-      <button
-        ref={runRef}
-        type="button"
-        className="key play-run"
-        data-running={play.running}
-        disabled={play.failed}
-        onClick={() => (play.running ? play.stop() : play.start(play.source))}
-      >
-        <Icon name={play.running ? "stop" : "play"} />
-        {play.running ? "Stop" : "Run"}
-      </button>
-      <label className="play-pick">
-        <span className="sr-only">Load a program</span>
-        <select value={play.picked} onChange={(event) => play.pick(event.target.value)}>
-          <option value="" disabled>
-            Programs
-          </option>
-          <optgroup label="Good">
-            {programs.good.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.file}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Bad">
-            {programs.bad.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.file}
-              </option>
-            ))}
-          </optgroup>
-        </select>
-        <Icon name="down" />
-      </label>
-      {/* Room for Share, once there is something to share with. */}
-    </>
+    <button
+      ref={keyRef}
+      type="button"
+      className={className}
+      data-key="run"
+      data-running={play.running}
+      disabled={play.failed}
+      onClick={() => (play.running ? play.stop() : play.start(play.source))}
+    >
+      {play.running ? "Stop" : "Run"}
+    </button>
   );
 }
 
@@ -76,7 +49,8 @@ export function State({ play }: { play: Playground }) {
   );
 }
 
-export function Log({ play, idle }: { play: Playground; idle: string }) {
+/** What it printed. Until there is something, there is nothing here at all. */
+export function Log({ play }: { play: Playground }) {
   const ref = useRef<HTMLDivElement>(null);
   const { lines } = play;
   useEffect(() => {
@@ -87,9 +61,10 @@ export function Log({ play, idle }: { play: Playground; idle: string }) {
     if (last?.classList.contains("diagnostic")) log.scrollTop += last.getBoundingClientRect().top - log.getBoundingClientRect().top - 4;
     else log.scrollTop = log.scrollHeight;
   }, [lines]);
+  const empty = lines.length === 0 && !play.running && !play.done;
   return (
-    <div ref={ref} className="play-log" role="log" aria-label="Output" tabIndex={0}>
-      {lines.length === 0 && <p>{play.running ? "Nothing yet." : play.done ? "It printed nothing." : idle}</p>}
+    <div ref={ref} className="play-log" role="log" aria-label="Output" data-empty={empty || undefined} tabIndex={empty ? -1 : 0}>
+      {lines.length === 0 && !empty && <p>{play.running ? "Nothing yet." : "It printed nothing."}</p>}
       {lines.map((line, i) =>
         line.kind === "error" ? (
           <Diagnostic key={i} text={line.text} />

@@ -33,8 +33,9 @@ There is no interface in front of the sky. What you read is on something that is
 
 | It is | On |
 | --- | --- |
-| The playground | A television on the roof. In the docs it is a bank of the cloud you are reading in, and only once you press Try it |
-| A package, "Free to a good home" | Printed on the cardboard, by the same shader that draws the cardboard |
+| The playground | The glass of a television on the roof. In the docs it is a bank of the cloud you are reading in, and only once you press Try it |
+| Which program it is | A channel. You turn the dial for the next one, or open the guide, which fills the screen |
+| A package, "Free to a good home", Download | Printed on the cardboard, by the same shader that draws the cardboard |
 | The download, how to build it | A label glued to a box |
 | The docs and the credits | The inside of a cloud. Its edge is on the right, with the fall going past, and it is lit by the part of the sky you have read down to |
 
@@ -49,7 +50,7 @@ The real text is always in the page, where a browser can find it and read it out
 3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be thrown.
 4. **It always lands on its feet.** It turns over in the air the way a cat does, front half first.
 5. **Real results only.** The sign says what the program printed. The television has all of it, and never waits for the show.
-6. **One loud colour.** Coral is for the letters and for buttons.
+6. **One loud colour.** Coral is for the letters and for what you can press.
 7. **Every model is somebody's.** Clouds, city, boxes, parachute, television, plants and cat are open models found online. Recolour them, bend them and light them, but don't model things here, and don't use generated textures. Only the letters are made here, out of a font.
 8. **Everybody gets credit.** Every model is on `/credits` with a link, CC0 or not. The list is `site/src/lib/credits.ts`.
 
@@ -64,15 +65,26 @@ The colours come from the light, so most of them change on the way down. `data-l
 | `ink` | `#1b1638` | `#f1edf8` | text |
 | `soft` | `#5d5478` | `#b6bcde` | hints and comments |
 | `line` | ink at 15% | white at 14% | table rules |
-| `coral` | `#ff5a34` | `#ff5a34` | letters and marks. Buttons are a deeper one, `#d63f16` to `#c43510`, so that white can be read on it |
+| `coral` | `#ff5a34` | `#ff5a34` | letters and marks |
+| `key` | `#bd330e` | `#bd330e` | a deeper one, so that cream can be read on it. Printed buttons |
 | `air` | `#30579d` | `#553c50` | the very top of that sky. It is what shows when a phone pulls the page down, so it has to match |
 | `foot` | `#ccd2e6` | `#261231` | the same for the bottom |
 
 A label is paper in any light, so `.label` has its own brown ink.
 
-**Type.** Bagel Fat One for headings and for everything built out of letters. It is round and heavy, so it looks blown up when it has a side to it, and it stays readable. Onest for text and buttons. Fira Code for code, with ligatures off, since joined operators ruin faces like `=^.^=`.
+**Type.** Bagel Fat One for headings and for everything built out of letters. It is round and heavy, so it looks blown up when it has a side to it, and it stays readable. Onest for text and buttons. Fira Code for code, with ligatures off, since joined operators ruin faces like `=^.^=`. VT323 is on the television and nowhere else: everything on that glass is a picture on a tube, so all of it is in the tube's type, with its lines going over the words.
 
-**Buttons.** One kind, `.key`: a pill with white text. `key-small` and `key-big` are the other sizes.
+**Buttons.** A button is made of whatever it is on, and there is no button that would work anywhere.
+
+| Button | What it is |
+| --- | --- |
+| Let go | Letters standing in the clouds, in indigo so that they aren't read as part of the name. They hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
+| Download, on the cat's box | A red stamp on the cardboard, with worn ink |
+| Run, and the dial | The television's own |
+| Try it, in the docs | The corner of the listing |
+| Run in the docs, and the download on the label | `.key`, a flat block of ink. `key-big` is the other size |
+
+Nothing has a gloss, a gradient or a shadow to say that it is a button. Nothing native either: the list of programs is ours (`Programs.tsx`), and works like a listbox should, with the arrows, Home, End, letters, Enter and Escape.
 
 **Voice.** Plain, dry, short. Say what happened and stop. The interpreter shouts ("Meow!", "Hiss!"). The site doesn't.
 
@@ -82,10 +94,10 @@ All of it is in `site/src/fall/`, drawn with three.js on one canvas in the root 
 
 - `fall.ts` keeps time: how far the page has been scrolled, which sky that is, and how one becomes the next. What happens in a sky is up to an act.
 - An act is what goes on behind one kind of page. `trip.ts` is the home page, `beside.ts` the docs and credits, `roof.ts` the download and `lost.ts` the 404. `world.ts` picks one by `data-act`.
-- `way.ts` turns a table of places into a smooth path. `deck.ts` is the cloud between two skies. `talk.ts` is the words, `television.ts` the television.
+- `way.ts` turns a table of places into a smooth path. `deck.ts` is the cloud between two skies. `talk.ts` is the words, and the ones you can press. `television.ts` is the television.
 - `scenes.ts` has the light, the colours and the picture for each sky. Start here to change how one looks.
 - `dome.ts` draws the sky, the sun, the moon and the stars, and wraps the rendered clouds or city round the inside.
-- `letters.ts` cuts letters out of font outlines. `boxes.ts` is the boxes and parachutes, and `print.ts` puts what an element says on a box. `weather.ts` is what goes past, and keeps it off the big letters and the menu.
+- `letters.ts` cuts letters out of font outlines. `boxes.ts` is the boxes and parachutes, and `print.ts` puts what an element says on a box, in up to three inks. `weather.ts` is what goes past, and keeps it off the big letters and the menu.
 - `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses and moods are tables in `cat.ts`.
 - `stage.ts` owns the canvas, the glow and the final picture.
 
@@ -100,7 +112,11 @@ The far clouds and the city are pictures rendered in Blender. The camera only ev
 | `data-word`, `data-was` | A word, and what it was before the cat |
 | `data-crate` | A link that goes on a crate. When each comes down is in `drops` in `trip.ts` |
 | `data-tv`, `data-lands` | Where the television stands and where the box comes down. The models go wherever CSS has these, at whatever size |
+| `data-channel`, `data-running` | On the same element as `data-tv`: where the dial points, and whether the button is down |
+| `data-key="dial"`, `data-key="run"` | The real buttons. The ones on the model light up and go in with these |
+| `data-ask` | Something to press that is shown in letters |
 | `data-home` | What goes on the side of the cat's box |
+| `data-block` | Inside that: a block of red ink with its words in cream |
 | `data-box` | On the download page, a box with this element's child as its label |
 | `data-ledge` | On a phone, the cat sits on top of this |
 | `data-zero` | On the 404 page, where the cat goes |
@@ -112,11 +128,15 @@ The far clouds and the city are pictures rendered in Blender. The camera only ev
 
 The interpreter runs in a Web Worker (`lib/meow.worker.ts`), and stopping a program ends that worker and starts another. Things start to shake when a program has run for 0.7 seconds. That is only a guess that it might not end, so the page never says it won't.
 
-A comment marks the room for a Share button, next to the program menu.
+A channel is a program's place in `programs`, so the numbers move by themselves when programs are added. The dial has ten places and points at the last digit.
+
+There is no hint about where the output goes, and no line drawn for it. It takes up no room until something has been printed, and then it is a block along the bottom of the picture.
+
+A comment marks the room for a Share button, on the top line of the picture.
 
 ## Motion
 
-- With `prefers-reduced-motion` every sky is a still picture, redrawn when you scroll or run something. "Let go" goes straight to the roof.
+- With `prefers-reduced-motion` every sky is a still picture, redrawn when you scroll or run something. "Let go" goes straight to the roof, and the television changes channel without static.
 - Phones get a lighter cat, smaller pictures and fewer clouds. Safari colours its bars from whatever solid colour is fixed at the edge of the page, so `.sky`, `.sky-foot` and the bank have one that you never see. If frames keep arriving late anywhere, the resolution goes down.
 - Nothing is drawn while the tab is hidden, or while the docs cover the whole sky on a phone.
 
@@ -137,4 +157,4 @@ Off until someone turns it on in the header, and the choice is remembered. It is
 
 ## Credits
 
-Everybody whose work is in the sky is on [`/credits`](site/src/lib/credits.ts), with what was changed. Most of it is CC BY 4.0, which asks for the credit, the link and the note about changes, so that page and the line in the footer have to stay. Bagel Fat One, Onest and Fira Code are under the SIL Open Font License. The sounds were made here.
+Everybody whose work is in the sky is on [`/credits`](site/src/lib/credits.ts), with what was changed. Most of it is CC BY 4.0, which asks for the credit, the link and the note about changes, so that page and the line in the footer have to stay. Bagel Fat One, Onest, Fira Code and VT323 are under the SIL Open Font License. The sounds were made here.
