@@ -576,6 +576,18 @@ export const stdlib: StdlibDoc = {
         }
       ],
       "constants": []
+    },
+    {
+      "name": "nya:clowder",
+      "doc": "Many cats at once. A clowder is a group of cats.",
+      "functions": [
+        {
+          "name": "map_together",
+          "arity": "exactly 2 arguments",
+          "doc": "The same as `map`. A compiled program works on several items at once if that can't change what comes out."
+        }
+      ],
+      "constants": []
     }
   ]
 };

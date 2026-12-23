@@ -1,0 +1,30 @@
+// Text: one letter is stored in a way of its own, and text outside ASCII counts characters.
+pawckage "nya:whiskers";
+pawckage "nya:furrball";
+pawckage "nya:clawtility";
+
+scratch texts = ["", "a", "é", "🐱", "cat", "Ünïcödé", "a🐱b", " pad ", "a,b,,c", "ΟΔΟΣ", "straße", "\u{0}", "it's \"so\"\n"];
+fur t ~ texts {
+  purr(t, length(t), [t], { [t]: t }, upper(t), lower(t), trim(t), reverse(t), chars(t));
+  purr(split(t, ","), split(t, ""), t * 2, t + 1, 1 + t, t + mew, `<${t}|${[t]}>`, pad_end(t, 6) + ".", pad_start(t, 5, "é🐱"));
+  purr(slice(t, 1), slice(t, -1), slice(t, 0, 2), index_of(t, "b"), index_of(t, ""), replace(t, "a", "🐱"));
+  purr(t < "b", t >= "a", t == "é", t == "a", "a" ~ t, starts_with(t, "a"), ends_with(t, "é"), includes(texts, t));
+  fur letter ~ t { purr(letter, code_at(letter, 0), letter == "a", letter < "b", from_code(code_at(letter, 0)) == letter); }
+  curious { purr(t[0], t[-1], t[1]); } caught e { purr(e's message); }
+}
+
+// A sigma at the end of a word is another letter.
+fur t ~ ["ΑΣ'Α ΑΣ' ΑΣ.", "Σ", "'Σ", "ΑΣΣ", "ΟΔΟΣ 1", "éMEW", "🐱x", "İI ßẞ", "ﬁ", "ǅ"] { purr(upper(t), lower(t)); }
+
+scratch line = "";
+fur i ~ 2000 { amew line += from_code(97 + i % 26); }
+purr(length(line), slice(line, 1990), line[1000]);
+scratch letters = ["a", "é", mew, "", "ab"];
+fur l ~ letters { purr(l, l == mew, furreal l, l || "none", [l] == ["é"]); }
+scratch letter = "x";
+amew letter += "y";
+purr(letter, letter[0] + letter[1], letter[0] == "x", join(["a", 1, mew], "-"));
+purr(pawrse("12"), pawrse(" 3.5 "), pawrse("cat"), pawrse("-1e3"), in_whiskers(1.0), in_whiskers([1, "a"]));
+purr(from_code(233), from_code(128049), args());
+scratch name = kibble("who? ");
+purr(name, length(name), kibble(), kibble());

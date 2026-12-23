@@ -88,6 +88,7 @@ pub enum TokenKind {
     RBracket,
     Comma,
     Colon,
+    Question,
     Semicolon,
 
     Eof,
@@ -213,6 +214,7 @@ impl TokenKind {
             TokenKind::RBracket => "]",
             TokenKind::Comma => ",",
             TokenKind::Colon => ":",
+            TokenKind::Question => "?",
             TokenKind::Semicolon => ";",
             TokenKind::Eof => "end of input",
         }

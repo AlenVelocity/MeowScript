@@ -572,9 +572,21 @@ impl Interpreter {
                         break;
                     }
 
+                    Op::Check(ty) => {
+                        let (ty, what) = &tables.types[ty as usize];
+                        let value = self.pop();
+                        self.push(ty.check(value, what)?);
+                    }
+
                     Op::Define(place) => {
                         let value = self.pop();
-                        self.define(&tables.places[place as usize], value, call);
+                        match &tables.places[place as usize] {
+                            // Most are, and nothing can go wrong there.
+                            Place::Local(slot) => {
+                                self.stack[call.base + *slot as usize] = Slot::Value(value);
+                            }
+                            place => self.define(place, value, call)?,
+                        }
                     }
                     Op::DefineEach(slot) => {
                         let variable = Shared::new(Some(self.pop()));
@@ -583,7 +595,12 @@ impl Interpreter {
                     Op::Assign(place) => {
                         let value = self.pop();
                         let place = &tables.places[place as usize];
-                        if !self.put(place, value, call) {
+                        if let Place::Local(slot) = place
+                            && let slot = &mut self.stack[call.base + *slot as usize]
+                            && matches!(slot, Slot::Value(_))
+                        {
+                            *slot = Slot::Value(value);
+                        } else if !self.put(place, value, call)? {
                             return Err(self.never_scratched(place, call));
                         }
                     }
@@ -678,7 +695,7 @@ impl Interpreter {
                     Op::ImportPackage(import) => {
                         let (package, places) = &tables.packages[import as usize];
                         for (value, place) in package.values().zip(places) {
-                            self.define(place, value, call);
+                            self.define(place, value, call)?;
                         }
                     }
                     Op::ImportFile(import) => {
@@ -837,11 +854,12 @@ impl Interpreter {
                 }
                 self.get(&loose.2, call)
             }
+            Place::Typed(typed) => self.get(&typed.place, call),
         }
     }
 
     /// `scratch`: gives a variable its value, whether or not it had one.
-    fn define(&mut self, place: &Place, value: Value, call: &Call) {
+    fn define(&mut self, place: &Place, value: Value, call: &Call) -> Result<()> {
         match place {
             Place::Local(slot) => self.stack[call.base + *slot as usize] = Slot::Value(value),
             Place::Shared(slot) => self.shared(*slot, call).set(value),
@@ -850,15 +868,26 @@ impl Interpreter {
                     variable.set(value);
                 }
             }
-            Place::Global(global) => call.closure.module.set(global.place, value),
+            Place::Global(global) => call.closure.module.set(global.place, value, None),
+            Place::Typed(typed) => {
+                let value = typed.check(value)?;
+                match &typed.place {
+                    Place::Global(global) => {
+                        let module = &call.closure.module;
+                        module.set(global.place, value, Some(typed.ty));
+                    }
+                    place => self.define(place, value, call)?,
+                }
+            }
             Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => {
                 unreachable!("nothing is `scratch`ed there")
             }
         }
+        Ok(())
     }
 
     /// `amew`: changes a variable, or says that there is none by that name.
-    fn put(&mut self, place: &Place, value: Value, call: &Call) -> bool {
+    fn put(&mut self, place: &Place, value: Value, call: &Call) -> Result<bool> {
         let is_set = match place {
             Place::Local(slot) => {
                 matches!(self.stack[call.base + *slot as usize], Slot::Value(_))
@@ -869,7 +898,12 @@ impl Interpreter {
                 Captured::Pawction(_) => false,
             },
             Place::Global(global) => {
-                global.prelude.is_some() || call.closure.module.is_set(global.place)
+                let module = &call.closure.module;
+                let is_set = global.prelude.is_some() || module.is_set(global.place);
+                if is_set {
+                    module.change(global.place, value)?;
+                }
+                return Ok(is_set);
             }
             Place::Itself | Place::NoSelf => false,
             Place::Maybe(maybe) => {
@@ -883,15 +917,21 @@ impl Interpreter {
                     && names.borrow().contains_key(&loose.1)
                 {
                     names.borrow_mut().insert(loose.1.clone(), value);
-                    return true;
+                    return Ok(true);
                 }
                 return self.put(&loose.2, value, call);
             }
+            Place::Typed(typed) => {
+                if self.get(&typed.place, call).is_none() {
+                    return Ok(false);
+                }
+                return self.put(&typed.place, typed.check(value)?, call);
+            }
         };
         if is_set {
-            self.define(place, value, call);
+            self.define(place, value, call)?;
         }
-        is_set
+        Ok(is_set)
     }
 
     /// Runs `change` on the whiskers in a variable, if that is what it holds.
@@ -912,6 +952,7 @@ impl Interpreter {
                 Captured::Pawction(_) => None,
             },
             Place::Global(global) => call.closure.module.with_str(global.place, change),
+            Place::Typed(typed) => self.with_str(&typed.place, call, change),
             Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => None,
         }
     }
@@ -973,7 +1014,7 @@ impl Interpreter {
                 continue;
             }
             if let Some((_, place)) = import.declared.iter().find(|(own, _)| *own == name) {
-                self.define(place, value, call);
+                self.define(place, value, call)?;
             } else if import.loose.is_some() {
                 loose.insert(name, value);
             } else {
@@ -984,7 +1025,7 @@ impl Interpreter {
             if let Some(Value::Object(earlier)) = self.get(place, call) {
                 earlier.borrow_mut().extend(loose);
             } else {
-                self.define(place, Value::object(loose), call);
+                self.define(place, Value::object(loose), call)?;
             }
         }
         Ok(())

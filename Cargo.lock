@@ -354,9 +354,17 @@ version = "0.2.0"
 dependencies = [
  "clap",
  "meowscript",
+ "meowscript-native",
  "rustls",
  "rustls-native-certs",
  "ureq",
+]
+
+[[package]]
+name = "meowscript-native"
+version = "0.2.0"
+dependencies = [
+ "meowscript",
 ]
 
 [[package]]

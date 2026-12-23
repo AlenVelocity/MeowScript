@@ -187,7 +187,7 @@ export function nextToken(line: string, pos: number, state: TokenizerState): [To
     state.inTemplate = true;
   }
 
-  if ("()[]{},:;".includes(c)) return ["punctuation", pos + 1];
+  if ("()[]{},:;?".includes(c)) return ["punctuation", pos + 1];
 
   return ["invalid", pos + 1];
 }

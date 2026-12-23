@@ -1,5 +1,6 @@
 use crate::span::Span;
 use crate::text::Str;
+use crate::types::Type;
 use std::fmt;
 use std::rc::Rc;
 
@@ -30,6 +31,7 @@ pub struct Stmt {
 pub enum StmtKind {
     Let {
         name: Ident,
+        ty: Option<Type>,
         value: Expr,
     },
     /// `target` is an `Ident`, `Index`, or `Member` expression; the parser checks. `op` is the
@@ -72,12 +74,15 @@ pub enum StmtKind {
 pub struct FuncDef {
     pub name: Option<Str>,
     pub params: Vec<Param>,
+    /// What it gives, and where that is written.
+    pub returns: Option<(Type, Span)>,
     pub body: Block,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Param {
     pub name: Ident,
+    pub ty: Option<Type>,
     pub default: Option<Expr>,
 }
 

@@ -1,0 +1,50 @@
+pawckage "nya:furrball"; pawckage "nya:clawtility"; pawckage "nya:scratchpad"; pawckage "nya:whiskers";
+pawction try_it(f) { curious { purr("ok", f()); } caught e { purr(e's line, e's kind, e's message); } }
+scratch any = [1, "a", mew, purrfect, 1.5, -0.0, 3000000000, 1e15, [1], { a: 1 }, length, "ab"];
+scratch n: number = 3;
+amew n = 4.5;
+amew n += 1;
+try_it(pawction() { amew n = "x"; });
+try_it(pawction() { amew n += "x"; });
+purr(n);
+pawction whole_of(x): whole { x }
+pawction small_of(x): whole32 { tail x; }
+pawction maybe_of(x): whiskers? { purrhaps furreal x == "number" { tail; } x }
+pawction bool_of(x): boolean { purrhaps x == 1 { purrfect } meowtually { x } }
+pawction mew_of(x): mew { amew any[0] = 1; purrhaps x != mew { tail x; } }
+pawction arr_of(x): furrball { curious { tail x; } caught { [] } }
+pawction obj_of(x): object? { curious { x } caught { mew } }
+pawction fn_of(x): pawction { sniff x { 1 { length } meowtually { x } } }
+pawction num_of(x): number { x }
+fur f ~ [whole_of, small_of, maybe_of, bool_of, mew_of, arr_of, obj_of, fn_of, num_of] {
+    purr("--", f);
+    fur x ~ any { try_it(pawction() { purr(x); f(x) }); }
+}
+pawction p(a: whole, b: whiskers? = "d", c: number = a / 2) { amew a = a + 1; [a, b, c] }
+purr(p(1), p(2, mew), p(3, "x", 0.5));
+try_it(pawction() { p(1.5) });
+try_it(pawction() { p(1, 2) });
+try_it(pawction() { p("x") });
+try_it(pawction() { p(1, "a", "b") });
+pawction counter(start: whole32) { pawction() { amew start += 1; start } }
+scratch c = counter(2147483645);
+try_it(c); try_it(c); try_it(c); try_it(c);
+pawction walk(text: whiskers) {
+    scratch i: whole32 = 0;
+    scratch out: whiskers = "";
+    furrever i < length(text) { amew out += text[i]; amew out = out + "."; amew i += 1; }
+    out
+}
+purr(walk("héllo"));
+scratch zero: whole = -0.0; purr(1 / 1, zero);
+fur k ~ 3 { scratch s: number? = mew; purrhaps k > 0 { amew s = k; } purr(s); try_it(pawction() { amew s = "no"; }); }
+try_it(pawction() { amew late = "x"; });
+scratch late: number = 1;
+try_it(pawction() { amew late = "x"; });
+scratch g: pawction = pawction g(x: number): number { x * 2 };
+purr(g(4), g);
+try_it(pawction() { g("a") });
+scratch anon = pawction(x): number { x };
+try_it(pawction() { anon("a") });
+purr(map([1, 2], pawction(x: number): number { x + 1 }));
+scratch bad: whiskers = whole_of(3);

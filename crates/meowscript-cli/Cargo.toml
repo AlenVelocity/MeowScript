@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 meowscript.workspace = true
+meowscript-native.workspace = true
 # Colour output is left off on purpose: it pulls in `windows-sys`, which
 # needs `dlltool` on the windows-gnu toolchain. Everything else in clap's
 # default set is kept.

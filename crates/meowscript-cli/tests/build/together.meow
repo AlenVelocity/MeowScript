@@ -1,0 +1,61 @@
+pawckage "nya:clowder";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:catculator";
+pawckage "nya:rundamn";
+
+pawction tree(depth) {
+    purrhaps (depth == 0) { tail mew; }
+    tail { left: tree(depth - 1), right: tree(depth - 1), depth: depth };
+}
+pawction count(t) {
+    purrhaps (t == mew) { tail 0; }
+    tail 1 + count(t's left) + count(t's right);
+}
+purr(map_together(range(40), pawction(i) { count(tree(10 + i % 5)) }));
+
+scratch words = { cat: 1, dog: 2 };
+pawction tally(n) {
+    scratch seen = {};
+    fur i ~ n * 100 {
+        scratch key = "k${i % 50}";
+        amew seen[key] = (seen[key] || 0) + (words["cat"] || 0);
+    }
+    scratch out = [];
+    fur k ~ seen { push(out, "${k}=${seen[k]}"); }
+    tail join(out, " ");
+}
+purr(length(join(map_together(range(30), tally), "|")));
+
+// Errors: the first item that fails wins.
+curious { map_together(range(1000), pawction(i) { purrhaps (i % 7 == 6) { yowl { i: i, why: "seven" }; } tail i; }); }
+caught e { purr(e); }
+curious { map_together(range(1000), pawction(i) { tail [1, 2, 3][i]; }); }
+caught e { purr(e's message); }
+
+// Captured variables.
+pawction scaled(items, by) {
+    scratch extra = by * 2;
+    tail map_together(items, pawction(x) {
+        scratch total = 0;
+        scratch add = pawction(y) { amew total = total + y; };
+        fur i ~ x { add(i * extra); }
+        tail total + map_together(range(3), pawction(z) { tail z * by; })[2];
+    });
+}
+purr(scaled(range(20), 3));
+
+// These stay in order.
+scratch total = 0;
+purr(map_together([1, 2, 3], pawction(x) { amew total = total + x; tail total; }));
+scratch objects = [{ n: 1 }, { n: 2 }];
+map_together(objects, pawction(o) { amew o's n = 5; });
+purr(objects);
+map_together(["a", "b"], purr);
+pawction inner() { scratch c = 0; tail map_together(range(4), pawction(x) { amew c = c + 1; tail c; }); }
+purr(inner());
+scratch f = purrhaps (length(objects) > 1) { count } meowtually { "x" };
+purr(map_together([mew, mew], f));
+purr(map_together([], count));
+purr(map_together([3, 4], pawction(x) { purrhaps (x > 3) { "big" } meowtually { x } }));
+map_together(range(3), pawction(i) { tail missing_thing(i); });

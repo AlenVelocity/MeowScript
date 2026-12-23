@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/meowscript",
     "crates/meowscript-cli",
+    "crates/meowscript-native",
     "crates/meowscript-wasm",
 ]
 
@@ -15,6 +16,7 @@ rust-version = "1.88"
 
 [workspace.dependencies]
 meowscript = { path = "crates/meowscript", version = "0.2.0" }
+meowscript-native = { path = "crates/meowscript-native", version = "0.2.0" }
 indexmap = "2"
 
 [profile.release]

@@ -6,10 +6,11 @@
 //! go to. The other numbers are positions in the lists of [`Tables`], or slots of the call.
 
 use crate::ast::BinaryOp;
-use crate::error::Error;
+use crate::error::{Error, Result};
 use crate::span::{SourceFile, Span};
 use crate::stdlib::Package;
 use crate::text::{Str, StrHasher};
+use crate::types::Type;
 use crate::value::{Builtin, Value};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -52,6 +53,8 @@ pub(crate) enum Op {
     /// The same with an object under the pawction, which is its `self`.
     CallMethod(u32),
     Return,
+    /// Checks that the value on top is of a type.
+    Check(u32),
     /// Skips the default of a parameter that was given.
     IfGiven {
         slot: u32,
@@ -135,6 +138,8 @@ pub(crate) struct Tables {
     pub packages: Vec<(&'static Package, Box<[Place]>)>,
     pub files: Vec<ImportFile>,
     pub errors: Vec<Error>,
+    /// With the start of the error if a value isn't one.
+    pub types: Vec<(Type, String)>,
 }
 
 /// Where a name lives.
@@ -157,6 +162,22 @@ pub(crate) enum Place {
     /// A name that a file `pawckage` in an inner scope may have brought: the place with what it
     /// brought, and what the name means if it isn't in there.
     Loose(Box<(Place, Str, Place)>),
+    /// A place that only takes values of a type. Only changing it goes through this.
+    Typed(Box<TypedPlace>),
+}
+
+#[derive(Clone)]
+pub(crate) struct TypedPlace {
+    pub place: Place,
+    pub name: Str,
+    pub ty: Type,
+}
+
+impl TypedPlace {
+    pub fn check(&self, value: Value) -> Result<Value> {
+        self.ty
+            .check(value, format_args!("`{}` should be", self.name))
+    }
 }
 
 #[derive(Clone)]

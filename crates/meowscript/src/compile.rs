@@ -12,6 +12,7 @@ use crate::module::Module;
 use crate::span::{SourceFile, Span};
 use crate::stdlib::{self, Package};
 use crate::text::{Str, StrHasher};
+use crate::types::Type;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -75,6 +76,8 @@ struct FnScope {
     /// Whether anything in it says `self`, and the slot where that is.
     says_self: bool,
     self_slot: Option<(u32, bool)>,
+    /// The type of what it gives, among the ones in `tables`, and where that is written.
+    returns: Option<(u32, Span)>,
     handlers: Vec<Handler>,
     loops: Vec<LoopScope>,
     ops: Vec<Op>,
@@ -82,6 +85,14 @@ struct FnScope {
     tables: Tables,
     /// How many values the steps so far have left on the stack.
     depth: u32,
+}
+
+fn typed(place: Place, name: &Str, ty: Option<Type>) -> Place {
+    let name = name.clone();
+    match ty {
+        Some(ty) => Place::Typed(Box::new(TypedPlace { place, name, ty })),
+        None => place,
+    }
 }
 
 struct LoopScope {
@@ -109,6 +120,7 @@ struct Variable {
     /// Something looks at it before that.
     peeked: bool,
     declarations: u32,
+    ty: Option<Type>,
 }
 
 impl FnScope {
@@ -123,6 +135,7 @@ impl FnScope {
             itself,
             says_self: false,
             self_slot: None,
+            returns: None,
             handlers: Vec::new(),
             loops: Vec::new(),
             ops: Vec::new(),
@@ -162,6 +175,7 @@ impl FnScope {
             Op::AssignIndex => (3, 0),
             Op::AssignMember(_) => (2, 0),
             Op::Append { count, .. } => (count, 0),
+            Op::Check(_) => (1, 1),
             Op::Key | Op::Not | Op::Neg | Op::Typeof | Op::Member(_) => (1, 1),
             Op::Walk | Op::AsText => (1, 1),
             Op::UnlessWhiskers { .. } | Op::Fresh(_) | Op::Empty(_) | Op::Jump(_) => (0, 0),
@@ -193,17 +207,17 @@ impl FnScope {
         }) as u32
     }
 
-    fn declare(&mut self, name: &Str) {
+    fn declare(&mut self, name: &Str, ty: Option<Type>) {
         let known = self.scopes.last_mut().and_then(|s| s.names.get_mut(name));
         if let Some(variable) = known {
             variable.declarations += 1;
             return;
         }
         let slot = self.slot();
-        self.add_variable(name, slot, false);
+        self.add_variable(name, slot, false, ty);
     }
 
-    fn add_variable(&mut self, name: &Str, slot: u32, param: bool) {
+    fn add_variable(&mut self, name: &Str, slot: u32, param: bool, ty: Option<Type>) {
         let variable = Variable {
             slot,
             shared: self.inner.contains(name),
@@ -211,6 +225,7 @@ impl FnScope {
             declared: param,
             peeked: false,
             declarations: 1,
+            ty,
         };
         let scope = self.scopes.last_mut().expect("a scope is open");
         scope.names.insert(name.clone(), variable);
@@ -419,15 +434,19 @@ impl Compiler<'_> {
     fn declare_all(&mut self, stmts: &[Stmt]) {
         for stmt in stmts {
             match &stmt.kind {
-                StmtKind::Let { name, .. } | StmtKind::FnDecl { name, .. } => {
+                StmtKind::Let { name, ty, .. } => {
                     let name = self.words.get(&name.name);
-                    self.call().declare(&name);
+                    self.call().declare(&name, *ty);
+                }
+                StmtKind::FnDecl { name, .. } => {
+                    let name = self.words.get(&name.name);
+                    self.call().declare(&name, None);
                 }
                 StmtKind::Import { path, .. } => match path.strip_prefix("nya:") {
                     Some(name) => {
                         for name in stdlib::package(name).into_iter().flat_map(Package::names) {
                             let name = self.words.get(&name.into());
-                            self.call().declare(&name);
+                            self.call().declare(&name, None);
                         }
                     }
                     None => {
@@ -475,6 +494,11 @@ impl Compiler<'_> {
     }
 
     fn resolve(&mut self, name: &Str) -> Place {
+        self.find(name, false)
+    }
+
+    /// Finds the place of a name. If that is `to_change` it, the place knows its type.
+    fn find(&mut self, name: &Str, to_change: bool) -> Place {
         let name = self.words.get(name);
         let here = self.calls.len() - 1;
         // The places that may or may not have the name when this runs, the innermost first.
@@ -487,7 +511,8 @@ impl Compiler<'_> {
                     variable.peeked |= !variable.declared;
                     let (slot, shared, declared) =
                         (variable.slot, variable.shared, variable.declared);
-                    let place = self.reach(level, slot, shared);
+                    let ty = variable.ty.filter(|_| to_change);
+                    let place = typed(self.reach(level, slot, shared), &name, ty);
                     if declared {
                         found = Some(place);
                         break 'search;
@@ -564,22 +589,36 @@ impl Compiler<'_> {
             call.self_slot = Some((call.slot(), call.inner.contains(&SELF.into())));
         }
         let own_slots = call.next;
+        call.returns = def.returns.map(|(ty, span)| {
+            let what = match &def.name {
+                Some(name) => format!("`{name}` should give"),
+                None => "this pawction should give".to_string(),
+            };
+            call.tables.types.push((ty, what));
+            (0, span)
+        });
         self.calls.push(call);
         // A default sees the parameters before it, and is worked out in each call that needs it.
         for (slot, param) in (0..).zip(&def.params) {
             let name = self.words.get(&param.name.name);
+            let own = match self.call().inner.contains(&name) {
+                true => Place::Shared(slot),
+                false => Place::Local(slot),
+            };
             if let Some(default) = &param.default {
                 let given = self.emit(Op::IfGiven { slot, to: 0 }, default.span);
                 self.expr(default);
-                let place = match self.call().inner.contains(&name) {
-                    true => Place::Shared(slot),
-                    false => Place::Local(slot),
-                };
-                let place = self.place(place);
+                let place = self.place(own.clone());
                 self.emit(Op::Define(place), default.span);
                 self.call().land(given);
             }
-            self.call().add_variable(&name, slot, true);
+            if param.ty.is_some() {
+                let given = self.place(own.clone());
+                self.emit(Op::Get(given), param.name.span);
+                let checked = self.place(typed(own, &name, param.ty));
+                self.emit(Op::Assign(checked), param.name.span);
+            }
+            self.call().add_variable(&name, slot, true, param.ty);
             self.nearby = None;
         }
         let call = self.call();
@@ -604,6 +643,7 @@ impl Compiler<'_> {
 
     /// Ends the current pawction, whose value is on the stack.
     fn finish(&mut self, name: Option<Str>) -> FnCode {
+        self.check_result();
         self.emit(Op::Return, Span::new(0, 0));
         let mut call = self.calls.pop().expect("a pawction is being compiled");
         debug_assert_eq!(call.depth, 0);
@@ -648,6 +688,13 @@ impl Compiler<'_> {
         }
     }
 
+    /// Checks the value on the stack before the current pawction gives it.
+    fn check_result(&mut self) {
+        if let Some((ty, span)) = self.call().returns {
+            self.emit(Op::Check(ty), span);
+        }
+    }
+
     /// Whether a pawction made by the `scratch` or declaration of this name can take the name to
     /// mean itself. If it held its own variable instead, neither would ever be freed.
     fn stays_itself(&mut self, name: &Str) -> bool {
@@ -661,7 +708,7 @@ impl Compiler<'_> {
     fn stmt(&mut self, stmt: &Stmt, wanted: bool) {
         match &stmt.kind {
             StmtKind::Expr(expr) => return self.expr_for(expr, wanted),
-            StmtKind::Let { name, value } => self.scratch(name, value, stmt.span),
+            StmtKind::Let { name, ty, value } => self.scratch(name, *ty, value, stmt.span),
             StmtKind::FnDecl { name, func } => {
                 let itself = self.stays_itself(&name.name).then(|| name.name.clone());
                 let place = self.define(&name.name);
@@ -686,6 +733,7 @@ impl Compiler<'_> {
                         self.emit(Op::Null, stmt.span);
                     }
                 }
+                self.check_result();
                 self.emit(Op::Return, stmt.span);
             }
             StmtKind::Import { path, span } => self.import(path, *span, stmt.span),
@@ -771,7 +819,7 @@ impl Compiler<'_> {
         self.emit(Op::Fail(error), span);
     }
 
-    fn scratch(&mut self, name: &Ident, value: &Expr, span: Span) {
+    fn scratch(&mut self, name: &Ident, ty: Option<Type>, value: &Expr, span: Span) {
         match &value.kind {
             ExprKind::Function(def) if self.stays_itself(&name.name) => {
                 let function = self.function(def, Some(name.name.clone()));
@@ -781,7 +829,8 @@ impl Compiler<'_> {
             _ => self.expr(value),
         }
         let place = self.define(&name.name);
-        let place = self.place(place);
+        let place = self.place(typed(place, &name.name, ty));
+        let span = if ty.is_some() { name.span } else { span };
         self.emit(Op::Define(place), span);
     }
 
@@ -795,7 +844,12 @@ impl Compiler<'_> {
         otherwise: impl FnOnce(&mut Self, u32),
     ) {
         let added = added.filter(|added| {
-            let calls = match place {
+            // Adding to whiskers gives whiskers, so the type doesn't matter.
+            let bare = match &place {
+                Place::Typed(typed) => &typed.place,
+                place => place,
+            };
+            let calls = match bare {
                 Place::Local(_) => true,
                 // A call could change these before the addition gets there.
                 Place::Shared(_) | Place::Captured(_) | Place::Global(_) => false,
@@ -823,7 +877,7 @@ impl Compiler<'_> {
     fn amew(&mut self, target: &Expr, value: &Expr, span: Span) {
         match &target.kind {
             ExprKind::Ident(name) => {
-                let place = self.resolve(name);
+                let place = self.find(name, true);
                 self.add_to(place, added_to(name, value), span, |this, place| {
                     this.expr(value);
                     this.emit(Op::Assign(place), target.span);
@@ -852,9 +906,9 @@ impl Compiler<'_> {
     fn amew_with(&mut self, target: &Expr, op: BinaryOp, value: &Expr, span: Span) {
         match &target.kind {
             ExprKind::Ident(name) => {
-                let place = self.resolve(name);
+                let place = self.find(name, true);
                 let added = (op == BinaryOp::Add).then(|| vec![value]);
-                let now = match place {
+                let now = match self.resolve(name) {
                     Place::Local(slot) => Some(Op::Local(slot)),
                     _ => None,
                 };
@@ -1099,7 +1153,7 @@ impl Compiler<'_> {
         let before = self.call().next;
         self.call().scopes.push(Scope::default());
         let name = self.words.get(&name.name);
-        self.call().declare(&name);
+        self.call().declare(&name, None);
         match self.define(&name) {
             Place::Shared(slot) => self.emit(Op::DefineEach(slot), span),
             place => {

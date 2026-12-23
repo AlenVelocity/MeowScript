@@ -2,6 +2,20 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
+## Unreleased
+
+### Language
+
+- New: types that you can leave out, as in `scratch lives: whole = 9;` and `pawction feed(name: whiskers, grams: number = 40): whiskers?`. They are checked while the program runs.
+
+### Standard library
+
+- New: `map_together` in `nya:clowder` is a `map` that compiled programs run on every core, if that can't change what comes out.
+
+### Command line
+
+- New: `meowscript build FILE` compiles a program into one that runs on its own, on macOS and Linux with a C compiler. TypeScript's scanner in `examples/ts_scanner` runs about 30 times faster that way, and faster than the original does in Node. Programs that use JSON, HTTP, regular expressions or dates can't be compiled yet.
+
 ## 0.2.0 (2026-12-23)
 
 Error handling, text templates, `self`, default arguments and `+=`, and pawckages for JSON, HTTP, regular expressions and dates. And hardening: a program that asks for too much gets an error where it used to crash the interpreter, and most run two to four times faster. Building whiskers or furrballs piece by piece gains far more.

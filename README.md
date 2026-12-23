@@ -76,6 +76,7 @@ cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.2.0 meow
 meowscript                    # the REPL
 meowscript hello.meow         # run a file
 meowscript hello.meow a b     # run it with arguments, for args()
+meowscript build hello.meow   # compile it into a program of its own
 meowscript eval "1 + 2"       # evaluate a snippet
 meowscript packages           # what the nya: pawckages contain
 ```
@@ -87,6 +88,7 @@ Changes between versions are in [CHANGELOG.md](CHANGELOG.md).
 ```
 crates/meowscript        the language: lexer, parser, compiler, interpreter, standard library
 crates/meowscript-cli    the `meowscript` binary (runner and REPL)
+crates/meowscript-native the native compiler behind `meowscript build`
 crates/meowscript-wasm   the wasm-bindgen entry point for the browser
 examples/                programs; those with a .out file are snapshot-tested
 examples/ts_scanner/     TypeScript's scanner, ported to MeowScript and checked against the original

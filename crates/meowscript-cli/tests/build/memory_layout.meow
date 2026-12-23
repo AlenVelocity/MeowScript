@@ -1,0 +1,57 @@
+pawckage "nya:furrball"; pawckage "nya:clawtility";
+// One kind of object with keys that only some of them have, in every size there is.
+scratch nodes = [];
+fur i ~ 300 {
+    push(nodes, sniff i % 4 {
+        0 { { kind: "number", value: i * 0.5, pos: i } }
+        1 { { kind: "name", text: `n${i}`, pos: i, used: i % 3 == 0 } }
+        2 { { kind: "call", callee: nodes[i - 1], args: slice(nodes, i - 2, i), pos: i } }
+        meowtually { { kind: "far", pos: i, start: i * 1000000, end: i * 10000000000 } }
+    });
+}
+pawction sum(node) {
+    sniff node's kind {
+        "number" { node's value }
+        "name" { length(node's text) }
+        "call" { sum(node's callee) + reduce(map(node's args, sum), pawction(a, b) { a + b }, 0) }
+        meowtually { node's end - node's start }
+    }
+}
+fur node ~ [nodes[0], nodes[1], nodes[2], nodes[3], nodes[298], nodes[299]] { purr(node, sum(node)); }
+purr(nodes[0]'s text, nodes[1]'s value, nodes[3]'s args);
+fur node ~ nodes { purrhaps node's kind == "name" { amew node's pos -= 40000; amew node's used = mew; } }
+purr(nodes[1], nodes[5], nodes[1] == nodes[5]);
+fur node ~ slice(nodes, 0, 4) { purr(keys(node), values(node)); }
+
+// Numbers that outgrow the place they started in.
+scratch small = [1, 2, 3];
+fur i ~ 5 { amew small[i % 3] = small[i % 3] * 1000 - i; }
+purr(small, small[0] * small[1]);
+scratch edges = [32767, -32767, 0]; purr(edges);
+scratch over = [32768, -32768, 65536]; purr(over);
+scratch wide = [2147483647, -2147483647]; purr(wide, wide[0] - wide[1]);
+scratch wider = [2147483648, -2147483649, 4294967296]; purr(wider);
+scratch holes = [1, mew, 3]; amew holes[0] = mew; purr(holes, holes[2]);
+scratch halves = [1, 2]; amew halves[1] = 2.5; purr(halves);
+scratch zeros = [0, -0.0]; purr(zeros, zeros[0] == zeros[1]);
+
+// Keys that are numbers, letters or long, in objects that grow and shrink.
+scratch by_number = {};
+fur i ~ 200 { amew by_number[`${i * 7 % 101}`] = i; }
+purr(length(keys(by_number)), by_number["0"], by_number["100"], by_number["07"], by_number["101"]);
+fur k ~ slice(keys(by_number), 0, 60) { remove(by_number, k); }
+purr(by_number);
+scratch by_letter = {};
+fur c ~ "the quick brown fox é jumps 🐱 over" { amew by_letter[c] = (by_letter[c] || 0) + 1; }
+purr(by_letter, by_letter["o"], by_letter["z"], "🐱" ~ by_letter);
+amew by_letter["a much longer key than the others"] = -1;
+amew by_letter[""] = 0;
+purr(keys(by_letter), by_letter[""]);
+
+// A key of one letter that is gone again before the others need an index.
+scratch gone = { a: 1 };
+remove(gone, "a");
+fur i ~ 12 { amew gone[`key ${i}`] = i; }
+fur c ~ "abc" { purr(c, gone[c], c ~ gone); }
+amew gone["b"] = 5;
+fur c ~ "abc" { purr(c, gone[c], c ~ gone); }
