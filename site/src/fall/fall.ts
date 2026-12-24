@@ -2,11 +2,13 @@ import { Color, DirectionalLight, HemisphereLight, MathUtils, PCFShadowMap, Text
 import type { Cat, MoodName } from "./cat";
 import { Cat as Falling, type Trick } from "./cat";
 import type { Cue, Heard } from "@/lib/ears";
-import { catFile, getBytes, LETTERS, plateFile, PUFFS } from "@/lib/early";
+import { catFile, getBytes, HAT, LETTERS, plateFile, PUFFS } from "@/lib/early";
+import { dressed } from "@/lib/season";
 import { voice } from "@/lib/voice";
 import { loadCat } from "./cat-model";
 import { Deck } from "./deck";
 import { loadTexture } from "./dome";
+import { Hat, loadHat } from "./hat";
 import { Letters, type Face } from "./letters";
 import { lamps, light } from "./light";
 import { Snore } from "./snore";
@@ -148,15 +150,17 @@ export class Fall {
   static async create(canvas: HTMLCanvasElement, first: SceneName, cast: (fall: Fall) => Act | null, options: { still: boolean; small: boolean }) {
     const fall = new Fall(canvas, cast, options);
     const look = scenes[first];
-    const [model, face, puffs] = await Promise.all([
+    const [model, hat, face, puffs] = await Promise.all([
       loadCat(catFile(options.small)),
+      // It can fall without one.
+      dressed() ? loadHat(HAT).catch(() => null) : null,
       getBytes(LETTERS).then((bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Face),
       loadTexture(PUFFS, false),
       fall.plate(look.plate),
       fall.plate(look.veil),
     ]);
     if (fall.gone) return fall;
-    fall.cat = new Falling(model);
+    fall.cat = new Falling(model, hat && new Hat(model, hat));
     fall.cat.still = options.still;
     fall.letters = new Letters(face);
     fall.weather = new Weather(puffs, options.small ? 9 : 16, options.small ? 70 : 170);

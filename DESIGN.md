@@ -109,7 +109,7 @@ All of it is in `site/src/fall/`, drawn with three.js on one canvas in the root 
 - `scenes.ts` has the light, the colours and the picture for each sky. Start here to change how one looks.
 - `dome.ts` draws the sky, the sun, the moon and the stars, and wraps the rendered clouds or city round the inside.
 - `letters.ts` cuts letters out of font outlines. `boxes.ts` is the boxes and parachutes, and `print.ts` puts what an element says on a box, in up to three inks. `weather.ts` is what goes past, and keeps it off the big letters and the menu.
-- `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses, moods and tricks are tables in `cat.ts`. `snore.ts` is what comes out of its nose.
+- `cat-model.ts`, `coat.ts` and `cat.ts` are the cat: the mesh, what it is painted with, and how it holds itself. Poses, moods and tricks are tables in `cat.ts`. `snore.ts` is what comes out of its nose. `hat.ts` is the hat, with a tip that goes wherever the air does.
 - `stage.ts` owns the canvas, the glow and the final picture.
 
 The far clouds and the city are pictures rendered in Blender. The camera only ever turns, so a picture taken from the same spot lines up with the letters and the cat. The near clouds were rendered under three lamps each, and the page mixes those to match the time of day. `site/art/README.md` says how to make all of it again.
@@ -137,6 +137,7 @@ The far clouds and the city are pictures rendered in Blender. The camera only ev
 
 The page is there before the sky is, so what you see first is plain: a backdrop, the heading in ordinary type exactly where the big letters will be, and a cat a long way off, turning over as it falls. That one is a strip of twelve small pictures of our own cat (`far.webp`), moved with CSS, so it works before any script has arrived. When the sky is ready the canvas fades in over it.
 
+- In December and on New Year's Day the cat has a hat on. `lib/season.ts` is one line in the head of the page that looks at the visitor's calendar and puts `data-hat` on the root, before anything is drawn, so that the far cat (`far-hat.webp`) has it on too. The rest of the year nobody downloads it.
 - `lib/early.ts` asks for the files the first sky needs while three.js is still on its way.
 - The home page starts with the cat, the sky and the letters. The boxes and the television come after, and are ready long before you have fallen that far. The download page waits for its boxes, since it starts with them.
 - The editor is loaded once the sky is up. Until then the program is there as text.

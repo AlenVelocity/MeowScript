@@ -8,6 +8,7 @@ Only the cat is in the repository, because `cargo install --git` downloads all o
 
 | Model | Goes in |
 | --- | --- |
+| SantaClausHat | `models/hat/santa-hat.glb` |
 | Clouds model to blender | `models/clouds/cumulus.glb` |
 | Stylized clouds | `models/clouds/stylized-clouds.glb` |
 | Cardboard Boxes | `models/boxes/cardboard-boxes.glb` |
@@ -105,7 +106,15 @@ b blender/cat_paint.py -- build ../public/fall cat-colours.blend
 
 The coat, nose and ears come across. So does the inside of the mouth: `cat_build.py` marks which points are in there, so that the page can darken it as it opens, and moves the lips a little so that they shut. The eyes and eyelids are drawn by `src/fall/cat-model.ts`, so those colours have to be copied by hand. `blender/cat_colours.py` makes the file again from nothing.
 
-The cat that falls while the page is loading is `far.webp`: twelve pictures of the finished cat, a whole turn, side by side. They were taken with the site's own code (`cat-model.ts` and `coat.ts`, in the light of the dawn sky), 128 pixels each, so if the coat changes a lot, take them again.
+The cat that falls while the page is loading is `far.webp`: twelve pictures of the finished cat, a whole turn, side by side. They were taken with the site's own code (`cat-model.ts` and `coat.ts`, in the light of the dawn sky), 128 pixels each, so if the coat changes a lot, take them again. `far-hat.webp` is the same twelve with the hat on.
+
+## The hat
+
+```sh
+b blender/hat.py -- models/hat/santa-hat.glb ../public/fall
+```
+
+That writes `hat.bin`. It stands the hat between the ears, dyes it, and makes the tip longer. The places at the top of the script are in the space the cat was modelled in, so if the cat's head changes, those do too. The joints it puts down the middle of the tip are moved by `src/fall/hat.ts`.
 
 ## The sounds
 

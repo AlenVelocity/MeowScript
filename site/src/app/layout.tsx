@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Bagel_Fat_One, Fira_Code, Onest } from "next/font/google";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Sky } from "@/components/Sky";
+import { dress } from "@/lib/season";
 import "./globals.css";
 
 const bagel = Bagel_Fat_One({ subsets: ["latin"], weight: "400", variable: "--font-bagel", display: "swap" });
@@ -34,7 +35,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-scroll-behavior="smooth" className={`${bagel.variable} ${onest.variable} ${fira.variable} antialiased`}>
+    <html lang="en" suppressHydrationWarning data-scroll-behavior="smooth" className={`${bagel.variable} ${onest.variable} ${fira.variable} antialiased`}>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: dress }} />
+      </head>
       <body>
         <SiteHeader />
         <Sky />
