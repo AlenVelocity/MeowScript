@@ -1,11 +1,14 @@
 import { Color, DirectionalLight, HemisphereLight, MathUtils, PCFShadowMap, Texture, Vector3 } from "three";
 import type { Cat, MoodName } from "./cat";
-import { Cat as Falling } from "./cat";
+import { Cat as Falling, type Trick } from "./cat";
+import type { Cue, Heard } from "@/lib/ears";
+import { catFile, getBytes, LETTERS, plateFile, PUFFS } from "@/lib/early";
 import { loadCat } from "./cat-model";
 import { Deck } from "./deck";
 import { loadTexture } from "./dome";
 import { Letters, type Face } from "./letters";
 import { lamps, light } from "./light";
+import { Snore } from "./snore";
 import { scenes, type SceneName } from "./scenes";
 import { Stage } from "./stage";
 import { Weather } from "./weather";
@@ -18,7 +21,9 @@ const REACH = 0.44;
 /** What the rest of the site can tell the sky about a program. */
 export type News =
   | { type: "start" }
-  | { type: "say"; text: string }
+  | ({ type: "say" } & Heard)
+  /** The program is asleep until then, on the clock of performance.now(). */
+  | { type: "nap"; until: number }
   | { type: "done"; quiet: boolean }
   | { type: "error"; cry: string }
   | { type: "stopped" }
@@ -93,6 +98,15 @@ export class Fall {
   private running = false;
   private hissing = 0;
   private spoke = -99;
+  /** The last thing it reacted to. */
+  private heard: { cue: Cue | "purr" | null; at: number } = { cue: null, at: -99 };
+  private nap = { from: -99, until: -99 };
+  private snore!: Snore;
+  onSnore: (() => void) | null = null;
+  /** Whatever could wait until there was a cat. */
+  rest: Promise<void> = Promise.resolve();
+  /** The television, or wherever else the program is. A cat looks at that when something starts to happen on it. */
+  screen: Vector3 | null = null;
   private typing = { at: -99, x: 0, y: 0 };
   private held: { id: number; x: number; y: number; vx: number; vy: number; at: number; far: number } | null = null;
   /** How far the cat has been dragged from where it belongs. */
@@ -127,9 +141,9 @@ export class Fall {
     const fall = new Fall(canvas, cast, options);
     const look = scenes[first];
     const [model, face, puffs] = await Promise.all([
-      loadCat(options.small ? "/fall/cat-small.bin" : "/fall/cat.bin"),
-      fetch("/fall/letters.json").then((r) => r.json() as Promise<Face>),
-      loadTexture("/fall/puffs.webp", false),
+      loadCat(catFile(options.small)),
+      getBytes(LETTERS).then((bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Face),
+      loadTexture(PUFFS, false),
       fall.plate(look.plate),
       fall.plate(look.veil),
     ]);
@@ -138,6 +152,7 @@ export class Fall {
     fall.cat.still = options.still;
     fall.letters = new Letters(face);
     fall.weather = new Weather(puffs, options.small ? 9 : 16, options.small ? 70 : 170);
+    fall.snore = new Snore(fall.letters);
     const { scene, dome } = fall.stage;
     fall.deck = new Deck(puffs, dome.u.uDeck as { value: Vector3 }, dome.u.uMist, options.small);
     fall.sun.castShadow = true;
@@ -145,7 +160,7 @@ export class Fall {
     fall.sun.shadow.normalBias = 0.05;
     fall.sun.shadow.bias = -0.002;
     Object.assign(fall.sun.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 16 });
-    scene.add(fall.sun, fall.sun.target, fall.dome, model.root, fall.letters.group, fall.weather.clouds, fall.weather.ice, fall.deck.group);
+    scene.add(fall.sun, fall.sun.target, fall.dome, model.root, fall.letters.group, fall.weather.clouds, fall.weather.ice, fall.deck.group, fall.snore.group);
     fall.enter(first);
     fall.arrive();
     fall.start();
@@ -161,6 +176,9 @@ export class Fall {
     this.jumping = true;
     this.running = false;
     this.hissing = 0;
+    this.wake();
+    this.heard.at = -99;
+    this.screen = null;
     this.scroll = this.flow = Math.max(0, window.scrollY);
     this.letters.clear(-99);
     this.measure();
@@ -177,10 +195,13 @@ export class Fall {
     if (!name) return null;
     const known = this.plates.get(name);
     if (known) return known;
-    const load = loadTexture(`/fall/${name}${this.small && !name.includes("veil") ? "-small" : ""}.webp`, !name.includes("veil"))
+    const load = loadTexture(plateFile(name, this.small), !name.includes("veil"))
       .then((texture) => {
         this.plates.set(name, texture);
-        if (this.cat && (scenes[this.scene].plate === name || scenes[this.scene].veil === name)) this.enter(this.scene);
+        if (this.cat && !this.gone && (scenes[this.scene].plate === name || scenes[this.scene].veil === name)) {
+          this.enter(this.scene);
+          this.draw();
+        }
         return texture;
       })
       .catch(() => null);
@@ -303,6 +324,17 @@ export class Fall {
   }
   private ice = 0;
 
+  /** However fast the page goes, it takes a moment to get through a layer of cloud. Otherwise you would see the sky behind it change. */
+  private through(to: number, dt: number) {
+    const { flow, stage, sections } = this, way = Math.sign(to - flow), reach = REACH * stage.height;
+    const ahead = sections.slice(1).filter(({ from }) => (from + way * reach - flow) * way > 0).map(({ from }) => from - way * reach);
+    if (!way || !ahead.length) return to;
+    const first = way > 0 ? Math.min(...ahead) : Math.max(...ahead);
+    if ((to - first) * way <= 0) return to;
+    const start = (first - flow) * way > 0 ? first : flow;
+    return start + way * Math.min(Math.abs(to - start), dt * 6 * stage.height);
+  }
+
   /** Which part of the page this is in. */
   private section(y: number) {
     return Math.max(0, this.sections.findLastIndex((s) => s.from <= y));
@@ -341,21 +373,43 @@ export class Fall {
         this.running = true;
         this.endless = 0;
         this.hissing = 0;
+        this.wake();
+        this.cat.drop();
+        this.next = null;
+        this.heard = { cue: null, at: -99 };
+        // It looks up for a moment, and a still picture has none.
+        this.began = this.still ? -99 : now;
         break;
       case "say":
         this.say(news.text);
-        this.cat.mew();
+        this.react(news, now);
         break;
+      case "nap": {
+        const until = news.until / 1000;
+        if (until - now < 0.3) break;
+        // One nap after another is one long one.
+        if (!this.asleep(now)) this.nap.from = now;
+        this.nap.until = until;
+        break;
+      }
       case "done":
         this.running = false;
+        // It watched all of that for nothing.
+        if (news.quiet) this.heard = { cue: "sulk", at: now };
         break;
       case "error":
         this.running = false;
         this.hissing = now;
+        this.wake();
+        this.cat.drop();
+        this.next = null;
+        this.cat.do("hiss");
         this.say(news.cry);
         break;
       case "stopped":
         this.running = false;
+        this.wake();
+        this.next = null;
         this.home();
         break;
       case "typing":
@@ -367,6 +421,33 @@ export class Fall {
         break;
     }
     this.draw();
+  }
+
+  private began = -99;
+
+  private react({ loud, cue }: Heard, now: number) {
+    // Talking in its sleep doesn't wake it. Meowing does.
+    if (this.asleep(now) && !loud) return;
+    const slept = now - this.nap.from;
+    if (this.nap.until > 0 && slept > 1.5) this.cat.do("yawn");
+    else if (loud) this.cat.do("mew");
+    this.wake();
+    this.heard = { cue: cue ?? (loud ? null : "purr"), at: now };
+    if (cue === "treat") this.after("lick", 0.45);
+    else if (cue === "play") this.cat.do("bat");
+    else if (cue === "yawn") this.after("yawn", 0.5);
+  }
+  private next: { trick: Trick; at: number } | null = null;
+  /** Something it does once it has shut its mouth. */
+  private after(trick: Trick, seconds: number) {
+    this.next = { trick, at: performance.now() / 1000 + seconds };
+  }
+
+  private asleep(now: number) {
+    return now < this.nap.until + 0.6;
+  }
+  private wake() {
+    this.nap = { from: -99, until: -99 };
   }
 
   /** Back to what the letters say by themselves, where they say anything. */
@@ -427,7 +508,8 @@ export class Fall {
     this.last = performance.now();
     const loop = (ms: number) => {
       this.frame = requestAnimationFrame(loop);
-      const dt = (ms - this.last) / 1000;
+      // The first of these can be from before it was asked for.
+      const dt = Math.max(0, ms - this.last) / 1000;
       this.last = ms;
       if (this.covered()) return;
       this.pace(dt);
@@ -470,9 +552,10 @@ export class Fall {
   /** One picture, when nothing is running to make the next. */
   draw() {
     if (this.still && this.cat && this.act && !this.gone && !this.covered()) {
+      const now = performance.now() / 1000;
       this.jumping = true;
       for (let i = 0; i < 12; i++) {
-        this.step(0.05, 1, i === 11);
+        this.step(0.05, now, i === 11);
         this.jumping = i < 11;
       }
     }
@@ -495,14 +578,20 @@ export class Fall {
     if (!act) return;
     const from = this.flow;
     this.scroll = Math.max(0, window.scrollY);
-    this.flow = this.jumping ? this.scroll : this.flow + (this.scroll - this.flow) * (1 - Math.exp(-dt * 9));
+    this.flow = this.jumping ? this.scroll : this.through(this.flow + (this.scroll - this.flow) * (1 - Math.exp(-dt * 9)), dt);
     if (Math.abs(this.scroll - this.flow) < 0.2) this.flow = this.scroll;
     const moved = this.jumping ? 0 : this.flow - from;
     this.drop += (moved / Math.max(dt, 0.008) / stage.height - this.drop) * (1 - Math.exp(-dt * 9));
 
     this.cross();
 
-    if (this.running) this.endless += dt;
+    const now = performance.now() / 1000, asleep = this.asleep(now);
+    // Only the cat can tell a long nap from a loop that never ends.
+    if (this.running) this.endless = asleep || this.still ? 0 : this.endless + dt;
+    if (this.next && now > this.next.at) {
+      if (!asleep) cat.do(this.next.trick);
+      this.next = null;
+    }
     this.alarm = this.running ? clamp((this.endless - 0.7) / 2.5, 0, 1) : 0;
     const wanted = clamp(Math.abs(this.drop) / 5, 0, 0.8) + this.alarm * 1.3;
     this.speed += (wanted - this.speed) * (1 - Math.exp(-dt * (wanted > this.speed ? 7 : 2.4)));
@@ -523,16 +612,22 @@ export class Fall {
     cat.rush = 0.85 + this.alarm * 1.1 + this.speed * 0.4;
     cat.attention = 0.92;
     cat.mood = this.mood(t);
+    cat.asleep = asleep;
+    cat.purr += ((cat.mood === "pleased" || asleep ? 1 : 0) - cat.purr) * (1 - Math.exp(-dt * 5));
 
     act.step(this, dt, t);
     if (this.jumping) {
       cat.settle(this.short);
       this.short = 0;
     }
-    if (t - this.typing.at < 2.2) cat.look = this.point(this.typing.x - this.frameAt.x, this.typing.y - this.frameAt.y, 3.6, this.seen);
+    if (this.screen && t - this.began < 0.55) cat.look = this.seen.copy(this.screen);
+    else if (t - this.typing.at < 2.2) cat.look = this.point(this.typing.x - this.frameAt.x, this.typing.y - this.frameAt.y, 3.6, this.seen);
+    // It says things to your face.
+    else if (t - this.spoke < 1.1 || this.hissing > t - 1.4) cat.look = this.seen.copy(stage.camera.position);
     else if (this.pointer.seen && !this.still) cat.look = this.point(this.pointer.x - this.frameAt.x, this.pointer.y - this.frameAt.y, 3.4, this.seen);
     else cat.look = this.seen.copy(stage.camera.position);
     cat.update(dt, t);
+    if (this.snore.update(this, dt)) this.onSnore?.();
 
     this.letters.shake = this.still ? 0 : this.alarm * 0.12;
     this.letters.update(t, this.still);
@@ -550,8 +645,23 @@ export class Fall {
   private mood(t: number): MoodName {
     if (this.hissing && t - this.hissing < 3.2) return "cross";
     if (this.alarm > 0.12) return "startled";
-    if (this.held) return "interested";
-    return t - this.spoke < 1.4 ? "pleased" : "unbothered";
+    if (this.held || t - this.began < 0.55) return "interested";
+    const { cue, at } = this.heard, since = t - at;
+    if (since < 2.6)
+      switch (cue) {
+        case "sulk":
+          return "sulky";
+        case "wary":
+          return since < 1.1 ? "startled" : "sulky";
+        case "treat":
+        case "play":
+          return "interested";
+        case "yawn":
+          return "sleepy";
+        case "purr":
+          return "pleased";
+      }
+    return "unbothered";
   }
 
   private readonly mark = new Vector3();

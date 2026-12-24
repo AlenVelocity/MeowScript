@@ -16,16 +16,18 @@ export function keywords() {
 }
 
 /**
- * Calls `on_output` once per printed line. Rejects with the rendered error text on failure.
+ * Calls `on_output` once per printed line, and `on_nap` with the milliseconds before each nap.
+ * Rejects with the rendered error text on failure.
  * @param {string} source
  * @param {Function} on_output
+ * @param {Function | null} [on_nap]
  */
-export function run(source, on_output) {
+export function run(source, on_output, on_nap) {
     try {
         const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
         const ptr0 = passStringToWasm0(source, wasm.__wbindgen_export3, wasm.__wbindgen_export4);
         const len0 = WASM_VECTOR_LEN;
-        wasm.run(retptr, ptr0, len0, addBorrowedObject(on_output));
+        wasm.run(retptr, ptr0, len0, addBorrowedObject(on_output), isLikeNone(on_nap) ? 0 : addHeapObject(on_nap));
         var r0 = getDataViewMemory0().getInt32(retptr + 4 * 0, true);
         var r1 = getDataViewMemory0().getInt32(retptr + 4 * 1, true);
         if (r1) {
@@ -171,6 +173,10 @@ let heap = new Array(1024).fill(undefined);
 heap.push(undefined, null, true, false);
 
 let heap_next = heap.length;
+
+function isLikeNone(x) {
+    return x === undefined || x === null;
+}
 
 function passStringToWasm0(arg, malloc, realloc) {
     if (realloc === undefined) {

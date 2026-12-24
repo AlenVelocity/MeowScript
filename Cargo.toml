@@ -8,15 +8,15 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/AlenVelocity/MeowScript"
 rust-version = "1.88"
 
 [workspace.dependencies]
-meowscript = { path = "crates/meowscript", version = "0.2.0" }
-meowscript-native = { path = "crates/meowscript-native", version = "0.2.0" }
+meowscript = { path = "crates/meowscript", version = "0.2.1" }
+meowscript-native = { path = "crates/meowscript-native", version = "0.2.1" }
 indexmap = "2"
 
 [profile.release]

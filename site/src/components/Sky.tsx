@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Fall } from "@/fall/fall";
+import { askEarly } from "@/lib/early";
 import { connectSky } from "@/lib/sky";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 
@@ -38,9 +39,11 @@ export function Sky() {
     const off: (() => void)[] = [];
     const begin = async () => {
       try {
+        const small = isSmall();
+        askEarly(document.querySelector<HTMLElement>("[data-act]")?.dataset.act ?? "trip", small);
         const { createWorld } = await import("@/fall/world");
         if (!live) return;
-        const made = await createWorld(el, { still: window.matchMedia("(prefers-reduced-motion: reduce)").matches, small: isSmall() });
+        const made = await createWorld(el, { still: window.matchMedia("(prefers-reduced-motion: reduce)").matches, small });
         if (!live) return made.dispose();
         fall.current = made;
         off.push(connectSky(made));
@@ -55,10 +58,20 @@ export function Sky() {
         };
         made.draw();
         setState("on");
+        // Heard about below, but it can go wrong before anybody gets there.
+        made.rest.catch(() => {});
+        // What stood in for it stays until it can be seen.
+        await new Promise((done) => setTimeout(done, 460));
+        if (!live) return;
         document.documentElement.dataset.sky = "on";
+        await made.rest;
       } catch (error) {
         console.warn("The sky could not be drawn here.", error);
-        if (live) setState("off");
+        if (!live) return;
+        setState("off");
+        off.splice(0).forEach((f) => f());
+        fall.current?.dispose();
+        fall.current = null;
         document.documentElement.dataset.sky = "off";
       }
     };

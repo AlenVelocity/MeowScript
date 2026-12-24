@@ -1,24 +1,12 @@
 // Objects, the possessive 's, and a loop with a condition.
-scratch cat = {
-    name: "Whiskers",
-    age: 3,
-    breed: "Siamese",
-    color: "seal point",
-};
+scratch cat = { name: "Whiskers", energy: 4 };
+scratch yarn = { from: "the good jumper", metres: 40 };
 
-scratch months = cat's age * 12;
-meow(cat's name, "is a", cat's color, cat's breed, "cat. He is", months, "months old.");
-
-pawction play_with_yarn(lives) {
-    meow("Let's play with yarn!");
-    furrever lives > 0 {
-        meow(cat's name, "is playing with yarn, round", 10 - lives);
-        amew lives = lives - 1;
-    }
-    meow("Finished playing with yarn!");
+furrever cat's energy > 0 {
+    amew cat's energy -= 1;
+    amew yarn's metres -= 9;
+    meow(cat's name, "bats the yarn.", yarn's metres, "metres to go.");
 }
 
-play_with_yarn(9);
-
-amew cat's age = cat's age + 1;
-meow("Happy birthday!", cat's name, "is now", cat's age);
+purr("That was", yarn's from + ".");
+meow("Tired now.");

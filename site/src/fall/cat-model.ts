@@ -50,7 +50,8 @@ export interface CatModel {
   rest: Record<string, Vector3>;
   eyes: { gaze: Vector3; lid: { value: number }; low: { value: number }; pupil: { value: number }; slant: { value: number } };
   whiskerWind: { value: Vector3 };
-  mouth: Mesh;
+  /** Opens the mouth, and puts the tongue out, each from 0 to 1. */
+  gape(open: number, tongue?: number): void;
 }
 
 export async function loadCat(url: string): Promise<CatModel> {
@@ -92,29 +93,34 @@ export async function loadCat(url: string): Promise<CatModel> {
   root.add(list[0]);
   root.updateMatrixWorld(true);
   const skeleton = new Skeleton(list);
-  const body = new SkinnedMesh(base, coatMaterial());
+  const open = { value: 0 }, tongue = { value: 0 };
+  const body = new SkinnedMesh(base, coatMaterial(open, tongue));
   body.frustumCulled = false;
   body.receiveShadow = body.castShadow = true;
   body.bind(skeleton);
   root.add(body);
 
-  // The mouth is the model's own two small curves.
-  const trim = new BufferGeometry();
+  // The model has four teeth of its own. Two of them are fangs.
+  const teethShape = new BufferGeometry();
   const tp = attribute("trimPosition");
   const local = new Float32Array(tp.count * 3);
   for (let i = 0; i < tp.count; i++) {
-    local[i * 3] = tp.getX(i) * head.scale - rest.head.x;
-    local[i * 3 + 1] = tp.getY(i) * head.scale - rest.head.y;
-    local[i * 3 + 2] = tp.getZ(i) * head.scale - rest.head.z + 0.012;
+    const x = tp.getX(i) * head.scale, y = tp.getY(i) * head.scale, fang = Math.abs(x) > 0.0569;
+    local[i * 3] = x * (fang ? 0.94 : 0.9);
+    // The two in front are only there to be seen between those.
+    local[i * 3 + 1] = fang ? (y - 0.357) * 1.05 : (y - 0.361) * 0.45;
+    local[i * 3 + 2] = tp.getZ(i) * head.scale - 0.018;
+    local[i * 3] -= rest.head.x;
+    local[i * 3 + 2] -= rest.head.z;
   }
-  trim.setAttribute("position", new BufferAttribute(local, 3));
-  trim.setAttribute("normal", attribute("trimNormal"));
-  trim.setIndex(attribute("trimIndex"));
-  const mouth = new Mesh(
-    trim,
-    part(STILL, "void main(){ gl_FragColor=vec4(vec3(.16,.06,.05)*(ambient(normalize(vN))+uFill+uSun*.3),1.); }", {}),
+  teethShape.setAttribute("position", new BufferAttribute(local, 3));
+  teethShape.setAttribute("normal", attribute("trimNormal"));
+  teethShape.setIndex(attribute("trimIndex"));
+  const teeth = new Mesh(
+    teethShape, part(STILL, "void main(){ vec3 N=normalize(vN); gl_FragColor=vec4(vec3(.93,.88,.76)*(ambient(N)*.8+uFill*.8+uSun*clamp(dot(N,uSunDir),0.,1.)*.5),1.); }", {}),
   );
-  bones.head.add(mouth);
+  teeth.position.y = 0.36 - rest.head.y;
+  bones.head.add(teeth);
 
   const noseShape = new SphereGeometry(1, 24, 16);
   const np = noseShape.getAttribute("position");
@@ -136,8 +142,8 @@ export async function loadCat(url: string): Promise<CatModel> {
       {},
     ),
   );
-  nose.position.set(0, 0.385, 1.222).sub(rest.head);
-  nose.scale.set(0.058, 0.037, 0.034);
+  nose.position.set(0, 0.438, 1.226).sub(rest.head);
+  nose.scale.set(0.056, 0.036, 0.03);
   nose.rotation.x = -0.35;
   bones.head.add(nose);
 
@@ -188,6 +194,8 @@ void main(){
   vec3 rim=vec3(.10,.045,.035);
   col=mix(col,mix(rim,lit,smoothstep(line*.5,line*1.5,p.y-lidY)),up);
   vec3 lit2=vec3(.95,.86,.78)*(ambient(N)+uFill*.8)*.8;
+  // Shut, all that shows of the lower lid is the edge of it. That is the line you know a cat is asleep by.
+  float shut=smoothstep(-.12,.02,lowY-lidY); lit2=mix(lit2,lit,shut*smoothstep(.10,.24,lowY-p.y));
   col=mix(col,mix(rim,lit2,smoothstep(line*.4,line*1.2,lowY-p.y)),dn);
   gl_FragColor=vec4(col,1.);
 }`,
@@ -242,6 +250,13 @@ void main(){
     rest,
     eyes: { gaze, lid, low, pupil, slant },
     whiskerWind,
-    mouth,
+    gape(wide, out = 0) {
+      open.value = wide;
+      tongue.value = out;
+      bones.mouth.rotation.x = -0.05 + wide * 0.8;
+      // There is no room for them behind a lip.
+      teeth.visible = wide > 0.02;
+      teeth.scale.y = Math.min(1, wide * 5);
+    },
   };
 }

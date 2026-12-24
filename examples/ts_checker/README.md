@@ -46,6 +46,8 @@ On an Apple M6 with 24 GB, all with the same `tsconfig.json`. Each time is the m
 
 So it's about as fast as TypeScript 7, and the ports to Rust are 2 to 4 times faster. Their `--fast` is faster still. The practice run was on `vs/editor`.
 
+On Linux, use `gcc` for that (`CC=gcc meowscript build …`). clang 19 needs more than ten minutes to compile it with `--practice`, where gcc 14 needs about one.
+
 It also takes more memory, since its copies can't share what they find out: 2 GB for `vs/editor`, where TypeScript takes 0.6 and tsrs 0.2, and about 11 GB for all of `vs`, where they take 7.5 and 3.5. With less memory than that, `--checkers=2` is faster than running out.
 
 With `--watch`, this is how long it takes from saving a file of `vs/editor` to the new answer:

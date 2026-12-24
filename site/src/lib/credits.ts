@@ -1,4 +1,4 @@
-/** Who made what is in the sky. One list, for the credits page and for anybody rebuilding the pictures from `art/`. */
+/** Who made what is in the sky, and what the cat sounds like. One list, for the credits page and for anybody rebuilding the pictures from `art/`. */
 
 export interface Work {
   name: string;
@@ -27,13 +27,33 @@ const polyhaven = (id: string, by: string): Work => ({
   by,
   licence: "CC0",
 });
+const freesound = (name: string, id: number, by: string): Work => ({
+  name,
+  href: `https://freesound.org/s/${id}/`,
+  by,
+  who: `https://freesound.org/people/${by}/`,
+  licence: "CC0",
+});
 const font = (name: string, by: string): Work => ({ name, href: `https://fonts.google.com/specimen/${name.replaceAll(" ", "+")}`, by, licence: "OFL" });
 
 export const credits: { title: string; changed: string; works: Work[] }[] = [
   {
     title: "The cat",
-    changed: "Smoothed out and repainted, then given whiskers, eyes that look at things, and a few ways to fall.",
+    changed: "Smoothed out and repainted, then given whiskers, a mouth that opens, eyes that look at things, and a few ways to fall.",
     works: [sketchfab("Toon Cat FREE", "toon-cat-free-b2bd1ee7858444bda366110a2d960386", "Omabuarts Studio", "omabuarts")],
+  },
+  {
+    title: "Its voice",
+    changed: "Seven recordings of real cats, cut down to the good part and played a little higher or lower each time.",
+    works: [
+      freesound("cat meow short", 412017, "skymary"),
+      freesound("New Cat Meow 1", 479272, "steffcaffrey"),
+      freesound("cat meow", 670693, "KarapcheevGerman"),
+      freesound("Cat_Meow", 763906, "Countrygirls13"),
+      freesound("catHisses1.wav", 146963, "Zabuhailo"),
+      freesound("Cat purr", 656500, "druulian"),
+      freesound("Pearl Sleepy snooring 3", 752418, "Sadiquecat"),
+    ],
   },
   {
     title: "The clouds",

@@ -61,18 +61,18 @@ def paint(P, N, I, W):
     c = mix(c, WHITE, w)
     # ears: pink inside; nose
     inner = ear * ss(.25, .55, N[:, 2]) ; c = mix(c, INNER, inner * .9)
-    nose = ss(1.35, .85, (x / .062) ** 2 + ((y - .375) / .036) ** 2 + ((z - 1.235) / .09) ** 2); c = mix(c, PINK, nose)
+    nose = ss(1.35, .85, (x / .062) ** 2 + ((y - .440) / .034) ** 2 + ((z - 1.235) / .09) ** 2); c = mix(c, PINK, nose)
     eye = np.minimum(((ax - .172) / .145) ** 2 + ((y - .522) / .145) ** 2, 9) + 9 * (z < .8)
     under_eye = ss(1.7, 1.1, eye) * ss(.46, .40, y) * .8; c = mix(c, PALE * .55 + WHITE * .45, under_eye)
     masks = dict(ginger=ginger, stripes=dark * .86, white=w, ears=inner * .9, nose=nose, under_eye=under_eye)
     return np.clip(c, 0, 1), masks
 def pack(level, path):
-    P, N, T, I, W = (Z[f'{k}{level}'] for k in 'PNTIW')
+    P, N, T, I, W = (Z[f'{k}{level}'] for k in 'PNTIW'); M = Z[f'M{level}']
     c, _ = paint(P, N, I, W)
     s8 = lambda a: np.concatenate([np.round(np.clip(a, -1, 1) * 127).astype('i1'), np.zeros((len(a), 1), 'i1')], 1)
     w8 = np.round(W * 255).astype(int); w8[:, 0] += 255 - w8.sum(1)
     srgb = np.where(c < .0031308, c * 12.92, 1.055 * np.power(np.maximum(c, 1e-6), 1 / 2.4) - .055)
-    col = np.concatenate([np.round(srgb * 255), np.full((len(c), 1), 255)], 1).astype('u1')
+    col = np.concatenate([np.round(srgb * 255), np.round(np.clip(1 - M, 0, 1) * 255)[:, None]], 1).astype('u1')
     tp, tn, tt = Z['trimP'], Z['trimN'], Z['trimT']
     q = lambda a: np.concatenate([np.round(a / 2 * 32767).astype('<i2'), np.zeros((len(a), 1), '<i2')], 1)
     blobs = dict(position=q(P), normal=s8(N), coat=col, skinIndex=I.astype('u1'), skinWeight=w8.astype('u1'), index=T.astype('<u2').reshape(-1), trimPosition=q(tp), trimNormal=s8(tn), trimIndex=tt.astype('<u2').reshape(-1))

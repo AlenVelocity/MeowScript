@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { restAt } from "@/lib/rest";
 
 /** Seconds for each screen of the way down. */
 const PACE = 1.5;
 
-/** Falls all the way down by itself. Anything you do yourself stops it. */
+/** Falls all the way down to the cat by itself. Anything you do yourself stops it. */
 export function LetGo() {
   const frame = useRef(0);
   useEffect(() => {
@@ -22,7 +23,7 @@ export function LetGo() {
   }, []);
 
   const go = () => {
-    const from = window.scrollY, end = () => document.documentElement.scrollHeight - window.innerHeight;
+    const from = window.scrollY, end = restAt;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return window.scrollTo({ top: end(), behavior: "instant" });
     const long = Math.max(1, ((end() - from) / window.innerHeight) * PACE * 1000), began = performance.now();
     const step = (now: number) => {

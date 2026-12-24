@@ -14,7 +14,6 @@
 }
 body:has(.docs) {
   background: var(--cloud);
-  transition: background-color 700ms, color 700ms;
 }
 body:has(.docs) .sky {
   left: auto;
@@ -267,7 +266,6 @@ body:has(.docs) .site-header {
     margin: 62svh 0 0;
     padding: 20px var(--edge) 120px;
     background: var(--cloud);
-    transition: background-color 700ms;
   }
   .docs-edge {
     --edge-size: max(100vw, 900px) auto;

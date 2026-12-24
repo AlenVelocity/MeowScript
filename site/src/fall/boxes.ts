@@ -1,4 +1,4 @@
-import { Color, DoubleSide, FrontSide, Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector2, Vector3, Vector4, type BufferGeometry, type Object3D, type Texture } from "three";
+import { BufferGeometry, Color, DoubleSide, FrontSide, Group, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Texture, Vector2, Vector3, Vector4, type Object3D } from "three";
 import { loadTexture } from "./dome";
 import type { Fall, Place } from "./fall";
 import { glslLight, lightUniforms } from "./light";
@@ -133,26 +133,18 @@ interface Crate {
   free: boolean;
 }
 
-/** Where the front of a pile of boxes is, if it stands on the roof where the page has the bottom of it. */
+/** How far away the front of a pile of boxes is, if it stands on the roof where the page has the bottom of it. */
 export function footing(fall: Fall, bottom: number) {
   const ray = fall.point(0, bottom, 1, at).sub(fall.stage.camera.position);
-  const far = ray.y < -0.02 ? (-ray.z * EYE) / -ray.y : 99;
-  return MathUtils.clamp(far, 5, 13);
+  return MathUtils.clamp(ray.y < -0.02 ? EYE / -ray.y : 99, 5, 13);
 }
 const at = new Vector3();
-
-/** What is behind a spot on the screen, on a wall this far away. */
-function wall(fall: Fall, x: number, y: number, far: number, out: Vector3) {
-  const { position } = fall.stage.camera;
-  fall.point(x, y, 1, out).sub(position);
-  return out.multiplyScalar(far / Math.max(0.2, -out.z)).add(position);
-}
 
 /** The top of a box that something could sit on. */
 export function top(fall: Fall, place: Place, out: Vector3) {
   const border = place.w * BORDER, y = place.y - fall.scroll;
   const far = footing(fall, y + place.h / 2 + border);
-  wall(fall, place.x, y - place.h / 2 - border, far, out);
+  fall.point(place.x, y - place.h / 2 - border, far, out);
   out.z -= (place.w + border * 2) * fall.unit(far) * DEEP * 0.45;
   return out;
 }
@@ -168,13 +160,32 @@ export interface Goods {
   weave: Texture;
 }
 
-export async function loadGoods(): Promise<Goods> {
-  const [boxes, set, cardboard, weave, paint] = await Promise.all([unpack("/fall/boxes.bin"), unpack("/fall/tv.bin"), loadTexture("/fall/box.webp"), loadTexture("/fall/chute.webp", false), loadTexture("/fall/tv.webp")]);
-  const box = (name: string) => thing(boxes.attribute, name), part = (name: string) => thing(set.attribute, name);
-  return {
-    box: box("box"), open: box("open"), chute: box("chute"), cardboard, weave,
-    tv: { wide: part("wide"), wideglass: part("wideglass"), tall: part("tall"), tallglass: part("tallglass"), knob: part("knob"), push: part("push"), paint },
+/** Everything out of the boxes. The cat is not going to wait for it, so it is all empty until somebody loads it. */
+export function openGoods(): { goods: Goods; load: () => Promise<unknown> } {
+  const shape = () => new BufferGeometry(), paint = () => new Texture();
+  const goods: Goods = {
+    box: shape(), open: shape(), chute: shape(), cardboard: paint(), weave: paint(),
+    tv: { wide: shape(), wideglass: shape(), tall: shape(), tallglass: shape(), knob: shape(), push: shape(), paint: paint() },
   };
+  const cover = (out: Texture, url: string, colour = true) =>
+    loadTexture(url, colour).then((texture) => {
+      out.copy(texture);
+      out.needsUpdate = true;
+    });
+  const fill = (file: string, names: Record<string, BufferGeometry>) =>
+    unpack(file).then(({ attribute }) => {
+      for (const [name, out] of Object.entries(names)) out.copy(thing(attribute, name));
+    });
+  const { box, open, chute, tv: { paint: skin, ...tv } } = goods;
+  const load = () =>
+    Promise.all([
+      fill("/fall/boxes.bin", { box, open, chute }),
+      fill("/fall/tv.bin", tv),
+      cover(goods.cardboard, "/fall/box.webp"),
+      cover(goods.weave, "/fall/chute.webp", false),
+      cover(skin, "/fall/tv.webp"),
+    ]);
+  return { goods, load };
 }
 
 /** The ones that made it down. They are in a pile on the roof, and each goes wherever the page has its label. */
@@ -182,7 +193,6 @@ export class Pile {
   readonly group = new Group();
   private crates: Crate[] = [];
   private readonly shade: Mesh<PlaneGeometry, ShaderMaterial>;
-  private readonly high = new Vector3();
   private readonly low = new Vector3();
 
   constructor(private readonly goods: Goods) {
@@ -218,7 +228,7 @@ export class Pile {
     if (!last) return;
     const far = footing(fall, last.place.y + last.place.h / 2 + last.place.w * BORDER - fall.scroll);
     for (const crate of this.crates) {
-      const { place, slip, load, group, seed } = crate;
+      const { place, slip, load, group } = crate;
       const above = place.y - place.h / 2 - fall.scroll, seen = above > -height * 0.3 - place.h && above < height * 1.3;
       group.visible = seen;
       if (seen && !crate.free) {
@@ -227,27 +237,28 @@ export class Pile {
         slip.style.cssText = `position:fixed;left:0;top:0;width:${place.w}px;height:${place.h}px;transform-origin:0 0;will-change:transform`;
       } else if (!seen) this.land(crate);
       if (!seen) continue;
-      const border = place.w * BORDER, y = place.y - fall.scroll;
+      const border = place.w * BORDER, y = place.y - fall.scroll, k = fall.unit(far);
       load.material.uniforms.uSize.value.set(place.w + border * 2, place.h + border * 2);
       load.material.uniforms.uBorder.value = border;
-      wall(fall, place.x, y - place.h / 2 - border, far, this.high);
-      wall(fall, place.x, y + place.h / 2 + border, far, this.low);
-      const h = this.high.y - this.low.y, w = (place.w + border * 2) * fall.unit(far);
-      load.scale.set(w, h, w * DEEP);
+      const w = (place.w + border * 2) * k;
+      load.scale.set(w, (place.h + border * 2) * k, w * DEEP);
       load.position.z = (-w * DEEP) / 2;
-      group.position.set(this.low.x, this.low.y + h / 2, -far);
-      // Nobody was careful about it.
-      group.rotation.y = [0.09, -0.05, 0.06, -0.07][seed % 4];
-      const across = place.w / (place.w + border * 2) / 2, up = place.h / (place.h + border * 2) / 2;
-      stick(fall, slip, place.w, place.h, load, across, [-up, up], 0.5);
+      // Square to you, like the television. What is on it is real text, and that is only sharp when it is flat. Some browsers
+      // even cut bits off the letters when it isn't.
+      fall.point(place.x, y, far, group.position);
+      group.quaternion.copy(fall.stage.camera.quaternion);
+      slip.style.transform = `translate(${snap(place.x - place.w / 2 + fall.left)}px,${snap(y - place.h / 2 + fall.top)}px)`;
       if (crate !== last) continue;
+      fall.point(place.x, y + place.h / 2 + border, far, this.low);
       this.shade.visible = this.low.y > -EYE - 0.3;
-      this.shade.position.set(this.low.x, -EYE + 0.015, -far - w * DEEP * 0.5 + 0.12);
-      this.shade.rotation.z = group.rotation.y;
+      this.shade.position.set(this.low.x, -EYE + 0.015, this.low.z - w * DEEP * 0.5 + 0.12);
       this.shade.material.uniforms.uSize.value.set(w * 0.98, w * DEEP);
     }
   }
 }
+
+/** To the nearest pixel the screen really has. */
+const snap = (x: number) => Math.round(x * window.devicePixelRatio) / window.devicePixelRatio;
 
 /** What there is under a box that is standing on the roof. */
 export function shadow() {

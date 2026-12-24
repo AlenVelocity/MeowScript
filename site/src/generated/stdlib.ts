@@ -26,7 +26,7 @@ export interface StdlibDoc {
 }
 
 export const stdlib: StdlibDoc = {
-  "version": "0.2.0",
+  "version": "0.2.1",
   "prelude": [
     {
       "name": "meow",

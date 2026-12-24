@@ -1,23 +1,18 @@
-// Random choices from the nya:rundamn pawckage.
+// Random choices from the nya:rundamn pawckage. Run it again for other toys.
 pawckage "nya:rundamn";
+pawckage "nya:furrball";
 
-scratch toy_box = ["Feather Wand", "Catnip Mouse", "Yarn Ball", "Squeaky Mouse"];
+scratch toys = [
+    { name: "a feather on a stick", verdict: "Caught it. Let it go. Caught it." },
+    { name: "a mouse with a bell in it", verdict: "Under the sofa. Forever." },
+    { name: "the red dot", verdict: "I will never speak of this." },
+    { name: "a tunnel that cost forty euros", verdict: "I live in the bag now." },
+    { name: "a bird, on the television", verdict: "It is behind there somewhere." },
+];
 
-pawction play_with(toy) {
-    scratch sessions = randint(3, 6);
-    meow("Let's play with the", toy + "!");
-
-    fur session ~ sessions {
-        purrhaps toy == "Feather Wand" {
-            meow("Chasing the feather!");
-        } meowtually purrhaps toy == "Squeaky Mouse" {
-            meow("Squeak! Squeak!");
-        } meowtually {
-            meow("Having fun with the", toy);
-        }
-    }
-
-    meow("I'm tired now. Time for a catnap!");
+fur toy ~ slice(shuffle(toys), 0, 3) {
+    purr("You brought", toy's name + ".");
+    meow(toy's verdict);
 }
 
-play_with(choice(toy_box));
+purr("Playtime:", randint(4, 9), "minutes. Then you wanted to go on.");

@@ -2,7 +2,9 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
-## Unreleased
+## 0.2.1 (2026-12-24)
+
+MeowScript programs can be compiled now. `meowscript build` turns one into a program of its own, fast enough that TypeScript's scanner, parser and type checker run in MeowScript. And the cat on the site has a voice.
 
 ### Language
 
@@ -26,6 +28,16 @@ Each release has a section here. The release workflow uses the matching section 
 
 - `examples/ts_parser` is TypeScript's parser in MeowScript. Compiled, it reads the 11,948 TypeScript files of VS Code in 0.1 seconds, about four times faster than TypeScript 7 and 9% slower than tsrs, a port to Rust. [How that was measured](examples/ts_parser/README.md#how-fast-it-is).
 - `examples/ts_checker` is TypeScript's type checker, translated from Go. It finds the same 4,368 errors as TypeScript 7 in the 1,408 files of VS Code's editor in about the same time, and after a small change it has the new answer in 40 ms. [How right and how fast it is](examples/ts_checker/README.md#how-right-it-is).
+
+### Site
+
+- The cat on the roof reacts to your program. It meows, purrs, sleeps through a `nap`, hisses at errors, and has opinions about yarn, treats and dogs.
+- The cat has a real voice, from recordings that are credited on the credits page.
+- On a phone, "Let go" stops where you can see the cat and the Run button at once.
+- It lands at the end of the docs and the credits.
+- The first screen loads sooner, with something to look at until then.
+- The labels on the download page are easier to read.
+- Four of the example programs are new.
 
 ## 0.2.0 (2026-12-23)
 
