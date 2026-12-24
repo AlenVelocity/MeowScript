@@ -1,5 +1,6 @@
 import { MathUtils, Object3D, Vector3 } from "three";
 import type { CatModel } from "./cat-model";
+import type { Hat } from "./hat";
 
 const { clamp, lerp } = MathUtils;
 type Angles = Partial<Record<string, [x: number, y: number, z: number]>>;
@@ -176,7 +177,7 @@ export class Cat {
   private clock = 0;
   private readonly holder = new Object3D();
 
-  constructor(readonly model: CatModel) {}
+  constructor(readonly model: CatModel, private readonly hat: Hat | null = null) {}
 
   hold(pose: PoseName, speed = 5) {
     this.want = pose;
@@ -400,6 +401,7 @@ export class Cat {
     bones["spine.02"].rotation.x -= yawn * 0.14 - hiss * 0.1;
     model.whiskerWind.value.set(0.06 * Math.sin(t * 1.9), Math.min(1.4, this.rush) * 0.85, 0.05 * Math.sin(t * 1.3)).multiplyScalar(0.34 * this.size);
     model.whiskerWind.value.y *= 1 + 0.25 * Math.sin(t * 21) * drift;
+    this.hat?.hang(dt, t, this.size, this.rush, this.still);
   }
 
   /** How far its lowest paw is below the middle of it. */

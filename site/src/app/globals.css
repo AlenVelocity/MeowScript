@@ -264,6 +264,9 @@
   content: "";
   animation: tumble 1.3s steps(12, jump-none) infinite, nearer 9s cubic-bezier(0.1, 0.6, 0.3, 1) both, late 400ms 500ms backwards;
 }
+:root[data-hat] .sky::before {
+  background-image: url("/fall/far-hat.webp");
+}
 /* The sign is there on that page. */
 :root:has([data-act="roof"]) .sky::before {
   top: 44%;

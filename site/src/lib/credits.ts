@@ -43,6 +43,11 @@ export const credits: { title: string; changed: string; works: Work[] }[] = [
     works: [sketchfab("Toon Cat FREE", "toon-cat-free-b2bd1ee7858444bda366110a2d960386", "Omabuarts Studio", "omabuarts")],
   },
   {
+    title: "Its hat",
+    changed: "Made small enough to go between two ears, dyed, and given a longer tip that flaps on the way down. It comes out in December and goes back after New Year's Day.",
+    works: [sketchfab("SantaClausHat", "santaclaushat-d8d8fbb0db834cfbba56be4b2c41b38a", "ayumi ikeda", "rxf10240")],
+  },
+  {
     title: "Its voice",
     changed: "Seven recordings of real cats, cut down to the good part and played a little higher or lower each time.",
     works: [
