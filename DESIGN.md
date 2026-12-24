@@ -17,7 +17,7 @@ These notes say what the site at `site/` is made of, and which rules keep it fro
 | Credits | The strip again | Who made the things in the sky |
 | 404 | Space. The cat is the zero | A way home |
 
-The four words are the ones in the program that is on the television, so by the time you get there you can read it.
+The four words are the ones in the program that is on the television, so by the time you get there you can read it. The words start out white like the clouds and turn coral as the cat goes through them. On a phone the cat moves to the other side as each package passes.
 
 What the interpreter does happens to the roof:
 
@@ -54,7 +54,7 @@ The real text is always in the page, where a browser can find it and read it out
 
 1. **Nothing jumps.** The cat has one path from the first screen to the last (`paths` in `trip.ts`), and a layer of cloud covers the screen while one sky is swapped for the next. If you add something, it has to come from somewhere.
 2. **No lists on the way down.** The docs have every word and every package. The fall shows a few.
-3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be thrown.
+3. **Nothing to press while falling**, apart from the boxes, which are links, and the cat, which can be petted or thrown.
 4. **It always lands on its feet.** It turns over in the air the way a cat does, front half first.
 5. **Real results only.** The sign says what the program printed. The television has all of it, and never waits for the show.
 6. **One loud colour.** Coral is for the letters and for what you can press.
@@ -89,7 +89,7 @@ Words on a box are moved to where the box is and never turned or put in perspect
 
 | Button | What it is |
 | --- | --- |
-| Let go | Letters standing in the clouds, in indigo so that they aren't read as part of the name. They hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
+| Let go | White letters standing in the clouds. They turn coral and hop when you point at them and fall off when you press (`Ask` in `talk.ts`) |
 | Download, on the cat's box | A red stamp on the cardboard, with worn ink |
 | Run, and the dial | The television's own |
 | Try it, in the docs | The corner of the listing |
@@ -146,6 +146,8 @@ The page is there before the sky is, so what you see first is plain: a backdrop,
 
 `lib/use-playground.ts` is all of it, and `components/Playground.tsx` has the parts. `Television.tsx` puts them on the roof and `Dock.tsx` puts them at the foot of the docs. The program is kept when you follow a link from one to the other.
 
+On a phone the sign sits above the cat’s ears. Both the link in the header and “Let go” stop with Run in reach. The footer is further down.
+
 The interpreter runs in a Web Worker (`lib/meow.worker.ts`), and stopping a program ends that worker and starts another. Things start to shake when a program has run for 0.7 seconds. That is only a guess that it might not end, so the page never says it won't.
 
 A channel is a program's place in `programs`, so the numbers move by themselves when programs are added. The dial has ten places and points at the last digit.
@@ -158,6 +160,8 @@ A comment marks the room for a Share button, on the top line of the picture.
 
 ## Motion
 
+The first time the box hits the roof, the cat ducks, peeks out and looks around. The television comes on, the cat looks back at you, slow-blinks and meows, and the sign lights up. The three seconds start at impact. Go back to the top to see it again. Using the playground takes over immediately. Going straight to the playground or asking for reduced motion skips the greeting.
+
 - With `prefers-reduced-motion` every sky is a still picture, redrawn when you scroll or run something. "Let go" goes straight to the roof, and the television changes channel without static.
 - Phones get a lighter cat, smaller pictures and fewer clouds. Safari colours its bars from whatever solid colour is fixed at the edge of the page, so `.sky`, `.sky-foot` and the bank have one that you never see. If frames keep arriving late anywhere, the resolution goes down.
 - Nothing is drawn while the tab is hidden, or while the docs cover the whole sky on a phone.
@@ -166,16 +170,18 @@ A comment marks the room for a Share button, on the top line of the picture.
 
 Off until someone turns it on in the header, and the choice is remembered. Nothing is downloaded before that.
 
-The cat's voice is recordings of real cats, cut down by `art/sounds.sh`: four meows, a hiss, a purr and a snore. `lib/voice.ts` plays them a little higher or lower each time, and never the same meow twice in a row. Only the thump of landing is generated. The page itself makes no noise.
+Every sound is a recording cut down by `art/sounds.sh`. The cat has four meows, a hiss, a purr and a snore. It uses the same small meow to say hello on the roof.
+
+The wind follows the speed of the fall and rises as each word goes past. Fabric snaps and flutters, the wind gives way to distant traffic, and the box lands with a double thump. The television has a switch and a dial. `lib/voice.ts` fades the mix out when the tab is hidden.
 
 ## Floor
 
 - Text is at least 4.5:1 against what is behind it, or 3:1 when it is large.
-- The cat is a button. It can be thrown with a keyboard. Labels and the roof lie over it, so it never takes a click meant for something else.
+- The cat is a button. Tap it or press Enter or Space to pet it. Hold and stroke to keep it purring. Drag it away or press Shift+Enter to throw it. A vertical swipe on a phone still scrolls the page. Labels and the roof lie over it, so it never takes a click meant for something else.
 - Whatever the keyboard gets to is brought into view (`bringIntoView` in `components/Sky.tsx`). A crate says itself where the page has to be for that (`best` in `trip.ts`). Tab goes straight through the editor until something has been typed. After that it indents, and Escape then Tab leaves.
 - Controls are 44px on touch screens, and the editor is 16px there so Safari doesn't zoom.
 - Escape stops a running program. Ctrl or Cmd with Enter runs one.
-- Until the sky has loaded, each light has a plain backdrop, text is on paper, and after a second the headings are plain ones. Nothing moves when the real thing arrives.
+- While the sky loads, the opening uses the same cloud bank as the first frame. The headings stand where the letters will be, and the labels have paper under them.
 - Without WebGL the clouds are a background, the letters are ordinary type, the boxes and the television are plain rectangles, and everything still works.
 - The keyword list lives in `lib/meowscript-language.ts`. Don't write how many keywords, functions or packages there are. The generated files know.
 

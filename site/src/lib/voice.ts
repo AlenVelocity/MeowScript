@@ -1,7 +1,7 @@
-// Every noise the cat makes. They are recordings of real cats (art/sounds.sh, and the credits page), and nobody downloads them
+// The cat and the world it falls through. All recordings (art/sounds.sh, and the credits page), and nobody downloads them
 // until sound is turned on. The choice is remembered on this device.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { at } from "./early";
 
 const KEY = "meowscript.sound";
@@ -32,26 +32,44 @@ function setSound(value: boolean): void {
     // Not remembered, then.
   }
   listeners.forEach((notify) => notify());
+  volume();
   if (value) return voice.meow();
+  silenceOutside();
   voice.quiet();
   if (shared) saying?.gain.setTargetAtTime(0, shared.ctx.currentTime, 0.02);
 }
 
 export function useSound(): [boolean, (value: boolean) => void] {
+  useEffect(() => {
+    // A saved preference still needs a gesture in a fresh tab.
+    const unlock = () => {
+      if (read() && shared?.ctx.state !== "running") audio();
+    };
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
+    window.addEventListener("touchend", unlock);
+    document.addEventListener("visibilitychange", volume);
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      window.removeEventListener("touchend", unlock);
+      document.removeEventListener("visibilitychange", volume);
+      silenceOutside();
+    };
+  }, []);
   return [useSyncExternalStore(subscribe, read, () => false), setSound];
 }
 
 interface Audio {
   ctx: AudioContext;
   out: GainNode;
-  noise: AudioBuffer;
   takes: Map<string, Promise<AudioBuffer | null>>;
 }
 
 let shared: Audio | null = null;
 let purring: { gain: GainNode; source: AudioBufferSourceNode; end: number } | null = null;
 let saying: GainNode | null = null;
-let lastMeow = 0;
+let lastMeow = -Infinity;
 /** How often it has been told to be quiet. Anything asked for before the last time stays unsaid. */
 let hushed = 0;
 let take = 0;
@@ -75,61 +93,97 @@ function recording({ ctx, takes }: Audio, name: string): Promise<AudioBuffer | n
 }
 
 /** Plays one, a little higher or lower each time. It has one mouth, so whatever it was saying is over. */
-function play(name: string, volume: number, rate = 0.96 + Math.random() * 0.09): void {
+function play(name: string, volume: number, rate = 0.96 + Math.random() * 0.09, effect = false): void {
   const a = audio();
   if (!a) return;
-  const asked = a.ctx.currentTime;
+  const asked = performance.now();
   void recording(a, name).then((buffer) => {
     // If it took too long to arrive, the moment has gone.
-    if (!buffer || !read() || a.ctx.currentTime - asked > 1.2) return;
+    if (!buffer || !read() || document.hidden || a.ctx.state !== "running" || performance.now() - asked > (effect ? 250 : 1200)) return;
     const source = a.ctx.createBufferSource(), gain = a.ctx.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate;
     gain.gain.value = volume;
     source.connect(gain).connect(a.out);
-    saying?.gain.setTargetAtTime(0, a.ctx.currentTime, 0.02);
-    saying = gain;
+    if (!effect) {
+      saying?.gain.setTargetAtTime(0, a.ctx.currentTime, 0.02);
+      saying = gain;
+    }
     source.start();
   });
 }
 
 function audio(): Audio | null {
-  if (!read()) return null;
+  if (!read() || document.hidden || !window.AudioContext) return null;
   if (!shared) {
     const ctx = new AudioContext();
     const out = ctx.createGain();
     out.gain.value = 0.5;
     out.connect(ctx.destination);
-    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    shared = { ctx, out, noise, takes: new Map() };
-    for (const name of [...MEOWS, "hiss", "purr", "snore"]) void recording(shared, name);
+    shared = { ctx, out, takes: new Map() };
+    for (const name of [...MEOWS, "hiss", "purr", "snore", "box", "canopy", "flutter", "power", "dial", "wind", "city"]) void recording(shared, name);
   }
   // Browsers keep the context suspended until a click or a key press.
   if (shared.ctx.state === "suspended") void shared.ctx.resume();
   return shared;
 }
 
-function burst(length: number, from: number, to: number, volume: number, q = 0.8): void {
-  const a = audio();
-  if (!a) return;
-  const t = a.ctx.currentTime;
-  const source = a.ctx.createBufferSource();
-  source.buffer = a.noise;
-  source.loop = true;
-  const band = a.ctx.createBiquadFilter();
-  band.type = "bandpass";
-  band.Q.value = q;
-  band.frequency.setValueAtTime(from, t);
-  band.frequency.exponentialRampToValueAtTime(to, t + length);
-  const gain = a.ctx.createGain();
-  gain.gain.setValueAtTime(0.0001, t);
-  gain.gain.exponentialRampToValueAtTime(volume, t + Math.min(0.04, length / 3));
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
-  source.connect(band).connect(gain).connect(a.out);
-  source.start(t);
-  source.stop(t + length + 0.05);
+function volume() {
+  if (shared) shared.out.gain.setTargetAtTime(read() && !document.hidden ? 0.5 : 0, shared.ctx.currentTime, 0.015);
+}
+
+// Keep the recordings running across a change of wind. Only the volume follows the scroll.
+class Ambience {
+  private source?: AudioBufferSourceNode;
+  private gain?: GainNode;
+  private level = 0;
+  constructor(private readonly name: string) {}
+
+  mix(a: Audio, level: number) {
+    if (level === this.level || (level > 0 && Math.abs(level - this.level) < 0.003)) return;
+    this.level = level;
+    if (this.gain) {
+      if (this.source) this.gain.gain.setTargetAtTime(level, a.ctx.currentTime, 0.07);
+      return;
+    }
+    if (!level) return;
+    const gain = a.ctx.createGain();
+    this.gain = gain;
+    void recording(a, this.name).then((buffer) => {
+      // It may have been muted or left the page while the recording was on its way.
+      if (this.gain !== gain) return;
+      if (!buffer || !this.level) {
+        this.gain = undefined;
+        return;
+      }
+      const source = a.ctx.createBufferSource();
+      this.source = source;
+      source.buffer = buffer;
+      source.loop = true;
+      source.loopStart = 0.5;
+      source.loopEnd = 14.5;
+      gain.gain.value = 0;
+      source.connect(gain).connect(a.out);
+      source.start(0, 0.5);
+      gain.gain.setTargetAtTime(this.level, a.ctx.currentTime, 0.3);
+    });
+  }
+
+  stop() {
+    if (this.source && this.gain) {
+      const now = this.source.context.currentTime;
+      this.gain.gain.setTargetAtTime(0, now, 0.05);
+      this.source.stop(now + 0.3);
+    }
+    this.level = 0;
+    this.source = this.gain = undefined;
+  }
+}
+
+const wind = new Ambience("wind"), city = new Ambience("city");
+function silenceOutside() {
+  wind.stop();
+  city.stop();
 }
 
 export const voice = {
@@ -143,7 +197,21 @@ export const voice = {
   },
   hiss: () => play("hiss", 0.9),
   snore: () => play("snore", 0.75, 0.86 + Math.random() * 0.06),
-  thump: () => burst(0.12, 260, 90, 1.4, 1),
+  hello() {
+    take = 2;
+    play(MEOWS[take], 0.55, 1.05);
+  },
+  thump: () => play("box", 0.88, 0.96, true),
+  open: () => play("canopy", 0.8, 0.9, true),
+  flutter: () => play("flutter", 0.32, 0.92, true),
+  power: () => play("power", 0.75, 1, true),
+  dial: () => play("dial", 0.62, 1, true),
+  outside(breeze: number, traffic: number) {
+    if (!shared || !read() || shared.ctx.state !== "running") return;
+    wind.mix(shared, breeze);
+    city.mix(shared, traffic);
+  },
+  silenceOutside,
   /** Goes on for a moment, and longer if it is asked again before that is over. */
   purr(): void {
     const a = audio();

@@ -260,9 +260,10 @@ export class Letters {
     this.leaving.forEach(({ mesh }) => this.group.remove(mesh));
     this.leaving = [];
     this.rows.forEach(({ mesh, home }, i) => {
-      const t = now - this.since - 0.1 - ((i * 7919) % 13) * 0.045;
+      // Each line of output only has one beat. Give it time to be read fully lit.
+      const t = now - this.since - ((i * 7919) % 13) * 0.012;
       const buzz = Math.sin(now * 97 + i * 31) * Math.sin(now * 41 + i * 7);
-      let lit = still || t > 0.5 ? 1 : t < 0 ? 0 : buzz > 0.1 - t * 1.6 ? 1 : 0.08;
+      let lit = still || t > 0.18 ? 1 : t < 0 ? 0 : buzz > 0.1 - t * 4.5 ? 1 : 0.08;
       if (!still && i === this.rows.length - 2 && Math.sin(now * 0.9) > 0.86 && buzz > 0.05) lit = 0.35;
       if (this.shake) lit *= buzz > 0 ? 1 : 0.45;
       mesh.userData.lit = lit;

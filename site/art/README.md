@@ -107,13 +107,13 @@ The coat, nose and ears come across. So does the inside of the mouth: `cat_build
 
 The cat that falls while the page is loading is `far.webp`: twelve pictures of the finished cat, a whole turn, side by side. They were taken with the site's own code (`cat-model.ts` and `coat.ts`, in the light of the dawn sky), 128 pixels each, so if the coat changes a lot, take them again.
 
-## The cat's voice
+## The sounds
 
 ```sh
 sh sounds.sh ../public/sound
 ```
 
-That fetches seven recordings from Freesound, all of them CC0, and cuts each to the good part. It needs `ffmpeg`. If you change one, change its credit too.
+That fetches CC0 recordings from Freesound for the cat, the fall and the roof. It cuts two sounds from the flapping fabric and crossfades the ends of the wind and city recordings for looping. It needs `curl` and `ffmpeg`. If you change one, change its credit too.
 
 ## The letters
 

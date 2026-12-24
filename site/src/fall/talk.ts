@@ -43,7 +43,7 @@ class Word {
       holder.scale.setScalar(before);
     });
     this.is.pieces.forEach(({ holder, x: at }) => {
-      const far = clamp(0.5 - (side * at) / this.is.width, 0, 1), f = clamp((u - hit - 0.05 - far * 0.2) / 0.26, 0, 1), e = over(f);
+      const far = clamp(0.5 - (side * at) / this.is.width, 0, 1), f = clamp((u - hit - 0.05 - far * 0.15) / 0.22, 0, 1), e = over(f);
       holder.visible = f > 0;
       holder.position.set(at * after, (1 - e) * -0.9, (1 - f) * -1.5);
       holder.rotation.set((1 - e) * -2.6, 0, (1 - e) * side * 0.5);
@@ -68,12 +68,12 @@ export class Talk {
     const { portrait } = fall;
     this.words.forEach((word, i) => {
       const side = i % 2 ? -1 : 1;
-      word.update(fall, at(i), side, portrait ? 0.5 : 0.5 - side * 0.13, portrait ? 0.6 : 0.52, portrait ? -0.16 : -0.24, t);
+      word.update(fall, at(i), side, portrait ? 0.5 : 0.5 - side * 0.13, portrait ? 0.6 : 0.52, portrait ? -0.08 : -0.14, t);
     });
   }
 }
 
-const rest = new Color("#43309a"), hot = new Color("#ff5230");
+const rest = new Color("#fff6ea"), hot = new Color("#ff5230");
 
 /** Something you can press, in letters. The real button is on the page in the same place, and you can see through it. */
 export class Ask {
@@ -88,7 +88,7 @@ export class Ask {
   private fell = false;
 
   constructor(letters: Letters, private readonly el: HTMLElement) {
-    this.dye = letters.dye("#43309a", "#8f8fd0");
+    this.dye = letters.dye("#fff6ea", "#8caee0");
     this.word = letters.spell(el.textContent ?? "", this.dye);
     for (const { holder } of this.word.pieces) this.group.add(holder);
     el.addEventListener("click", this.drop);
@@ -112,11 +112,11 @@ export class Ask {
     if (!place) return;
     const { stage, still } = fall, y = place.y - fall.scroll, sway = still ? 0 : 1;
     this.since += dt;
-    if (this.fell && this.since > 1.4 && fall.scroll < 12) {
+    if (this.fell && (still || (this.since > 1.4 && fall.scroll < 12))) {
       this.fell = false;
-      this.since = 0;
+      this.since = still ? 9 : 0;
     }
-    group.visible = y > -place.h && y < stage.height + place.h && !(still && this.fell);
+    group.visible = y > -place.h && y < stage.height + place.h;
     if (!group.visible) return;
     const ease = still ? 1 : 1 - Math.exp(-dt * 14), k = fall.unit(DEEP), size = Math.min((place.w * 0.84 * k) / word.width, place.h * 0.56 * k);
     this.warm += ((el.matches(":hover, :focus-visible") ? 1 : 0) - this.warm) * ease;

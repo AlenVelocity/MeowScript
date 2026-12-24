@@ -9,7 +9,7 @@ export function SiteFooter({ credits = true }: { credits?: boolean }) {
       </p>
       {credits && (
         <p>
-          Other people made the cat, its voice, the clouds, the boxes, the television and the city. <Link href="/credits">Here is who.</Link>
+          Other people made the cat, the sounds, the clouds, the boxes, the television and the city. <Link href="/credits">Here is who.</Link>
         </p>
       )}
     </footer>

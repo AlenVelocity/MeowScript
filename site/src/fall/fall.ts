@@ -3,6 +3,7 @@ import type { Cat, MoodName } from "./cat";
 import { Cat as Falling, type Trick } from "./cat";
 import type { Cue, Heard } from "@/lib/ears";
 import { catFile, getBytes, LETTERS, plateFile, PUFFS } from "@/lib/early";
+import { voice } from "@/lib/voice";
 import { loadCat } from "./cat-model";
 import { Deck } from "./deck";
 import { loadTexture } from "./dome";
@@ -61,6 +62,8 @@ export interface Act {
   best?(el: Element): number | null;
   /** What throwing the cat does here, if it isn't the usual. */
   fling?(roll: number): void;
+  /** A visitor using the playground takes precedence over the landing. */
+  interrupt?(): void;
   leave(fall: Fall): void;
 }
 
@@ -108,7 +111,12 @@ export class Fall {
   /** The television, or wherever else the program is. A cat looks at that when something starts to happen on it. */
   screen: Vector3 | null = null;
   private typing = { at: -99, x: 0, y: 0 };
-  private held: { id: number; x: number; y: number; vx: number; vy: number; at: number; far: number } | null = null;
+  private held: {
+    id: number; x: number; y: number; vx: number; vy: number; at: number;
+    startX: number; startY: number; radius: number; readonly cheek: number;
+    mode: "pending" | "pet" | "drag"; timer: number;
+  } | null = null;
+  private contented = 0;
   /** How far the cat has been dragged from where it belongs. */
   readonly pushed = new Vector3();
   readonly push = new Vector3();
@@ -170,6 +178,8 @@ export class Fall {
   /** A page has just been put in front of the sky. */
   arrive() {
     if (!this.cat || this.gone) return;
+    this.cancelGrab();
+    this.stopPetting();
     this.act?.settle?.();
     this.act?.leave(this);
     this.act = this.cast(this);
@@ -185,7 +195,8 @@ export class Fall {
     this.home();
     // It drops in from above, on its back.
     if (!this.still && window.scrollY < 40) {
-      this.push.set(0, 6.5, 0);
+      // On a phone the wordmark and links fill the top edge. Tumble in below them.
+      this.push.set(0, this.portrait && document.querySelector(".dawn") ? 0.45 : 6.5, 0);
       this.pushed.copy(this.push);
       this.short = 3.4;
     }
@@ -367,9 +378,12 @@ export class Fall {
   }
 
   tell(news: News) {
+    this.act?.interrupt?.();
     const now = performance.now() / 1000;
     switch (news.type) {
       case "start":
+        this.cancelGrab();
+        this.stopPetting();
         this.running = true;
         this.endless = 0;
         this.hissing = 0;
@@ -459,33 +473,93 @@ export class Fall {
 
   // ————— hands —————
 
-  grab(event: PointerEvent) {
-    this.held = { id: event.pointerId, x: event.clientX, y: event.clientY, vx: 0, vy: 0, at: performance.now(), far: 0 };
+  /** A tap gets a purr, and staying there keeps the same breath going. */
+  pet(side = 0) {
+    window.clearTimeout(this.contented);
+    const first = this.cat.stroke === null;
+    this.cat.stroke = side;
+    voice.purr();
+    if (first) this.draw();
+    this.contented = window.setTimeout(() => {
+      this.stopPetting();
+      this.draw();
+    }, 1500);
   }
+
+  private stopPetting() {
+    window.clearTimeout(this.contented);
+    this.cat.stroke = null;
+  }
+
+  grab(event: PointerEvent) {
+    this.cancelGrab();
+    const { clientX: x, clientY: y } = event;
+    const { r } = this.outline();
+    const head = this.mark.setFromMatrixPosition(this.cat.model.bones.head.matrixWorld).project(this.stage.camera);
+    const faceX = this.frameAt.x + (head.x + 1) * this.stage.width / 2;
+    this.held = {
+      id: event.pointerId, x, y, vx: 0, vy: 0, at: performance.now(),
+      startX: x, startY: y, radius: r, mode: "pending",
+      get cheek() { return clamp((this.x - faceX) / (r * 0.45), -1, 1); },
+      timer: window.setTimeout(this.stroke, 150),
+    };
+  }
+
+  private readonly stroke = () => {
+    const hand = this.held;
+    if (!hand || hand.mode === "drag") return;
+    hand.mode = "pet";
+    this.pet(hand.cheek);
+    hand.timer = window.setTimeout(this.stroke, 850);
+  };
 
   drag(event: PointerEvent) {
     const held = this.held;
     if (!held || held.id !== event.pointerId) return;
     const now = performance.now(), dt = Math.max(1, now - held.at) / 1000;
-    const dx = event.clientX - held.x, dy = event.clientY - held.y;
+    let dx = event.clientX - held.x, dy = event.clientY - held.y;
     held.vx = lerp(held.vx, dx / dt, 0.45);
     held.vy = lerp(held.vy, dy / dt, 0.45);
-    held.far += Math.abs(dx) + Math.abs(dy);
     held.x = event.clientX;
     held.y = event.clientY;
     held.at = now;
+    if (held.mode !== "drag") {
+      // Measure from the first touch. Back and forth across the ears can go on indefinitely.
+      dx = held.x - held.startX;
+      dy = held.y - held.startY;
+      const far = Math.hypot(dx, dy);
+      const pastHead = Math.abs(held.cheek) === 1 || Math.abs(dy) > held.radius * 0.55;
+      const flick = held.mode === "pending" && pastHead && Math.hypot(held.vx, held.vy) > 700;
+      const reach = held.radius * (flick ? 0.55 : 1.15);
+      if (this.still || far <= reach) {
+        if (held.mode === "pet") this.cat.stroke = held.cheek;
+        return;
+      }
+      // Only the part beyond the stroke moves the cat. Otherwise it jumps a whole head.
+      dx *= 1 - reach / far;
+      dy *= 1 - reach / far;
+      held.mode = "drag";
+      window.clearTimeout(held.timer);
+      if (this.cat.stroke !== null) voice.quiet();
+      this.stopPetting();
+    }
     if (!this.act?.fling) this.cat.turn(-dx * 0.012, dy * 0.008);
     const k = this.unit(7.5);
     this.push.x += dx * k;
     this.push.y -= dy * k;
   }
 
-  /** Lets go. If it was only touched, it gets a shove, so that there is something to see. */
-  release(event?: PointerEvent) {
-    const held = this.held;
-    if (!held || (event && held.id !== event.pointerId)) return;
+  cancelGrab(id?: number) {
+    if (!this.held || (id !== undefined && this.held.id !== id)) return;
+    window.clearTimeout(this.held.timer);
     this.held = null;
-    if (held.far < 6) return this.shove();
+  }
+
+  release(event: PointerEvent) {
+    const held = this.held;
+    if (!held || held.id !== event.pointerId) return;
+    this.cancelGrab();
+    if (held.mode !== "drag") return this.pet(held.cheek);
     const old = performance.now() - held.at > 90 ? 0 : 1, roll = clamp(held.vx * 0.013, -26, 26) * old;
     if (this.act?.fling) this.act.fling(roll);
     else this.cat.fling(-roll, clamp(held.vy * 0.007, -11, 11) * old, clamp(held.vx * 0.002, -4, 4) * old);
@@ -493,6 +567,8 @@ export class Fall {
 
   /** Turns it on its back, the way a keyboard can. */
   shove() {
+    if (this.still) return this.pet();
+    this.stopPetting();
     const way = Math.random() > 0.5 ? 1 : -1;
     if (this.act?.fling) return this.act.fling(way * 15);
     this.cat.fling(way * 15, (Math.random() - 0.5) * 7, way * 1.5);
@@ -534,6 +610,8 @@ export class Fall {
   }
 
   pause() {
+    this.cancelGrab();
+    this.stopPetting();
     cancelAnimationFrame(this.frame);
     this.frame = 0;
   }
@@ -607,14 +685,15 @@ export class Fall {
     this.lean.x += (-py * 2.2 * this.give - this.lean.x) * ease;
     this.lean.y += (-px * 3.4 * Math.min(1, stage.camera.aspect) * this.give - this.lean.y) * ease;
 
-    if (!this.held) this.push.multiplyScalar(Math.exp(-dt * 2.6));
+    if (this.held?.mode !== "drag") this.push.multiplyScalar(Math.exp(-dt * 2.6));
     this.pushed.lerp(this.push, 1 - Math.exp(-dt * 22));
     cat.rush = 0.85 + this.alarm * 1.1 + this.speed * 0.4;
     cat.attention = 0.92;
     cat.mood = this.mood(t);
     cat.asleep = asleep;
-    cat.purr += ((cat.mood === "pleased" || asleep ? 1 : 0) - cat.purr) * (1 - Math.exp(-dt * 5));
 
+    cat.look = null;
+    cat.welcome = null;
     act.step(this, dt, t);
     if (this.jumping) {
       cat.settle(this.short);
@@ -624,8 +703,13 @@ export class Fall {
     else if (t - this.typing.at < 2.2) cat.look = this.point(this.typing.x - this.frameAt.x, this.typing.y - this.frameAt.y, 3.6, this.seen);
     // It says things to your face.
     else if (t - this.spoke < 1.1 || this.hissing > t - 1.4) cat.look = this.seen.copy(stage.camera.position);
-    else if (this.pointer.seen && !this.still) cat.look = this.point(this.pointer.x - this.frameAt.x, this.pointer.y - this.frameAt.y, 3.4, this.seen);
-    else cat.look = this.seen.copy(stage.camera.position);
+    else if (!cat.look && this.pointer.seen && !this.still) cat.look = this.point(this.pointer.x - this.frameAt.x, this.pointer.y - this.frameAt.y, 3.4, this.seen);
+    else cat.look ??= this.seen.copy(stage.camera.position);
+    if (cat.stroke !== null && !asleep && this.alarm < 0.12) {
+      cat.mood = "pleased";
+      cat.look = stage.camera.position;
+    }
+    cat.purr += ((cat.mood === "pleased" || asleep ? 1 : 0) - cat.purr) * (1 - Math.exp(-dt * 5));
     cat.update(dt, t);
     if (this.snore.update(this, dt)) this.onSnore?.();
 
@@ -682,7 +766,9 @@ export class Fall {
 
   /** Where the cat is on the screen, for the button that lies over it. */
   outline(out = { x: 0, y: 0, r: 0 }) {
-    const p = this.mark.copy(this.cat.at).project(this.stage.camera);
+    // The centre of a seated cat is inside the box. Keep its ears in reach.
+    const { at, model, pose } = this.cat;
+    const p = this.mark.setFromMatrixPosition(model.bones.head.matrixWorld).lerp(at, 1 - 0.56 * (pose.perch + pose.sit)).project(this.stage.camera);
     out.x = ((p.x + 1) / 2) * this.stage.width + this.frameAt.x;
     out.y = ((1 - p.y) / 2) * this.stage.height + this.frameAt.y;
     out.r = (this.cat.size * 1.35) / this.unit(this.cat.at.distanceTo(this.stage.camera.position));
@@ -692,6 +778,7 @@ export class Fall {
   dispose() {
     this.gone = true;
     this.act?.settle?.();
+    this.act?.leave(this);
     this.pause();
     this.stage.dispose();
   }

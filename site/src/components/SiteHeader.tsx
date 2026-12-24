@@ -19,7 +19,7 @@ export function SiteHeader() {
       </Link>
       <nav aria-label="Site">
         <Link href="/#playground" className="site-try">
-          Try it
+          <span>Try&nbsp;</span>code
         </Link>
         <Link href="/docs" aria-current={here("/docs")}>
           Docs
