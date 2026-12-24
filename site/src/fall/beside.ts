@@ -65,13 +65,15 @@ export class Beside implements Act {
 
   step(fall: Fall, dt: number, t: number) {
     const { cat, stage } = fall, { width, height } = stage, read = clamp(fall.flow / this.long, 0, 1), sway = fall.still ? 0 : 1;
-    // How much there is to go, in screens. A short page has less of everything.
-    const short = Math.min(1, this.long / height / 6), before = this.left;
-    this.left = (this.long - fall.flow) / height / short;
-    const near = 1 - smoothstep(this.left, 0.5, 1.4);
+    // On long pages, start the approach when the cat reaches out its paws at 90%.
+    // Short pages still use the whole scroll for the fall.
+    const screen = Math.min(height, this.long / 6), before = this.left;
+    const approach = 1.4, end = Math.min(this.long, this.long * 0.9 + approach * screen);
+    this.left = (end - fall.flow) / screen;
+    const near = 1 - smoothstep(this.left, 0.5, approach);
     fall.give = 1 - this.edge / width;
     fall.look(fall.scene === "night" ? lerp(4, -4, near) : 0.6, t);
-    this.way.go(read);
+    this.way.go(end < this.long ? lerp(read, 1, near) : read);
     this.way.hold(cat, 5);
     if (cat.asleep) cat.hold("loll", 2.6);
 

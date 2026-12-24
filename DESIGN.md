@@ -12,7 +12,7 @@ These notes say what the site at `site/` is made of, and which rules keep it fro
 | Home, the sky | Four words a person would use. The cat goes through each one and leaves the MeowScript one behind | What the joke is |
 | Home, sunset | Five boxes on parachutes, each a package, and one for the cat | That there are packages |
 | Home, the roof | A television with the playground on it, a neon sign that says what it prints, and the cat in its box, with the download on the side | Run a program, or take it home |
-| Docs | A strip of the same fall down one side. It goes as far as you have read, and the cat lands when you run out | Read |
+| Docs | A strip of the same fall down one side. The cat lands on the roof while you read the last few entries | Read |
 | Download | The roof again | The right file |
 | Credits | The strip again | Who made the things in the sky |
 | 404 | Space. The cat is the zero | A way home |
