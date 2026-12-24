@@ -1,0 +1,350 @@
+// The messages of TypeScript that the parser can give, and how its tokens are written. Made by a
+// script from the list in TypeScript. See NOTICE.md.
+pawckage "./kinds";
+
+scratch Identifier_expected = 1003;
+scratch X_0_expected = 1005;
+scratch An_element_access_expression_should_take_an_argument = 1011;
+scratch X_super_must_be_followed_by_an_argument_list_or_member_access = 1034;
+scratch Unexpected_token_A_constructor_method_accessor_or_property_was_expected = 1068;
+scratch Invalid_reference_directive_syntax = 1084;
+scratch Expression_expected = 1109;
+scratch Type_expected = 1110;
+scratch Declaration_or_statement_expected = 1128;
+scratch Statement_expected = 1129;
+scratch X_case_or_default_expected = 1130;
+scratch Property_or_signature_expected = 1131;
+scratch Enum_member_expected = 1132;
+scratch Variable_declaration_expected = 1134;
+scratch Argument_expression_expected = 1135;
+scratch Property_assignment_expected = 1136;
+scratch Expression_or_comma_expected = 1137;
+scratch Parameter_declaration_expected = 1138;
+scratch Type_parameter_declaration_expected = 1139;
+scratch Type_argument_expected = 1140;
+scratch Line_break_not_permitted_here = 1142;
+scratch X_or_expected = 1144;
+scratch X_or_JSX_element_expected = 1145;
+scratch Declaration_expected = 1146;
+scratch Unexpected_token_expected = 1179;
+scratch Property_destructuring_pattern_expected = 1180;
+scratch Array_element_destructuring_pattern_expected = 1181;
+scratch Invalid_optional_chain_from_new_expression_Did_you_mean_to_call_0 = 1209;
+scratch A_type_predicate_is_only_allowed_in_return_type_position_for_functions_and_methods = 1228;
+scratch Keywords_cannot_contain_escape_characters = 1260;
+scratch An_enum_member_name_must_be_followed_by_a_or = 1357;
+scratch Identifier_expected_0_is_a_reserved_word_that_cannot_be_used_here = 1359;
+scratch Function_type_notation_must_be_parenthesized_when_used_in_a_union_type = 1385;
+scratch Constructor_type_notation_must_be_parenthesized_when_used_in_a_union_type = 1386;
+scratch Function_type_notation_must_be_parenthesized_when_used_in_an_intersection_type = 1387;
+scratch Constructor_type_notation_must_be_parenthesized_when_used_in_an_intersection_type = 1388;
+scratch X_0_is_not_allowed_as_a_variable_declaration_name = 1389;
+scratch X_0_is_not_allowed_as_a_parameter_name = 1390;
+scratch Neither_decorators_nor_modifiers_may_be_applied_to_this_parameters = 1433;
+scratch Unexpected_keyword_or_identifier = 1434;
+scratch Unknown_keyword_or_identifier_Did_you_mean_0 = 1435;
+scratch Decorators_must_precede_the_name_and_all_keywords_of_property_declarations = 1436;
+scratch Namespace_must_be_given_a_name = 1437;
+scratch Interface_must_be_given_a_name = 1438;
+scratch Type_alias_must_be_given_a_name = 1439;
+scratch Variable_declaration_not_allowed_at_this_location = 1440;
+scratch Cannot_start_a_function_call_in_a_type_annotation = 1441;
+scratch Expected_for_property_initializer = 1442;
+scratch Module_declaration_names_may_only_use_or_quoted_strings = 1443;
+scratch X_resolution_mode_should_be_either_require_or_import = 1453;
+scratch X_catch_or_finally_expected = 1472;
+scratch An_instantiation_expression_cannot_be_followed_by_a_property_access = 1477;
+scratch Identifier_or_string_literal_expected = 1478;
+scratch Interface_name_cannot_be_0 = 2427;
+scratch Type_alias_name_cannot_be_0 = 2457;
+scratch JSX_expressions_must_have_one_parent_element = 2657;
+scratch X_super_may_not_use_type_arguments = 2754;
+scratch Declaration_or_statement_expected_This_follows_a_block_of_statements_so_if_you_intended_to_write_a_destructuring_assignment_you_might_need_to_wrap_the_whole_assignment_in_parentheses = 2809;
+scratch Namespace_name_cannot_be_0 = 2819;
+scratch Import_assertions_have_been_replaced_by_import_attributes_Use_with_instead_of_assert = 2880;
+scratch Expected_corresponding_JSX_closing_tag_for_0 = 17002;
+scratch An_unary_expression_with_the_0_operator_is_not_allowed_in_the_left_hand_side_of_an_exponentiation_expression_Consider_enclosing_the_expression_in_parentheses = 17006;
+scratch A_type_assertion_expression_is_not_allowed_in_the_left_hand_side_of_an_exponentiation_expression_Consider_enclosing_the_expression_in_parentheses = 17007;
+scratch JSX_element_0_has_no_corresponding_closing_tag = 17008;
+scratch JSX_fragment_has_no_corresponding_closing_tag = 17014;
+scratch Expected_corresponding_closing_tag_for_JSX_fragment = 17015;
+scratch Unicode_escape_sequence_cannot_appear_here = 17021;
+scratch Private_identifiers_cannot_be_used_as_parameters = 18009;
+scratch Private_identifiers_are_not_allowed_outside_class_bodies = 18016;
+scratch Private_identifiers_are_not_allowed_in_variable_declarations = 18029;
+scratch An_optional_chain_cannot_contain_private_identifiers = 18030;
+
+// The text of a message. `{0}` stands for the detail that comes with it.
+pawction message_text(code) {
+    sniff code {
+        1002 { "Unterminated string literal." }
+        1003 { "Identifier expected." }
+        1005 { "'{0}' expected." }
+        1010 { "'*/' expected." }
+        1011 { "An element access expression should take an argument." }
+        1024 { "'readonly' modifier can only appear on a property declaration or index signature." }
+        1034 { "'super' must be followed by an argument list or member access." }
+        1068 { "Unexpected token. A constructor, method, accessor, or property was expected." }
+        1084 { "Invalid 'reference' directive syntax." }
+        1109 { "Expression expected." }
+        1110 { "Type expected." }
+        1121 { "Octal literals are not allowed. Use the syntax '{0}'." }
+        1124 { "Digit expected." }
+        1125 { "Hexadecimal digit expected." }
+        1126 { "Unexpected end of text." }
+        1127 { "Invalid character." }
+        1128 { "Declaration or statement expected." }
+        1129 { "Statement expected." }
+        1130 { "'case' or 'default' expected." }
+        1131 { "Property or signature expected." }
+        1132 { "Enum member expected." }
+        1134 { "Variable declaration expected." }
+        1135 { "Argument expression expected." }
+        1136 { "Property assignment expected." }
+        1137 { "Expression or comma expected." }
+        1138 { "Parameter declaration expected." }
+        1139 { "Type parameter declaration expected." }
+        1140 { "Type argument expected." }
+        1142 { "Line break not permitted here." }
+        1144 { "'{' or ';' expected." }
+        1145 { "'{' or JSX element expected." }
+        1146 { "Declaration expected." }
+        1160 { "Unterminated template literal." }
+        1161 { "Unterminated regular expression literal." }
+        1177 { "Binary digit expected." }
+        1178 { "Octal digit expected." }
+        1179 { "Unexpected token. '{' expected." }
+        1180 { "Property destructuring pattern expected." }
+        1181 { "Array element destructuring pattern expected." }
+        1185 { "Merge conflict marker encountered." }
+        1198 { "An extended Unicode escape value must be between 0x0 and 0x10FFFF inclusive." }
+        1199 { "Unterminated Unicode escape sequence." }
+        1209 { "Invalid optional chain from new expression. Did you mean to call '{0}()'?" }
+        1228 { "A type predicate is only allowed in return type position for functions and methods." }
+        1260 { "Keywords cannot contain escape characters." }
+        1351 { "An identifier or keyword cannot immediately follow a numeric literal." }
+        1352 { "A bigint literal cannot use exponential notation." }
+        1353 { "A bigint literal must be an integer." }
+        1357 { "An enum member name must be followed by a ',', '=', or '}'." }
+        1359 { "Identifier expected. '{0}' is a reserved word that cannot be used here." }
+        1381 { "Unexpected token. Did you mean `{'}'}` or `&rbrace;`?" }
+        1382 { "Unexpected token. Did you mean `{'>'}` or `&gt;`?" }
+        1385 { "Function type notation must be parenthesized when used in a union type." }
+        1386 { "Constructor type notation must be parenthesized when used in a union type." }
+        1387 { "Function type notation must be parenthesized when used in an intersection type." }
+        1388 { "Constructor type notation must be parenthesized when used in an intersection type." }
+        1389 { "'{0}' is not allowed as a variable declaration name." }
+        1390 { "'{0}' is not allowed as a parameter name." }
+        1433 { "Neither decorators nor modifiers may be applied to 'this' parameters." }
+        1434 { "Unexpected keyword or identifier." }
+        1435 { "Unknown keyword or identifier. Did you mean '{0}'?" }
+        1436 { "Decorators must precede the name and all keywords of property declarations." }
+        1437 { "Namespace must be given a name." }
+        1438 { "Interface must be given a name." }
+        1439 { "Type alias must be given a name." }
+        1440 { "Variable declaration not allowed at this location." }
+        1441 { "Cannot start a function call in a type annotation." }
+        1442 { "Expected '=' for property initializer." }
+        1443 { "Module declaration names may only use ' or \" quoted strings." }
+        1453 { "`resolution-mode` should be either `require` or `import`." }
+        1472 { "'catch' or 'finally' expected." }
+        1477 { "An instantiation expression cannot be followed by a property access." }
+        1478 { "Identifier or string literal expected." }
+        1487 { "Octal escape sequences are not allowed. Use the syntax '{0}'." }
+        1488 { "Escape sequence '{0}' is not allowed." }
+        1489 { "Decimals with leading zeros are not allowed." }
+        1490 { "File appears to be binary." }
+        1499 { "Unknown regular expression flag." }
+        1500 { "Duplicate regular expression flag." }
+        1502 { "The Unicode (u) flag and the Unicode Sets (v) flag cannot be set simultaneously." }
+        2427 { "Interface name cannot be '{0}'." }
+        2457 { "Type alias name cannot be '{0}'." }
+        2657 { "JSX expressions must have one parent element." }
+        2754 { "'super' may not use type arguments." }
+        2809 { "Declaration or statement expected. This '=' follows a block of statements, so if you intended to write a destructuring assignment, you might need to wrap the whole assignment in parentheses." }
+        2819 { "Namespace name cannot be '{0}'." }
+        2880 { "Import assertions have been replaced by import attributes. Use 'with' instead of 'assert'." }
+        4096 { "Public static method '{0}' of exported class has or is using name '{1}' from private module '{2}'." }
+        6188 { "Numeric separators are not allowed here." }
+        6189 { "Multiple consecutive numeric separators are not permitted." }
+        17002 { "Expected corresponding JSX closing tag for '{0}'." }
+        17006 { "An unary expression with the '{0}' operator is not allowed in the left-hand side of an exponentiation expression. Consider enclosing the expression in parentheses." }
+        17007 { "A type assertion expression is not allowed in the left-hand side of an exponentiation expression. Consider enclosing the expression in parentheses." }
+        17008 { "JSX element '{0}' has no corresponding closing tag." }
+        17014 { "JSX fragment has no corresponding closing tag." }
+        17015 { "Expected corresponding closing tag for JSX fragment." }
+        17021 { "Unicode escape sequence cannot appear here." }
+        18009 { "Private identifiers cannot be used as parameters." }
+        18016 { "Private identifiers are not allowed outside class bodies." }
+        18026 { "'#!' can only be used at the start of a file." }
+        18029 { "Private identifiers are not allowed in variable declarations." }
+        18030 { "An optional chain cannot contain private identifiers." }
+        meowtually { "" }
+    }
+}
+
+// How a token is written.
+pawction token_text(kind) {
+    sniff kind {
+        OpenBraceToken { "{" }
+        CloseBraceToken { "}" }
+        OpenParenToken { "(" }
+        CloseParenToken { ")" }
+        OpenBracketToken { "[" }
+        CloseBracketToken { "]" }
+        DotToken { "." }
+        DotDotDotToken { "..." }
+        SemicolonToken { ";" }
+        CommaToken { "," }
+        LessThanToken { "<" }
+        GreaterThanToken { ">" }
+        LessThanEqualsToken { "<=" }
+        GreaterThanEqualsToken { ">=" }
+        EqualsEqualsToken { "==" }
+        ExclamationEqualsToken { "!=" }
+        EqualsEqualsEqualsToken { "===" }
+        ExclamationEqualsEqualsToken { "!==" }
+        EqualsGreaterThanToken { "=>" }
+        PlusToken { "+" }
+        MinusToken { "-" }
+        AsteriskAsteriskToken { "**" }
+        AsteriskToken { "*" }
+        SlashToken { "/" }
+        PercentToken { "%" }
+        PlusPlusToken { "++" }
+        MinusMinusToken { "--" }
+        LessThanLessThanToken { "<<" }
+        LessThanSlashToken { "</" }
+        GreaterThanGreaterThanToken { ">>" }
+        GreaterThanGreaterThanGreaterThanToken { ">>>" }
+        AmpersandToken { "&" }
+        BarToken { "|" }
+        CaretToken { "^" }
+        ExclamationToken { "!" }
+        TildeToken { "~" }
+        AmpersandAmpersandToken { "&&" }
+        BarBarToken { "||" }
+        QuestionToken { "?" }
+        QuestionQuestionToken { "??" }
+        QuestionDotToken { "?." }
+        ColonToken { ":" }
+        EqualsToken { "=" }
+        PlusEqualsToken { "+=" }
+        MinusEqualsToken { "-=" }
+        AsteriskEqualsToken { "*=" }
+        AsteriskAsteriskEqualsToken { "**=" }
+        SlashEqualsToken { "/=" }
+        PercentEqualsToken { "%=" }
+        LessThanLessThanEqualsToken { "<<=" }
+        GreaterThanGreaterThanEqualsToken { ">>=" }
+        GreaterThanGreaterThanGreaterThanEqualsToken { ">>>=" }
+        AmpersandEqualsToken { "&=" }
+        BarEqualsToken { "|=" }
+        CaretEqualsToken { "^=" }
+        BarBarEqualsToken { "||=" }
+        AmpersandAmpersandEqualsToken { "&&=" }
+        QuestionQuestionEqualsToken { "??=" }
+        AtToken { "@" }
+        HashToken { "#" }
+        BacktickToken { "`" }
+        AbstractKeyword { "abstract" }
+        AccessorKeyword { "accessor" }
+        AnyKeyword { "any" }
+        AsKeyword { "as" }
+        AssertsKeyword { "asserts" }
+        AssertKeyword { "assert" }
+        BigIntKeyword { "bigint" }
+        BooleanKeyword { "boolean" }
+        BreakKeyword { "break" }
+        CaseKeyword { "case" }
+        CatchKeyword { "catch" }
+        ClassKeyword { "class" }
+        ContinueKeyword { "continue" }
+        ConstKeyword { "const" }
+        ConstructorKeyword { "constructor" }
+        DebuggerKeyword { "debugger" }
+        DeclareKeyword { "declare" }
+        DefaultKeyword { "default" }
+        DeferKeyword { "defer" }
+        DeleteKeyword { "delete" }
+        DoKeyword { "do" }
+        ElseKeyword { "else" }
+        EnumKeyword { "enum" }
+        ExportKeyword { "export" }
+        ExtendsKeyword { "extends" }
+        FalseKeyword { "false" }
+        FinallyKeyword { "finally" }
+        ForKeyword { "for" }
+        FromKeyword { "from" }
+        FunctionKeyword { "function" }
+        GetKeyword { "get" }
+        IfKeyword { "if" }
+        ImplementsKeyword { "implements" }
+        ImportKeyword { "import" }
+        InKeyword { "in" }
+        InferKeyword { "infer" }
+        InstanceOfKeyword { "instanceof" }
+        InterfaceKeyword { "interface" }
+        IntrinsicKeyword { "intrinsic" }
+        IsKeyword { "is" }
+        KeyOfKeyword { "keyof" }
+        LetKeyword { "let" }
+        ModuleKeyword { "module" }
+        NamespaceKeyword { "namespace" }
+        NeverKeyword { "never" }
+        NewKeyword { "new" }
+        NullKeyword { "null" }
+        NumberKeyword { "number" }
+        ObjectKeyword { "object" }
+        PackageKeyword { "package" }
+        PrivateKeyword { "private" }
+        ProtectedKeyword { "protected" }
+        PublicKeyword { "public" }
+        OverrideKeyword { "override" }
+        OutKeyword { "out" }
+        ReadonlyKeyword { "readonly" }
+        RequireKeyword { "require" }
+        GlobalKeyword { "global" }
+        ReturnKeyword { "return" }
+        SatisfiesKeyword { "satisfies" }
+        SetKeyword { "set" }
+        SourceKeyword { "source" }
+        StaticKeyword { "static" }
+        StringKeyword { "string" }
+        SuperKeyword { "super" }
+        SwitchKeyword { "switch" }
+        SymbolKeyword { "symbol" }
+        ThisKeyword { "this" }
+        ThrowKeyword { "throw" }
+        TrueKeyword { "true" }
+        TryKeyword { "try" }
+        TypeKeyword { "type" }
+        TypeOfKeyword { "typeof" }
+        UndefinedKeyword { "undefined" }
+        UniqueKeyword { "unique" }
+        UnknownKeyword { "unknown" }
+        UsingKeyword { "using" }
+        VarKeyword { "var" }
+        VoidKeyword { "void" }
+        WhileKeyword { "while" }
+        WithKeyword { "with" }
+        YieldKeyword { "yield" }
+        AsyncKeyword { "async" }
+        AwaitKeyword { "await" }
+        OfKeyword { "of" }
+        meowtually { "" }
+    }
+}
+
+// The keywords that a mistake could be a misspelling of.
+scratch LONG_KEYWORDS = [
+    "abstract", "accessor", "any", "assert", "asserts", "async", "await", "bigint", "boolean",
+    "break", "case", "catch", "class", "const", "constructor", "continue", "debugger", "declare",
+    "default", "defer", "delete", "else", "enum", "export", "extends", "false", "finally", "for",
+    "from", "function", "get", "global", "implements", "import", "infer", "instanceof", "interface",
+    "intrinsic", "keyof", "let", "module", "namespace", "never", "new", "null", "number", "object",
+    "out", "override", "package", "private", "protected", "public", "readonly", "require", "return",
+    "satisfies", "set", "source", "static", "string", "super", "switch", "symbol", "this", "throw",
+    "true", "try", "type", "typeof", "undefined", "unique", "unknown", "using", "var", "void",
+    "while", "with", "yield",
+];

@@ -1,0 +1,378 @@
+// The tree that the parser makes, as one furrball of whole numbers. A node is the place where it
+// starts in there:
+//
+//     kind, flags, start, end, parent, then its children, then anything else it needs
+//
+// A child that isn't there is 0. A list of children is minus the place where the list starts:
+//
+//     count, start, end, then its items
+//
+// where the count is -1 for a list that should have been there. One furrball is quick to fill,
+// takes little memory and leaves the garbage collector nothing to do.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "./kinds";
+pawckage "./scanner";
+
+scratch KIND = 0;
+scratch FLAGS = 1;
+scratch START = 2;
+scratch END = 3;
+scratch PARENT = 4;
+scratch CHILD = 5;
+
+scratch LIST_ITEMS = 3;
+
+scratch NODE_LET = 1;
+scratch NODE_CONST = 2;
+scratch NODE_USING = 4;
+scratch NODE_REPARSED = 8;
+scratch NODE_OPTIONAL_CHAIN = 32;
+scratch NODE_DISALLOW_IN = 1024;
+scratch NODE_YIELD = 2048;
+scratch NODE_DECORATOR = 4096;
+scratch NODE_AWAIT = 8192;
+scratch NODE_DISALLOW_CONDITIONAL_TYPES = 16384;
+scratch NODE_HAS_ERROR = 32768;
+scratch NODE_POSSIBLY_DYNAMIC_IMPORT = 524288;
+scratch NODE_POSSIBLY_IMPORT_META = 1048576;
+scratch NODE_HAS_JSDOC = 2097152;
+scratch NODE_AMBIENT = 8388608;
+scratch NODE_IN_WITH = 16777216;
+scratch NODE_POSSIBLY_DEPRECATED = 67108864;
+scratch NODE_AWAIT_USING = NODE_CONST | NODE_USING;
+
+pawction child_counts(groups) {
+    scratch counts = [];
+    fur kind ~ SyntheticReferenceExpression { push(counts, 0); }
+    fur group ~ groups {
+        scratch i = 1;
+        furrever i < length(group) {
+            amew counts[group[i]] = group[0];
+            amew i += 1;
+        }
+    }
+    counts
+}
+
+// How many places each kind of node has for its children.
+scratch CHILD_COUNTS = child_counts([
+    [0, EndOfFile],
+    [1, ComputedPropertyName, Decorator, BreakStatement, ContinueStatement, ReturnStatement,
+        ThrowStatement, ExpressionStatement, Block, VariableDeclarationList, ObjectBindingPattern,
+        ArrayBindingPattern, HeritageClause, ModuleBlock, NamespaceImport, NamespaceExport,
+        NamedImports, NamedExports, ExternalModuleReference, CaseBlock, DefaultClause,
+        PrefixUnaryExpression, PostfixUnaryExpression, MetaProperty, NonNullExpression,
+        SpreadElement, ParenthesizedExpression, SpreadAssignment, DeleteExpression,
+        TypeOfExpression, VoidExpression, AwaitExpression, JsxSpreadAttribute,
+        ArrayLiteralExpression, ObjectLiteralExpression, UnionType, IntersectionType,
+        TypeOperator, OptionalType, RestType, ParenthesizedType, JSDocNullableType,
+        JSDocNonNullableType, InferType, ArrayType, LiteralType, ImportAttributes, TypeLiteral,
+        TupleType, JsxAttributes, JsxClosingElement, MissingDeclaration],
+    [2, QualifiedName, DoStatement, WhileStatement, WithStatement, SwitchStatement, CaseClause,
+        CatchClause, LabeledStatement, VariableStatement, EnumMember, ImportClause,
+        ImportSpecifier, ExportSpecifier, NamespaceExportDeclaration, ClassStaticBlockDeclaration,
+        YieldExpression, AsExpression, SatisfiesExpression, TemplateExpression, TemplateSpan,
+        TypeAssertionExpression, IndexedAccessType, TypeReference, ExpressionWithTypeArguments,
+        ImportAttribute, TypeQuery, TemplateLiteralType, TemplateLiteralTypeSpan,
+        JsxNamespacedName, JsxAttribute, JsxExpression],
+    [3, IfStatement, TryStatement, ImportEqualsDeclaration, ExportAssignment, CallSignature,
+        ConstructSignature, FunctionType, IndexSignature, EnumDeclaration, PropertyAccessExpression,
+        ElementAccessExpression, NewExpression, BinaryExpression, TypePredicate, JsxElement, JsxOpeningElement,
+        JsxSelfClosingElement, JsxFragment],
+    [4, ForStatement, ForInStatement, ForOfStatement, VariableDeclaration, BindingElement,
+        TypeAliasDeclaration, ModuleDeclaration, ImportDeclaration, ExportDeclaration,
+        ConstructorType, CallExpression, TaggedTemplateExpression, ConditionalType,
+        NamedTupleMember, ImportType],
+    [5, ClassDeclaration, ClassExpression, InterfaceDeclaration, Constructor, PropertySignature,
+        PropertyDeclaration, PropertyAssignment, ConditionalExpression,
+        TypeParameter],
+    [6, Parameter, GetAccessor, SetAccessor, MethodSignature, ShorthandPropertyAssignment,
+        ArrowFunction, MappedType],
+    [7, FunctionDeclaration, FunctionExpression],
+    [8, MethodDeclaration],
+]);
+
+// ---- Making nodes -----------------------------------------------------------------------------
+
+pawction count_node(p) {
+    scratch count: whole32 = p's node_count + 1;
+    amew p's node_count = count;
+}
+
+// The flags of a node that is about to be made.
+pawction flags_of_next(p): whole32 {
+    scratch flags = p's context;
+    count_node(p);
+    purrhaps p's has_error {
+        amew flags = flags | NODE_HAS_ERROR;
+        amew p's has_error = clawful;
+    }
+    flags
+}
+
+// Says whose child a node, or each node of a list, is. There's room at 0 for the ones that aren't
+// there, since it takes longer to look whether one is.
+pawction adopt(tree, parent: whole32, child: whole32) {
+    purrhaps child >= 0 {
+        amew tree[child + PARENT] = parent;
+    } meowtually {
+        adopt_list(tree, parent, child);
+    }
+}
+
+pawction adopt_list(tree, parent: whole32, list: whole32) {
+    scratch at = LIST_ITEMS - list;
+    scratch end = at + tree[0 - list];
+    furrever at < end {
+        amew tree[tree[at] + PARENT] = parent;
+        amew at += 1;
+    }
+}
+
+// These make a node that starts at a place and ends before the current token.
+
+pawction leaf2(p, kind: whole32, start: whole32, extra: whole32, more: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, extra, more);
+    node
+}
+pawction node0(p, kind: whole32, start: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0);
+    node
+}
+
+// One without children, but with something else.
+pawction leaf(p, kind: whole32, start: whole32, extra: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, extra);
+    node
+}
+
+pawction node1(p, kind: whole32, start: whole32, a: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a);
+    adopt(tree, node, a);
+    node
+}
+
+pawction node2(p, kind: whole32, start: whole32, a: whole32, b: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    node
+}
+
+pawction node3(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32): whole32 {
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    node
+}
+
+pawction node4(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32,
+    d: whole32): whole32
+{
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c, d);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    adopt(tree, node, d);
+    node
+}
+
+pawction node5(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32,
+    d: whole32, e: whole32): whole32
+{
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c, d, e);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    adopt(tree, node, d);
+    adopt(tree, node, e);
+    node
+}
+
+pawction node6(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32,
+    d: whole32, e: whole32, f: whole32): whole32
+{
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c, d, e, f);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    adopt(tree, node, d);
+    adopt(tree, node, e);
+    adopt(tree, node, f);
+    node
+}
+
+pawction node7(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32,
+    d: whole32, e: whole32, f: whole32, g: whole32): whole32
+{
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c, d, e, f, g);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    adopt(tree, node, d);
+    adopt(tree, node, e);
+    adopt(tree, node, f);
+    adopt(tree, node, g);
+    node
+}
+
+pawction node8(p, kind: whole32, start: whole32, a: whole32, b: whole32, c: whole32,
+    d: whole32, e: whole32, f: whole32, g: whole32, h: whole32): whole32
+{
+    scratch tree = p's tree;
+    scratch node: whole32 = length(tree);
+    push(tree, kind, flags_of_next(p), start, p's full_start, 0, a, b, c, d, e, f, g, h);
+    adopt(tree, node, a);
+    adopt(tree, node, b);
+    adopt(tree, node, c);
+    adopt(tree, node, d);
+    adopt(tree, node, e);
+    adopt(tree, node, f);
+    adopt(tree, node, g);
+    adopt(tree, node, h);
+    node
+}
+
+// Adds something that isn't a child to the node that was made last.
+pawction note(p, extra: whole32) {
+    push(p's tree, extra);
+}
+
+pawction add_node_flags(p, node, flags: whole32) {
+    purrhaps flags != 0 { amew p's tree[node + FLAGS] = p's tree[node + FLAGS] | flags; }
+    node
+}
+
+// ---- Lists ------------------------------------------------------------------------------------
+//
+// The items of a list wait in `p's pile` until it ends, since each of them is made of nodes too.
+
+pawction pile_up(p, node: whole32) {
+    scratch pile = p's pile;
+    scratch size = p's pile_size;
+    purrhaps size == length(pile) { push(pile, node); } meowtually { amew pile[size] = node; }
+    scratch count: whole32 = size + 1;
+    amew p's pile_size = count;
+}
+
+// Makes a list of what was piled up since `base`.
+pawction list_since(p, base, start: whole32) {
+    scratch tree = p's tree;
+    scratch pile = p's pile;
+    scratch list = length(tree);
+    scratch size = p's pile_size;
+    scratch count: whole32 = size - base;
+    scratch end: whole32 = p's full_start;
+    push(tree, count, start, end);
+    scratch i = base;
+    furrever i < size {
+        scratch item: whole32 = pile[i];
+        push(tree, item);
+        amew i += 1;
+    }
+    amew p's pile_size = base;
+    0 - list
+}
+
+pawction list_of_one(p, start, node) {
+    scratch base = p's pile_size;
+    pile_up(p, node);
+    list_since(p, base, start)
+}
+
+pawction empty_list(p) {
+    list_since(p, p's pile_size, p's full_start)
+}
+
+// A list whose bracket wasn't there.
+pawction missing_list(p) {
+    scratch list = empty_list(p);
+    amew p's tree[0 - list] = -1;
+    list
+}
+
+pawction is_missing_list(p, list) {
+    list < 0 && p's tree[0 - list] < 0
+}
+
+pawction list_size(tree, list) {
+    purrhaps list == 0 { tail 0; }
+    scratch count = tree[0 - list];
+    purrhaps count < 0 { 0 } meowtually { count }
+}
+
+pawction list_item(tree, list, i) {
+    tree[LIST_ITEMS - list + i]
+}
+
+// Whether one of the nodes of a list, which may not be there, is of a kind.
+pawction list_has(p, list, kind) {
+    scratch tree = p's tree;
+    scratch count = list_size(tree, list);
+    scratch i = 0;
+    furrever i < count {
+        purrhaps tree[list_item(tree, list, i)] == kind { tail purrfect; }
+        amew i += 1;
+    }
+    tail clawful;
+}
+
+// ---- Looking at nodes ---------------------------------------------------------------------------
+
+pawction kind_of(p, node) {
+    p's tree[node]
+}
+
+pawction start_of(p, node) {
+    p's tree[node + START]
+}
+
+pawction end_of(p, node) {
+    p's tree[node + END]
+}
+
+pawction child(p, node, i) {
+    p's tree[node + CHILD + i]
+}
+
+// Whether a node only stands for something that should have been there.
+pawction is_missing(p, node) {
+    node == 0 || start_of(p, node) == end_of(p, node) && start_of(p, node) >= 0
+        && kind_of(p, node) != EndOfFile
+}
+
+// The name that an identifier has, or the value of a literal. It is in `p's texts` if it isn't
+// written that way in the source.
+pawction text_of(p, node) {
+    scratch at = child(p, node, 0);
+    purrhaps at < 0 { p's texts[0 - at] } meowtually {
+        scratch end = end_of(p, node);
+        sniff kind_of(p, node) {
+            StringLiteral, NoSubstitutionTemplateLiteral, TemplateTail { slice(p's text, at + 1, end - 1) }
+            TemplateHead, TemplateMiddle { slice(p's text, at + 1, end - 2) }
+            meowtually { slice(p's text, at, end) }
+        }
+    }
+}

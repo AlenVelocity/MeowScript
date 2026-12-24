@@ -61,6 +61,28 @@ pub fn line_number(source: &str, offset: usize) -> usize {
     before.iter().filter(|&&b| b == b'\n').count() + 1
 }
 
+/// Where the lines of a text start, for when many of its positions are wanted.
+pub struct Lines<'a> {
+    source: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> Lines<'a> {
+    pub fn new(source: &'a str) -> Self {
+        let ends = source.bytes().enumerate().filter(|&(_, b)| b == b'\n');
+        let starts = std::iter::once(0).chain(ends.map(|(i, _)| i + 1)).collect();
+        Lines { source, starts }
+    }
+
+    /// The same as [`position`].
+    pub fn position(&self, offset: usize) -> Position {
+        let offset = floor_char_boundary(self.source, offset);
+        let line = self.starts.partition_point(|&start| start <= offset);
+        let column = self.source[self.starts[line - 1]..offset].chars().count() + 1;
+        Position { line, column }
+    }
+}
+
 fn floor_char_boundary(source: &str, offset: usize) -> usize {
     let mut offset = offset.min(source.len());
     while !source.is_char_boundary(offset) {
@@ -81,6 +103,16 @@ pub fn line_text(source: &str, offset: usize) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_give_the_same_positions() {
+        for src in ["", "ab\ncd", "\n\n🐱x\r\nñ", "🐱\n"] {
+            let lines = Lines::new(src);
+            for offset in 0..src.len() + 2 {
+                assert_eq!(lines.position(offset), position(src, offset));
+            }
+        }
+    }
 
     #[test]
     fn positions_are_one_based() {

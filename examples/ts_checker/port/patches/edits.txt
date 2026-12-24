@@ -1,0 +1,207 @@
+What changes inside of pawctions that are too long to have in here whole. After "@@" comes the file,
+and in it "-" has what was there and "+" what there is now.
+
+@@ checker/checker.go
+- return resolved.extra.signatures[:resolved.extra.callSignatureCount]
++ return partOfSignatures(resolved.extra.signatures, 0, resolved.extra.callSignatureCount)
+- return resolved.extra.signatures[resolved.extra.callSignatureCount:]
++ return partOfSignatures(resolved.extra.signatures, resolved.extra.callSignatureCount, len(resolved.extra.signatures))
+- 			defer c.releaseTemporaryTypeSet(originSet)
+			originFiltered := originSet.values[:0]
++ 			originFiltered := originSet.values[:0]
+- 				if len(originFiltered) == 1 {
+					return originFiltered[0]
+				}
+				newOrigin = c.newUnionType(ObjectFlagsNone, originFiltered)
+			}
++ 				if len(originFiltered) == 1 {
+					only := originFiltered[0]
+					c.releaseTemporaryTypeSet(originSet)
+					return only
+				}
+				newOrigin = c.newUnionType(ObjectFlagsNone, originFiltered)
+			}
+			c.releaseTemporaryTypeSet(originSet)
+- 	c.typeResolutions[lastIndex] = TypeResolution{} // Clear the last entry to avoid memory leaks
++ 
+- 	c.contextualInfos[lastIndex] = ContextualInfo{}
++ 
+- 	c.inferenceContextInfos[lastIndex] = InferenceContextInfo{}
++ 
+- if sourceFile.Symbol != nil {
++ bindOnce(sourceFile); if sourceFile.Symbol != nil {
+- CacheHashKey{Lo: uint64(t.id)}
++ CacheHashKey(-int(t.id))
+- xxh3.HashString128("-")
++ hashOf("-")
+- xxh3.HashString128("*")
++ hashOf("*")
+- xxh3.HashString128("#")
++ hashOf("#")
+- xxh3.HashString128("<")
++ hashOf("<")
+- xxh3.HashString128(">")
++ hashOf(">")
+- if errorNode != nil && !resolvedModule.IsCustomResolution {
++ if errorNode != nil { c.checkImportedExtension(location, errorNode, importingSourceFile, resolvedModule, moduleReference, mode) }; if false {
+- ast.GetSymbolTable(&c.patternAmbientModuleAugmentations).Set(
++ if c.patternAmbientModuleAugmentations == nil { c.patternAmbientModuleAugmentations = ast.NewSymbolTable() }; c.patternAmbientModuleAugmentations.Set(
+- ast.GetSymbolTable(&c.patternAmbientModuleAugmentationTargets).Set(
++ if c.patternAmbientModuleAugmentationTargets == nil { c.patternAmbientModuleAugmentationTargets = ast.NewSymbolTable() }; c.patternAmbientModuleAugmentationTargets.Set(
+- ast.GetSymbolTable(&data.propertyCacheWithoutFunctionPropertyAugment).Set(
++ if data.propertyCacheWithoutFunctionPropertyAugment == nil { data.propertyCacheWithoutFunctionPropertyAugment = ast.NewSymbolTable() }; data.propertyCacheWithoutFunctionPropertyAugment.Set(
+- ast.GetSymbolTable(&data.propertyCache).Set(
++ if data.propertyCache == nil { data.propertyCache = ast.NewSymbolTable() }; data.propertyCache.Set(
+- c.pushTypeResolution(declaration,
++ c.pushTypeResolution(declaration, nil, nil, nil,
+- c.pushTypeResolution(symbol,
++ c.pushTypeResolution(nil, symbol, nil, nil,
+- c.pushTypeResolution(t,
++ c.pushTypeResolution(nil, nil, t, nil,
+- c.pushTypeResolution(sig,
++ c.pushTypeResolution(nil, nil, nil, sig,
+- c.findResolutionCycleStartIndex(symbol,
++ c.findResolutionCycleStartIndex(nil, symbol, nil, nil,
+- c.findResolutionCycleStartIndex(typeVariable,
++ c.findResolutionCycleStartIndex(nil, nil, typeVariable, nil,
+- c.symbolWithDataArena.New().Initialize()
++ ast.NewSymbol()
+- (referenceKinds != 0 || local.ExportSymbol() != nil ||
++ (local.ExportSymbol() != nil || c.isReferenced(local) ||
+
+@@ checker/flow.go
+- var flowType FlowType
++ flowType := FlowType{}
+- flowType FlowType
++ t *Type; incomplete bool
+- return c.sharedFlows[i].flowType
++ return FlowType{t: c.sharedFlows[i].t, incomplete: c.sharedFlows[i].incomplete}
+- SharedFlow{flow: sharedFlow, flowType: t}
++ SharedFlow{flow: sharedFlow, t: t.t, incomplete: t.incomplete}
+- xxh3.HashString128("?")
++ hashOf("?")
+- .Node.AsFlowReduceLabelData()
++ .Reduce
+- .Node.AsFlowSwitchClauseData()
++ .Switch
+
+@@ binder/binder.go
+- return b.newFlowNodeEx(ast.FlowFlagsReduceLabel, ast.NewFlowReduceLabelData(target, antecedents), antecedent)
++ f := b.newFlowNodeEx(ast.FlowFlagsReduceLabel, nil, antecedent); f.Reduce = &ast.FlowReduceLabelData{Target: target, Antecedents: antecedents}; return f
+- return b.newFlowNodeEx(ast.FlowFlagsSwitchClause, ast.NewFlowSwitchClauseData(switchStatement, clauseStart, clauseEnd), antecedent)
++ f := b.newFlowNodeEx(ast.FlowFlagsSwitchClause, nil, antecedent); f.Switch = &ast.FlowSwitchClauseData{SwitchStatement: switchStatement, ClauseStart: int32(clauseStart), ClauseEnd: int32(clauseEnd)}; return f
+- b.symbolWithDataArena.New().Initialize()
++ ast.NewSymbol()
+- ast.GetSymbolTable(&b.file.GlobalExports)
++ ast.GlobalExportsOf(b.file)
+
+@@ core/core.go
+- buffers := levenshteinBuffersPool.Get().(*levenshteinBuffers)
++ buffers := &levenshteinBuffers{}
+- defer levenshteinBuffersPool.Put(buffers)
++ 
+- buffers.previous = slices.Grow(buffers.previous[:0], bufferSize)[:bufferSize]
++ if len(buffers.previous) < bufferSize { buffers.previous = make([]float64, bufferSize*2) }
+- buffers.current = slices.Grow(buffers.current[:0], bufferSize)[:bufferSize]
++ if len(buffers.current) < bufferSize { buffers.current = make([]float64, bufferSize*2) }
+- for i := range previous {
++ for i := range bufferSize {
+
+@@ checker/inference.go
+- key := CacheHashKey{
+		Lo: uint64(source.id)<<32 | uint64(target.id),
+		Hi: uint64(uint32(n.priority))<<2 | uint64(core.IfElse(n.contravariant, 2, 0)) | uint64(core.IfElse(n.bivariant, 1, 0)),
+	}
++ var b keyBuilder; b.writeType(source); b.writeType(target); b.writeInt(int(n.priority)<<2 | core.IfElse(n.contravariant, 2, 0) | core.IfElse(n.bivariant, 1, 0)); key := b.hash()
+
+@@ ast/flow.go
+- var _ [0 - unsafe.Offsetof(FlowSwitchClauseData{}.Node)]byte
++ 
+- var _ [0 - unsafe.Offsetof(FlowReduceLabelData{}.Node)]byte
++ 
+- return newNode(kindFlowSwitchClauseData, node.AsNode(), NodeFactoryHooks{})
++ return nil
+- return newNode(kindFlowReduceLabelData, node.AsNode(), NodeFactoryHooks{})
++ return nil
+
+@@ checker/types.go
+- return slices.Clip(t.extra.signatures[:t.extra.callSignatureCount])
++ return partOfSignatures(t.extra.signatures, 0, t.extra.callSignatureCount)
+- return slices.Clip(t.extra.signatures[t.extra.callSignatureCount:])
++ return partOfSignatures(t.extra.signatures, t.extra.callSignatureCount, len(t.extra.signatures))
+- for i := range lazy.layout.members.Len() {
++ for i := 0; i < lazy.layout.members.Len(); i++ {
+
+@@ checker/checker.go
+- indexSignatureMap := make(map[*Type][]*ast.Node)
++ indexSignatureMap := make(map[*Type][]*ast.Node); var order []*Type
+- indexSignatureMap[t] = append(indexSignatureMap[t], declaration)
++ if indexSignatureMap[t] == nil { order = append(order, t) }; indexSignatureMap[t] = append(indexSignatureMap[t], declaration)
+- for t, declarations := range indexSignatureMap {
++ for _, t := range order { declarations := indexSignatureMap[t]
+
+@@ checker/relater.go
+- c.findResolutionCycleStartIndex(signature,
++ c.findResolutionCycleStartIndex(nil, nil, nil, signature,
+- type TypeDiscriminator struct {
+	c           *Checker
+	props       []*ast.Symbol
++ type TypeDiscriminator struct {
+	c           *Checker
+	symbols     []*ast.Symbol
+- func (d *TypeDiscriminator) len() int {
+	return len(d.props)
++ func (d *TypeDiscriminator) len() int {
+	return len(d.symbols)
+- func (d *TypeDiscriminator) name(index int) string {
+	return d.props[index].Name()
++ func (d *TypeDiscriminator) name(index int) string {
+	return d.symbols[index].Name()
+- propType := d.c.getTypeOfSymbol(d.props[index])
++ propType := d.c.getTypeOfSymbol(d.symbols[index])
+- &TypeDiscriminator{c: c, props: discriminantProperties, isRelatedTo: isRelatedTo}
++ &TypeDiscriminator{c: c, symbols: discriminantProperties, isRelatedTo: isRelatedTo}
+
+@@ checker/symbolaccessibility.go
+- if !ast.IsExternalModule(file) {
++ bindOnce(file); if !ast.IsExternalModule(file) {
+- const stKindShift = 61
++ const stKindShift = 45
+- kind := tableId & stKindMask
++ kind := tableId >> stKindShift << stKindShift
+
+@@ scanner/regexp.go
+- debug.Assert(p.scanCharacterEscape(true /*atomEscape*/) != "")
++ p.scanCharacterEscape(true)
+
+@@ ast/ast.go
+- return visitNodes(v, nodeList.Nodes)
++ for _, node := range nodeList.Nodes { if v(node) { return true } }
+- return visitNodes(v, modifiers.Nodes)
++ for _, node := range modifiers.Nodes { if v(node) { return true } }
+- strings.Join(n.AsJSDocText().text, "")
++ ""
+- strings.Join(n.AsJSDocLink().text, "")
++ ""
+- strings.Join(n.AsJSDocLinkCode().text, "")
++ ""
+- strings.Join(n.AsJSDocLinkPlain().text, "")
++ ""
+
+@@ checker/mapper.go
+- 	targets []func() *Type
+}
++ 	later []func() *Type
+}
+- 	m.kind = TypeMapperKindDeferred //nolint:customlint
+	m.sources = sources
+	m.targets = targets
++ 	m.kind = TypeMapperKindDeferred //nolint:customlint
+	m.sources = sources
+	m.later = targets
+- return m.targets[i]()
++ return m.later[i]()
+
+@@ ast/utilities.go
+- next := strings.IndexAny(text[index:], "ir")
++ next := toImportOrRequire(text, index)

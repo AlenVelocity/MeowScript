@@ -31,6 +31,24 @@ pub static PACKAGE: Package = Package {
             func: exists,
             doc: "Whether a file or directory is there.",
         },
+        Builtin {
+            name: "list_files",
+            arity: Arity::Exact(1),
+            func: list_files,
+            doc: "The names of what's in a directory, in order. Those of directories end with `/`.",
+        },
+        Builtin {
+            name: "full_path",
+            arity: Arity::Exact(1),
+            func: full_path,
+            doc: "Where a file really is, from the root and without links, or mew if it isn't there.",
+        },
+        Builtin {
+            name: "changed_at",
+            arity: Arity::Exact(1),
+            func: changed_at,
+            doc: "When a file last changed, in milliseconds since 1970, or mew if it isn't there.",
+        },
     ],
     constants: &[],
 };
@@ -57,4 +75,22 @@ fn append_file(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
 fn exists(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let path = string("exists", args, 0)?;
     Ok(Value::Bool(interp.host().file_exists(&path)))
+}
+
+fn list_files(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("list_files", args, 0)?;
+    let names = interp.host().list_files(&path)?;
+    Ok(Value::array(names.into_iter().map(Value::from).collect()))
+}
+
+fn full_path(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("full_path", args, 0)?;
+    let full = interp.host().full_path(&path);
+    Ok(full.map_or(Value::Null, Value::from))
+}
+
+fn changed_at(interp: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let path = string("changed_at", args, 0)?;
+    let millis = interp.host().changed_at(&path);
+    Ok(millis.map_or(Value::Null, Value::from))
 }

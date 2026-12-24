@@ -1,0 +1,87 @@
+// Errors that are caught: each has the words and the line that the interpreter gives it.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:catculator";
+pawckage "nya:rundamn";
+pawckage "nya:scratchpad";
+pawckage "nya:clawtility";
+
+pawction say(e) { purr(e's kind, e's message, e's line); }
+scratch odd = [1, "a", mew, [1], { a: 1 }, purrfect, say];
+fur a ~ odd {
+  fur b ~ odd {
+    curious { a + b; } caught e { say(e); }
+    curious { a - b; } caught e { say(e); }
+    curious { a * b; } caught e { say(e); }
+    curious { a < b; } caught e { say(e); }
+    curious { a & b; } caught e { say(e); }
+    curious { a ~ b; } caught e { say(e); }
+    curious { a[b]; } caught e { say(e); }
+    curious { index_of(a, b); } caught e { say(e); }
+  }
+  curious { -a; } caught e { say(e); }
+  curious { a's name; } caught e { say(e); }
+  curious { amew a's name = 1; } caught e { say(e); }
+  curious { amew a[0] = 1; } caught e { say(e); }
+  curious { amew a[9] += 1; } caught e { say(e); }
+  curious { a(1); } caught e { say(e); }
+  curious { fur x ~ a { purr(x); } } caught e { say(e); }
+  curious { map(a, a); } caught e { say(e); }
+  curious { upper(a); } caught e { say(e); }
+  curious { length(a); } caught e { say(e); }
+  curious { sqrt(a); } caught e { say(e); }
+  curious { push(a, 1); } caught e { say(e); }
+  curious { join(a, ","); } caught e { say(e); }
+  curious { yowl a; } caught e { purr(e == a); }
+}
+curious { map([1], length); } caught e { say(e); }
+curious { missing; } caught e { say(e); }
+curious { amew missing = purr("this comes first"); } caught e { say(e); }
+curious { amew missing += 1; } caught e { say(e); }
+curious { late; } caught e { say(e); }
+scratch late = 1;
+curious { [][0]; } caught e { say(e); }
+curious { [1, 2][2]; } caught e { say(e); }
+curious { [1][0.5]; } caught e { say(e); }
+fur n ~ [INFINITY, -INFINITY, INFINITY - INFINITY, 1.5, -1, 1e300] {
+  curious { [1][n]; } caught e { say(e); }
+  curious { ""[n]; } caught e { say(e); }
+  curious { "a" * n; } caught e { say(e); }
+  curious { slice("cat", n); } caught e { say(e); }
+  curious { range(n, 0); } caught e { say(e); }
+  curious { from_code(n); } caught e { say(e); }
+  curious { 1 | n; } caught e { say(e); }
+  curious { fur x ~ n { purrhaps x > 2 { hiss; } purr(x); } } caught e { say(e); }
+}
+curious { "cat"[-4]; } caught e { say(e); }
+scratch s = "cat";
+curious { amew s[0] = "b"; } caught e { say(e); }
+curious { amew s[0] += "b"; } caught e { say(e); }
+curious { 1 % 0; } caught e { say(e); }
+curious { 1 << 64; } caught e { say(e); }
+curious { 1.5 & 1; } caught e { say(e); }
+curious { 1e300 | 1; } caught e { say(e); }
+curious { reduce([], say); } caught e { say(e); }
+curious { from_code(55296); } caught e { say(e); }
+curious { "a" * -1; } caught e { say(e); }
+curious { "a" * 1.5; } caught e { say(e); }
+curious { range(1, 2, 0); } caught e { say(e); }
+curious { pounce([]); } caught e { say(e); }
+curious { clamp(1, 3, 2); } caught e { say(e); }
+curious { sort([1, "a"]); } caught e { say(e); }
+curious { split("abc", 1); } caught e { say(e); }
+curious { max(); } caught e { say(e); }
+curious { min([]); } caught e { say(e); }
+curious { read_file("/no/such/cat"); } caught e { purr(e's kind); }
+curious { assert(1 == 2, "cats aren't dogs"); } caught e { say(e); }
+curious { assert(clawful); } caught e { say(e); }
+
+// What a block changed before it failed stays changed, and errors go through calls and loops.
+scratch seen = [];
+pawction risky(n) { push(seen, n); purrhaps n == 3 { yowl { at: n }; } n }
+scratch out = curious { fur i ~ 9 { risky(i); } "never" } caught e { e's at };
+purr(seen, out);
+pawction again() { curious { risky(3); } caught e { yowl [e, "again"]; } }
+purr(curious { again() } caught e { e });
+scratch nested = curious { curious { yowl 1; } caught e { yowl e + 1; } } caught e { e + 1 };
+purr(nested, curious { 5 } caught { 6 });

@@ -1,0 +1,74 @@
+// Pawctions: called directly, kept in variables, made in loops, and called through objects.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+
+pawction greet(name, sound = "meow", times = length(name)) { `${name}: ${sound * times}` }
+purr(greet("Tom"), greet("Mia", "purr"), greet("Leo", "hiss", 1), greet("x", mew || "y"));
+
+scratch makers = [];
+fur i ~ 3 { push(makers, pawction(by) { amew i += by; i }); }
+fur m ~ makers { purr(m(10), m(1)); }
+
+pawction counter() {
+  scratch count = 0;
+  { up: pawction() { amew count += 1; count }, down: pawction() { amew count -= 1; self }, now: pawction() { count } }
+}
+scratch one = counter();
+scratch two = counter();
+one's up(); one's up(); two's down()'s down();
+purr(one's now(), two's now());
+
+scratch cat = { name: "Tom", say: pawction() { self's name }, inner: { say: pawction() { self's name } } };
+purr(cat's say(), cat["say"](), cat's inner's say());
+scratch loose = cat's say;
+purr(curious { loose() } caught e { e's message });
+amew cat's name = "Mia";
+purr(cat's say());
+
+pawction even(n) { purrhaps n == 0 { purrfect } meowtually { odd(n - 1) } }
+pawction odd(n) { purrhaps n == 0 { clawful } meowtually { even(n - 1) } }
+purr(even(500), odd(500));
+scratch fact = pawction(n) { purrhaps n < 2 { 1 } meowtually { n * fact(n - 1) } };
+purr(fact(5), fact(20), fact(30));
+
+// One variable, several pawctions with several kinds of argument.
+scratch pick = [pawction(x) { x + 1 }, length, pawction(x, y = 5) { [x, y] }, upper, pawction() { "none" }];
+fur f ~ pick {
+  fur a ~ [1, "ab", [1, 2]] { curious { purr(f(a)); } caught e { purr(e); } }
+  curious { purr(f()); } caught e { purr(e); }
+  curious { purr(f("é", 2)); } caught e { purr(e); }
+}
+purr(map(["a", "bc"], length), map([1, 2], in_whiskers), filter([0, 1, mew], pawction(x) { x }), find([1, 5], pawction(x) { x > 2 }));
+purr(sort(["ccc", "a", "bb"], pawction(a, b) { length(b) - length(a) }), reduce([[1], [2]], pawction(a, b) { a + b }));
+purr(pick[0] == pick[0], pick[0] == pick[1], [pick[1]], furreal pick[0]);
+
+pawction early(n) {
+  fur i ~ 10 { fur j ~ 10 { purrhaps i * j == n { tail [i, j]; } } }
+  curious { purrhaps n > 100 { tail "big"; } yowl "lost"; } caught e { tail e; }
+}
+purr(early(12), early(97), early(101));
+pawction nothing() { tail; }
+pawction last_line() { 1; 2; 3 }
+pawction ended() { 3; }
+purr(nothing(), last_line(), ended());
+scratch size = pawction(x) { sniff x { 1, 2 { "small" } "cat" { "a cat" } mew { "nothing" } meowtually { "else" } } };
+purr(size(1), size(2), size("cat"), size(mew), size([]));
+
+// Labels that are names, one of which may not be there yet.
+scratch CAT = "cat"; scratch BIG = 100 | 1; scratch PAIR = [1, 2];
+scratch named = pawction(x) { sniff x { CAT, 7 { "a cat" } BIG { "big" } PAIR { "a pair" } 8, LATER { "later" } } };
+purr(named("cat"), named(7), named(101), named([1, 2]), named(8));
+curious { named(9); } caught e { purr(e's message); }
+scratch LATER = 9;
+purr(named(9), named(10));
+
+// Objects with nothing in common but a pawction, one that looks at its object and one that doesn't.
+pawction shout(text) { upper(text) }
+pawction own_name() { self's name }
+scratch horn = { call: shout, volume: 11 };
+scratch mia = { call: shout, volume: "low", tail: [1] };
+purr(horn's call("a"), mia's call("b"), horn, mia);
+scratch tom = { name: "Tom", who: own_name, lives: 9 };
+scratch box = { name: 4, who: own_name, lives: "none" };
+purr(tom's who(), box's who(), tom's lives, box's lives);
+fur one ~ [tom, box] { purr(one's who(), one's lives); }

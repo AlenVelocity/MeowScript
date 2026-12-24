@@ -264,3 +264,23 @@ fn host_controls_network_and_time() {
     rejects(r#"fetch("x",{headers:{x:1}})"#, "whiskers");
     rejects(r#"fetch("x",{headers:{"Content-Length":"9"}})"#, "leave");
 }
+
+#[test]
+fn a_clowder_works_like_map() {
+    let imports = r#"pawckage "nya:clowder"; pawckage "nya:furrball";"#;
+    check(&format!(
+        "{imports} scratch f = pawction(n) {{ n * n }}; map_together(range(9), f) == map(range(9), f)"
+    ));
+    check(&format!("{imports} map_together([], length) == []"));
+    // In order, and on the items that there were at the start.
+    check(&format!(
+        "{imports} scratch seen = [1, 2]; \
+         map_together(seen, pawction(n) {{ push(seen, n * 10); length(seen) }}) == [3, 4]"
+    ));
+    rejects(
+        &format!("{imports} map_together([1, 2], pawction(n) {{ yowl n; }})"),
+        "1",
+    );
+    rejects(&format!("{imports} map_together(1, length)"), "furrball");
+    rejects(&format!("{imports} map_together([1], 1)"), "pawction");
+}

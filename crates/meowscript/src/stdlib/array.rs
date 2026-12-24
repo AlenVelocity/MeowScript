@@ -48,6 +48,12 @@ pub static PACKAGE: Package = Package {
             doc: "Add items to the end of a furrball. Changes it in place and returns it.",
         },
         Builtin {
+            name: "make_room",
+            arity: Arity::Exact(2),
+            func: make_room,
+            doc: "Get a furrball ready to hold that many items, which saves time when you're about to add a lot of them. Nothing else about it changes. Returns it.",
+        },
+        Builtin {
             name: "pounce",
             arity: Arity::Exact(1),
             func: pounce,
@@ -133,9 +139,23 @@ pub static PACKAGE: Package = Package {
     constants: &[],
 };
 
+const MOST_ROOM: f64 = (1 << 26) as f64;
+
 fn push(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
     let arr = array("push", args, 0)?;
     arr.borrow_mut().extend(args[1..].iter().cloned());
+    Ok(args[0].clone())
+}
+
+fn make_room(_: &mut Interpreter, args: &[Value]) -> Result<Value> {
+    let arr = array("make_room", args, 0)?;
+    let count = number("make_room", args, 1)?;
+    // It is only a hint, so asking for far too much does nothing.
+    if count <= MOST_ROOM {
+        let mut arr = arr.borrow_mut();
+        let more = (count as usize).saturating_sub(arr.len());
+        let _ = arr.try_reserve(more);
+    }
     Ok(args[0].clone())
 }
 

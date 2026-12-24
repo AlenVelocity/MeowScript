@@ -1,0 +1,32 @@
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+scratch A = 3; scratch C = 1; scratch B = 4 | 1;
+pawction f(n) { sniff n { 1, 2 { "low" } A { "a" } B, -7 { tail "b"; } C { "again" } meowtually { "none" } } }
+pawction g(c) { sniff c { "a", "é" { 1 } "b" { 2 } } }
+pawction loops(items) {
+    scratch seen = [];
+    fur i ~ items {
+        sniff i { 1 { continue; } 2 { push(seen, "two"); } 5 { fur k ~ 5 { sniff k { 3 { hiss; } } push(seen, k); } } 9 { hiss; } meowtually { curious { sniff i { 7 { hiss; } } yowl "x"; } caught e { push(seen, e); } } }
+        push(seen, i);
+    }
+    scratch n = 0;
+    furrever { amew n += 1; sniff n { 4 { hiss; } 5 { purr("no"); } } }
+    push(seen, `n${n}`);
+    seen
+}
+fur n ~ [1, 2, 3, 5, -7, 0, 100] { purr(n, f(n)); }
+fur n ~ [1.5, 3, mew] { purr(n, f(n)); }
+fur c ~ "aébz" { purr(c, g(c)); }
+purr(g(""), g("ab"), g(mew));
+purr(loops([1, 2, 5, 3, 9, 4]), loops([2, 7, 4]), loops([]));
+
+// Whole numbers at the ends of what fits in 32 bits.
+scratch flags = { all: 0, some: 0 };
+fur bit ~ 31 {
+    amew flags's all = flags's all | 1 << bit;
+    amew flags's some = (flags's some | 1 << bit) & -6 ^ 1;
+    purr(flags's all, flags's some);
+}
+fur n ~ [2147483647, 2147483648, -2147483648, -2147483649, 4294967296] {
+    purr(n | 0, n & -1, n ^ -1, n | 1, sniff n { 2147483647 { "most" } -2147483648 { "least" } 4294967296 { "far" } meowtually { "else" } });
+}

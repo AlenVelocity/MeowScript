@@ -1,0 +1,11 @@
+[package]
+name = "meowscript-native"
+description = "Compiles MeowScript to native programs, by way of C"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+meowscript.workspace = true

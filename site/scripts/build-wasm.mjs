@@ -3,6 +3,7 @@
 
 import { spawnSync } from "node:child_process";
 import { rmSync } from "node:fs";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -23,7 +24,16 @@ const result = spawnSync(
     "--no-pack",
     "--no-typescript",
   ],
-  { cwd: repoRoot, stdio: "inherit" },
+  {
+    cwd: repoRoot,
+    stdio: "inherit",
+    // Panic messages name source files, and the result is public. Unlike RUSTFLAGS, this adds to
+    // what .cargo/config.toml says.
+    env: {
+      ...process.env,
+      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: `--remap-path-prefix=${homedir()}=/build`,
+    },
+  },
 );
 
 if (result.status !== 0) {

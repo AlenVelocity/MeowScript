@@ -1,0 +1,16 @@
+// The parser of ../ts_parser, with only what the checker needs from it to be seen, since the two have
+// many names in common.
+pawckage "../ts_parser/parser";
+pawckage "../ts_parser/scanner";
+pawckage "../ts_parser/tree";
+pawckage "../ts_parser/messages";
+
+scratch CHILDREN = CHILD_COUNTS;
+
+pawction read_tree(text, is_jsx, is_declaration) {
+    parse_source_file(text, is_jsx, is_declaration)
+}
+
+pawction starts_name(c) { is_name_start(c) }
+pawction continues_name(c) { is_name_part(c) }
+pawction parser_text(code) { message_text(code) }

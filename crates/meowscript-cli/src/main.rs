@@ -37,6 +37,20 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
+    /// Compile a .meow file into a program of its own. Needs a C compiler.
+    Build {
+        file: PathBuf,
+        /// Where to put it (default: next to where you are, named after the file).
+        #[arg(short, long)]
+        out: Option<PathBuf>,
+        /// Write the C that it would compile instead.
+        #[arg(long)]
+        emit_c: bool,
+        /// Run the program once with these arguments, and make it faster at what it did.
+        /// Everything after this is passed on, so put it last.
+        #[arg(long, num_args = 0.., allow_hyphen_values = true, value_name = "ARGS", conflicts_with = "emit_c")]
+        practice: Option<Vec<String>>,
+    },
     /// Evaluate a snippet of MeowScript and print its value.
     Eval {
         /// The code, in quotes.
@@ -69,6 +83,12 @@ fn main() -> ExitCode {
         .stack_size(STACK_SIZE)
         .spawn(move || match command {
             Command::Run { file, args } => run_file(&file, args),
+            Command::Build {
+                file,
+                out,
+                emit_c,
+                practice,
+            } => build(&file, out, emit_c, practice),
             Command::Eval { code } => eval(&code),
             Command::Repl => repl::start(),
             Command::Packages { json } => {
@@ -104,6 +124,61 @@ fn run_file(path: &PathBuf, args: Vec<String>) -> ExitCode {
         Ok(_) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{}", e.render(&source, Some(&path)));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn build(
+    path: &PathBuf,
+    out: Option<PathBuf>,
+    emit_c: bool,
+    practice: Option<Vec<String>>,
+) -> ExitCode {
+    let source = match std::fs::read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Scratched! could not read `{}`: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    let name = path.to_string_lossy();
+    let c = match meowscript_native::compile(&name, &source, &mut meowscript_native::Disk) {
+        Ok(compiled) => {
+            compiled.notes.iter().for_each(|note| eprintln!("{note}"));
+            compiled.c
+        }
+        Err(refusal) => {
+            eprintln!("{refusal}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let out = out.unwrap_or_else(|| {
+        let ending = if emit_c {
+            "c"
+        } else {
+            std::env::consts::EXE_EXTENSION
+        };
+        PathBuf::from(path.file_name().unwrap_or(path.as_os_str())).with_extension(ending)
+    });
+    // `build cat` would write `cat`.
+    if out
+        .canonicalize()
+        .is_ok_and(|out| path.canonicalize().is_ok_and(|path| path == out))
+    {
+        eprintln!("Scratched! the program would replace its own source; pick another name with -o");
+        return ExitCode::FAILURE;
+    }
+    let written = match emit_c {
+        true => {
+            std::fs::write(&out, c).map_err(|e| format!("could not write `{}`: {e}", out.display()))
+        }
+        false => meowscript_native::build(&c, &out, practice.as_deref()),
+    };
+    match written {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("Scratched! {message}");
             ExitCode::FAILURE
         }
     }

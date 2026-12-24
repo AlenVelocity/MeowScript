@@ -4,8 +4,10 @@ use crate::ast::*;
 use crate::error::{Error, Result};
 use crate::lexer::tokenize;
 use crate::span::Span;
+use crate::text::Str;
 use crate::token::{Token, TokenKind};
-use std::collections::HashSet;
+use crate::types::{Kind, Type};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 pub fn parse(source: &str) -> Result<Program> {
@@ -25,6 +27,33 @@ pub(crate) const MAX_NESTING: usize = if cfg!(target_family = "wasm") {
 } else {
     200
 };
+
+/// `scratch`ing a name again in the same scope gives the same variable another value, so it can't
+/// have another type.
+fn one_type_each(params: &[Param], stmts: &[Stmt]) -> Result<()> {
+    let params = params.iter().map(|param| (&param.name, param.ty));
+    let names = params.chain(stmts.iter().filter_map(|stmt| match &stmt.kind {
+        StmtKind::Let { name, ty, .. } => Some((name, *ty)),
+        StmtKind::FnDecl { name, .. } => Some((name, None)),
+        _ => None,
+    }));
+    if names.clone().all(|(_, ty)| ty.is_none()) {
+        return Ok(());
+    }
+    let mut known: HashMap<&str, Option<Type>> = HashMap::new();
+    for (name, ty) in names {
+        if *known.entry(&name.name).or_insert(ty) != ty {
+            return Err(Error::syntax(
+                format!(
+                    "`{}` is already here with another type; give both the same one, or pick another name",
+                    name.name
+                ),
+                name.span,
+            ));
+        }
+    }
+    Ok(())
+}
 
 struct Parser {
     tokens: Vec<Token>,
@@ -130,6 +159,7 @@ impl Parser {
         while !self.at_eof() {
             stmts.push(self.statement()?);
         }
+        one_type_each(&[], &stmts)?;
         Ok(Program { stmts })
     }
 
@@ -146,6 +176,7 @@ impl Parser {
             stmts.push(self.statement()?);
         }
         let close = self.advance();
+        one_type_each(&[], &stmts)?;
         Ok(Block {
             stmts,
             span: open.span.to(close.span),
@@ -215,13 +246,14 @@ impl Parser {
     fn let_stmt(&mut self) -> Result<StmtKind> {
         self.advance();
         let name = self.expect_ident("after `scratch`")?;
+        let ty = self.optional_type()?.map(|(ty, _)| ty);
         self.expect(
             &TokenKind::Assign,
             &format!("after `scratch {}`", name.name),
         )?;
         let value = self.expression(0)?;
         self.end_statement(&format!("`scratch {} = ...`", name.name))?;
-        Ok(StmtKind::Let { name, value })
+        Ok(StmtKind::Let { name, ty, value })
     }
 
     fn assign_stmt(&mut self) -> Result<StmtKind> {
@@ -295,14 +327,8 @@ impl Parser {
     fn fn_decl(&mut self) -> Result<StmtKind> {
         self.advance();
         let name = self.expect_ident("after `pawction`")?;
-        let params = self.params()?;
-        let body = self.block("to start the pawction body")?;
+        let func = self.function_from_params(Some(name.name.clone()))?;
         self.eat(&TokenKind::Semicolon);
-        let func = Rc::new(FuncDef {
-            name: Some(name.name.clone()),
-            params,
-            body,
-        });
         Ok(StmtKind::FnDecl { name, func })
     }
 
@@ -682,9 +708,10 @@ impl Parser {
             (None, TokenKind::Purrfect) => ExprKind::Bool(true),
             (None, TokenKind::Clawful) => ExprKind::Bool(false),
             (None, TokenKind::Mew) => ExprKind::Null,
+            (None, TokenKind::Ident(name)) => ExprKind::Ident(name.into()),
             (_, other) => {
                 return Err(self.error_here(format!(
-                    "`sniff` compares with plain values, such as \"tuna\" or 9, found {other}"
+                    "`sniff` compares with plain values, such as \"tuna\" or 9, or with names, found {other}"
                 )));
             }
         };
@@ -708,28 +735,67 @@ impl Parser {
             TokenKind::Ident(_) => Some(self.expect_ident("")?.name),
             _ => None,
         };
-        let params = self.params()?;
-        let body = self.block("to start the pawction body")?;
-        let span = start.to(body.span);
+        let func = self.function_from_params(name)?;
+        let span = start.to(func.body.span);
         Ok(Expr {
-            kind: ExprKind::Function(Rc::new(FuncDef { name, params, body })),
+            kind: ExprKind::Function(func),
             span,
         })
+    }
+
+    fn function_from_params(&mut self, name: Option<Str>) -> Result<Rc<FuncDef>> {
+        let params = self.params()?;
+        let returns = self.optional_type()?;
+        let body = self.block("to start the pawction body")?;
+        one_type_each(&params, &body.stmts)?;
+        Ok(Rc::new(FuncDef {
+            name,
+            params,
+            returns,
+            body,
+        }))
+    }
+
+    /// The type after a `:`, if there is one.
+    fn optional_type(&mut self) -> Result<Option<(Type, Span)>> {
+        if self.eat(&TokenKind::Colon).is_none() {
+            return Ok(None);
+        }
+        let name = match self.peek_kind() {
+            TokenKind::Ident(name) => name.clone(),
+            keyword => keyword.symbol().to_string(),
+        };
+        let Some(kind) = Kind::ALL.into_iter().find(|kind| kind.name() == name) else {
+            let known = Kind::ALL.map(|kind| format!("`{}`", kind.name()));
+            return Err(self.error_here(format!(
+                "expected a type after the `:`, found {}; the ones I know are {}",
+                self.peek_kind(),
+                known.join(", ")
+            )));
+        };
+        let mut span = self.advance().span;
+        let or_mew = self.eat(&TokenKind::Question);
+        if let Some(mark) = &or_mew {
+            span = span.to(mark.span);
+        }
+        let or_mew = or_mew.is_some();
+        Ok(Some((Type { kind, or_mew }, span)))
     }
 
     fn params(&mut self) -> Result<Vec<Param>> {
         self.expect(&TokenKind::LParen, "to start the parameter list")?;
         let params = self.comma_list(&TokenKind::RParen, "to close the parameter list", |p| {
             let name = p.expect_ident("in the parameter list")?;
+            let ty = p.optional_type()?.map(|(ty, _)| ty);
             let default = match p.eat(&TokenKind::Assign) {
                 Some(_) => Some(p.expression(0)?),
                 None => None,
             };
-            Ok(Param { name, default })
+            Ok(Param { name, ty, default })
         })?;
         let mut seen: Vec<&str> = Vec::new();
         let mut optional = None;
-        for Param { name, default } in &params {
+        for Param { name, default, .. } in &params {
             if seen.contains(&&*name.name) {
                 return Err(Error::syntax(
                     format!("parameter `{}` is listed twice", name.name),
@@ -1102,7 +1168,7 @@ mod tests {
     }
 
     #[test]
-    fn sniff_takes_plain_values_once_each() {
+    fn sniff_takes_each_label_once() {
         let e = parse_expr("sniff x { 1, -2 { a } \"b\", mew { c } meowtually { d } }");
         let ExprKind::Switch {
             arms, otherwise, ..
@@ -1115,7 +1181,9 @@ mod tests {
         let message = |src: &str| parse(src).unwrap_err().message;
         assert!(message("sniff x { 1 {} 1.0 {} }").contains("already"));
         assert!(message("sniff x { 0 {} -0 {} }").contains("already"));
-        assert!(message("sniff x { y {} }").contains("plain values"));
+        assert!(parse("sniff x { y, z {} }").is_ok());
+        assert!(message("sniff x { y {} y {} }").contains("already"));
+        assert!(message("sniff x { [] {} }").contains("plain values"));
         assert!(message("sniff x { meowtually {} 1 {} }").contains("last"));
         assert!(parse("sniff x { 1 { a }").unwrap_err().incomplete);
         assert!(parse("sniff x {} meow(1);").is_ok());

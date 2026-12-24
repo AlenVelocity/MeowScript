@@ -1,0 +1,47 @@
+// Writes a tree down, one node per line.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:catculator";
+pawckage "../kinds";
+pawckage "../messages";
+pawckage "../parser";
+pawckage "../tree";
+
+// What a node has besides its children, if it's worth a check.
+pawction details(p, node) {
+    sniff kind_of(p, node) {
+        Identifier, PrivateIdentifier, StringLiteral, NumericLiteral, BigIntLiteral, RegularExpressionLiteral,
+        NoSubstitutionTemplateLiteral, TemplateHead, TemplateMiddle, TemplateTail, JsxText {
+            ` ${text_of(p, node)}`
+        }
+        PrefixUnaryExpression, PostfixUnaryExpression, TypeOperator { ` ${child(p, node, 1)}` }
+        ImportSpecifier, ExportSpecifier { ` ${child(p, node, 2)}` }
+        ImportEqualsDeclaration { ` ${child(p, node, 3)}` }
+        ExportDeclaration { ` ${child(p, node, 4)}` }
+        meowtually { "" }
+    }
+}
+
+// A line for a node, its depth first, and then those for its children.
+pawction print_node(p, node, depth: whole32, lines) {
+    scratch tree = p's tree;
+    push(lines, `${depth} ${tree[node]} ${tree[node + START]} ${tree[node + END]} ${tree[node + FLAGS]}${details(p, node)}`);
+    fur i ~ CHILD_COUNTS[tree[node]] {
+        scratch one = tree[node + CHILD + i];
+        purrhaps one > 0 { print_node(p, one, depth + 1, lines); }
+        fur j ~ list_size(tree, min(one, 0)) { print_node(p, list_item(tree, one, j), depth + 1, lines); }
+    }
+}
+
+pawction dump(p) {
+    scratch lines = [];
+    scratch tree = p's tree;
+    scratch statements = child(p, p's root, 0);
+    fur i ~ list_size(tree, statements) { print_node(p, list_item(tree, statements, i), 0, lines); }
+    print_node(p, child(p, p's root, 1), 0, lines);
+    fur error ~ p's errors {
+        push(lines, `! ${error's code} ${error's start} ${error's end} ${replace(message_text(error's code), "{0}", error's detail)}`);
+    }
+    push(lines, "");
+    join(lines, "\n")
+}

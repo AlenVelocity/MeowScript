@@ -168,7 +168,7 @@ scratch mood = purrhaps fed { "purring" } meowtually { "plotting" };
 
 ### Sniffing
 
-`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
+`sniff` compares one value with several and runs the block that matches. List more than one value to share a block, and end with `meowtually` for everything else. A name works too, and stands for the value that it holds. Values compare the way `==` does. There is no falling through, so nothing needs a `hiss`: inside a loop, `hiss` leaves the loop.
 
 ```meow
 pawction sound(animal) {
@@ -274,6 +274,38 @@ purr(cat's fall());    // Tom has 8 lives left
 ```
 
 `self` depends on the call, not on where the pawction was written. After `scratch luna = { name: "Luna", lives: 3, fall: cat's fall };`, calling `luna's fall()` is about Luna. A pawction written inside another one shares its `self`, so you can use it in what you pass to `map` or `each`. Anywhere else, `self` is an error.
+
+## Types
+
+A variable, a parameter and what a pawction gives can each have a type, after a `:`. You never have to write one.
+
+```meow
+scratch lives: whole = 9;
+
+pawction feed(name: whiskers, grams: number = 40): whiskers {
+    `${grams} grams for ${name}`
+}
+
+purr(feed("Tom"));
+curious { feed(3); } caught err { purr(err's message); }
+curious { amew lives = "none"; } caught err { purr(err's message); }
+```
+
+The types are the ones that `furreal` gives, and two for whole numbers:
+
+| Type | Takes |
+| --- | --- |
+| `number` `whiskers` `boolean` `mew` `furrball` `object` `pawction` | what `furreal` calls by that name |
+| `whole` | whole numbers from -2⁴⁸ + 1 to 2⁴⁸ - 1 |
+| `whole32` | whole numbers from -2³¹ + 1 to 2³¹ - 1 |
+
+With a `?` after it, a type takes `mew` as well, as in `scratch owner: whiskers? = mew;`.
+
+A type is checked while the program runs, each time a value gets there. A value of another type is an error of the kind `"type"`, which `curious` can catch, and the variable keeps what it had. Only the value itself is looked at, so a `furrball` can hold anything.
+
+A name keeps its type for as long as its scope lasts. `scratch`ing it again there with another type is a syntax error, except on a later line of the REPL.
+
+[Compiled programs](#compiling) can be faster with types. The compiler works out most of them by itself, so they help where it can't: with numbers from a furrball that also has whiskers in it, for example.
 
 ## Pawckages
 
@@ -394,6 +426,61 @@ purr(format_date(make_date(parts), "%Y-%m-%d %H:%M"));    // 2024-03-01 09:30
 
 Pass `purrfect` as the last argument of `date_parts`, `make_date` or `format_date` to use the time zone of the computer. When the clocks go back, an hour happens twice, and `make_date` picks the first. When they go forward, the hour that is skipped is an error.
 
+## Many at once
+
+`map_together` in `nya:clowder` gives the same as `map`. In a [compiled program](#compiling) it works on several items at once, one for each core of the computer.
+
+```meow
+pawckage "nya:clowder";
+pawckage "nya:furrball";
+
+pawction count_primes(from) {
+    scratch found = 0;
+    fur i ~ 1000 {
+        scratch n = from + i;
+        scratch prime = n > 1;
+        scratch d = 2;
+        furrever prime && d * d <= n {
+            amew prime = n % d != 0;
+            amew d += 1;
+        }
+        purrhaps prime { amew found += 1; }
+    }
+    found
+}
+
+scratch starts = map(range(20), pawction(i) { i * 1000 });
+purr(map_together(starts, count_primes));
+```
+
+You can't tell from the results that this happened. They come in the order of the items, and if several items fail, you get the error of the first. The compiler only does it when the pawction can't print, read, draw random numbers, or change something that was there before the call. If it isn't sure, it works on one item after the other and `meowscript build` says what stood in the way.
+
+The interpreter always works on one item after the other.
+
+When the work has to change things, `litter` does it in copies of the whole program. `litter(n, pawction)` calls the pawction with 0, 1, 2 and so on up to `n - 1`, and gives a furrball of what came out. Each call has a copy to itself, so what it changes is gone afterwards, and the others never see it. In a compiled program they all run at once.
+
+```meow
+pawckage "nya:clowder";
+pawckage "nya:furrball";
+
+scratch bowls = [30, 5, 80, 45, 10, 60, 25];
+scratch eaten = 0;
+
+pawction eat(cat) {
+    scratch next = dibs();
+    furrever next < length(bowls) {
+        amew eaten += bowls[next];
+        amew next = dibs();
+    }
+    eaten
+}
+
+purr(reduce(litter(3, eat), pawction(a, b) { a + b }));    // 255, whoever got what
+purr(eaten);                                              // 0, for only the copies ate
+```
+
+`dibs` gives the next number that no other copy has had, which is how they share out work when nobody knows how long each piece takes. `cores` says how many things the computer can do at once. A kitten can bring back anything but a pawction. It can't use `kibble`, and what it prints comes out when it's done, in the order of the numbers.
+
 ## Errors
 
 Every error says what went wrong and points at where:
@@ -482,6 +569,7 @@ cargo install --git https://github.com/AlenVelocity/MeowScript meowscript-cli
 meowscript                   # start the REPL
 meowscript hello.meow        # run a file
 meowscript hello.meow a b    # run it with arguments, which args() returns
+meowscript build hello.meow  # compile it into a program of its own
 meowscript eval "1 + 2"      # evaluate a snippet
 meowscript packages          # list the nya: pawckages
 ```
@@ -489,6 +577,30 @@ meowscript packages          # list the nya: pawckages
 The REPL keeps reading lines while a block is open, prints the value of each expression, and leaves when you type `scram`.
 
 `args` is in `nya:clawtility`. A file may start with a `#!/usr/bin/env meowscript` line, so you can make it executable and run it by name.
+
+### Compiling
+
+`meowscript build hello.meow` writes a program called `hello` that runs without MeowScript, often many times faster. `-o` picks another name. It needs a C compiler, `clang` or `gcc`, and works on macOS and Linux. On a Mac, `xcode-select --install` gets you one.
+
+A program can get faster still if the compiler sees it at work first. Put `--practice` and the arguments for one run at the end:
+
+```
+meowscript build hello.meow --practice a b
+```
+
+That builds the program, runs it once with `a b`, and builds it again with what it was busy with in mind. It really runs, so whatever it writes gets written. The type checker in `examples/ts_checker` gains about 10% from this.
+
+A compiled program does what the interpreter does with the same file. What the compiler can't do that for, it turns down with an error:
+
+- JSON, HTTP, regular expressions and dates (`nya:jsonya`, `nya:prowl`, `nya:hunt` and `nya:meowment`).
+- Importing a file anywhere but at the top level, or below a pawction that uses something from it.
+- A name that could mean two different variables, depending on when a pawction is called.
+
+A few things differ:
+
+- Calls can go deeper than 10,000, as far as 512 MB of stack lasts.
+- An error shows where it happened, but not the calls that led there or a "did you mean".
+- `==` can call two pawctions equal if the same line made both and they use the same variables around them.
 
 ## Limits
 

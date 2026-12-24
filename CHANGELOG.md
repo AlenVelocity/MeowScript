@@ -2,7 +2,32 @@
 
 Each release has a section here. The release workflow uses the matching section as the GitHub release notes.
 
-## Unreleased
+## 0.2.1 (2026-12-24)
+
+MeowScript programs can be compiled now. `meowscript build` turns one into a program of its own, fast enough that TypeScript's scanner, parser and type checker run in MeowScript. And the cat on the site has a voice.
+
+### Language
+
+- New: types that you can leave out, as in `scratch lives: whole = 9;` and `pawction feed(name: whiskers, grams: number = 40): whiskers?`. They are checked while the program runs.
+- `sniff` takes names as labels, as in `sniff token { OPEN, CLOSE { "bracket" } }`.
+
+### Standard library
+
+- New: `map_together` in `nya:clowder` is a `map` that compiled programs run on every core, if that can't change what comes out.
+- New: `skip_to` and `skip_past` in `nya:whiskers` find the next character that is one of some letters, or isn't. `make_room` in `nya:furrball` gets a furrball ready for a lot of items.
+- New: `litter` in `nya:clowder` runs a pawction in several copies of the program at once, which can change what they like. `dibs` shares out work among them, and `cores` says how many are worth it.
+- New: `list_files`, `full_path` and `changed_at` in `nya:scratchpad`.
+- New: `is_same` in `nya:clawtility` says whether two values are the same furrball or object, and not just equal.
+
+### Command line
+
+- New: `meowscript build FILE` compiles a program into one that runs on its own, on macOS and Linux with a C compiler. TypeScript's scanner in `examples/ts_scanner` runs about 30 times faster that way, and faster than the original does in Node. Programs that use JSON, HTTP, regular expressions or dates can't be compiled yet.
+- New: `meowscript build FILE --practice ARGS` runs the program once and makes it faster at what it did.
+
+### Examples
+
+- `examples/ts_parser` is TypeScript's parser in MeowScript. Compiled, it reads the 11,948 TypeScript files of VS Code in 0.1 seconds, about four times faster than TypeScript 7 and 9% slower than tsrs, a port to Rust. [How that was measured](examples/ts_parser/README.md#how-fast-it-is).
+- `examples/ts_checker` is TypeScript's type checker, translated from Go. It finds the same 4,368 errors as TypeScript 7 in the 1,408 files of VS Code's editor in about the same time, and after a small change it has the new answer in 40 ms. [How right and how fast it is](examples/ts_checker/README.md#how-right-it-is).
 
 ### Site
 

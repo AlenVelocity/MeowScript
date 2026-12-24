@@ -1,0 +1,31 @@
+// Checks TypeScript:
+//     main.meow --lib=DIRECTORY -p PROJECT [--watch] [--checkers=N]
+//     main.meow --lib=DIRECTORY [--checkers=N] [--set=NAME=VALUE ...] FILE ...
+// PROJECT is a tsconfig.json or where there's one, and in DIRECTORY is what TypeScript comes with.
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:clawtility";
+pawckage "nya:clowder";
+pawckage "./checker";
+pawckage "./watch";
+
+scratch library = "";
+scratch settings = [];
+scratch paths = [];
+scratch project = "";
+scratch watching = clawful;
+scratch checkers = 0;
+scratch given = args();
+scratch i = 0;
+furrever i < length(given) {
+    scratch arg = given[i];
+    purrhaps starts_with(arg, "--lib=") { amew library = slice(arg, 6); }
+    meowtually purrhaps starts_with(arg, "--set=") { push(settings, slice(arg, 6)); }
+    meowtually purrhaps starts_with(arg, "--checkers=") { amew checkers = pawrse(slice(arg, 11)); }
+    meowtually purrhaps arg == "--watch" { amew watching = purrfect; }
+    meowtually purrhaps arg == "-p" && i + 1 < length(given) { amew i += 1; amew project = given[i]; }
+    meowtually { push(paths, arg); }
+    amew i += 1;
+}
+purrhaps project != "" { check_project(project, library, checkers, watching); }
+meowtually { check_files(settings, library, paths, purrhaps checkers > 0 { checkers } meowtually { checkers_for(length(paths)) }); }

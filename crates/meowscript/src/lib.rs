@@ -26,6 +26,7 @@ pub mod span;
 pub mod stdlib;
 pub mod text;
 pub mod token;
+pub mod types;
 pub mod value;
 
 pub use error::{Error, ErrorKind, Result};

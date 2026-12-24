@@ -805,6 +805,39 @@ fn sniff_picks_the_arm_that_matches() {
 }
 
 #[test]
+fn sniff_compares_with_names() {
+    let source = r#"scratch ONE = 1; scratch TWO = "two";
+        pawction kind(x, y) { scratch inner = pawction(z) { sniff z {
+            ONE, TWO { "known" }
+            3, y { "given" }
+            meowtually { "other" }
+        } }; inner(x) }
+        [kind(1, 0), kind("two", 0), kind(3, 0), kind(4, 4), kind(4, 5)]"#;
+    assert_eq!(
+        eval(source).to_string(),
+        r#"["known", "known", "given", "given", "other"]"#
+    );
+    // Only the names that it gets to have to be there.
+    assert_eq!(
+        eval("scratch a = 1; 1 + sniff a { a, later { 2 } } + 0; scratch later = 1; 5"),
+        number(5.0)
+    );
+    let source = "scratch two = 2; scratch n = 0;
+        furrever { amew n += 1; sniff n { two { continue; } 5 { hiss; } } } n";
+    assert_eq!(eval(source), number(5.0));
+    assert!(
+        error("scratch a = 1; sniff 1 { a { } a { } }")
+            .to_string()
+            .contains("already has a block for that")
+    );
+    assert!(
+        error("sniff 1 { a + 1 { } }")
+            .to_string()
+            .contains("expected")
+    );
+}
+
+#[test]
 fn characters_and_their_codes() {
     assert_eq!(packed(r#"code_at("a🐱", 1)"#), number(128049.0));
     assert_eq!(packed(r#"code_at("a🐱", 2)"#), Value::Null);

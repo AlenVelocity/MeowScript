@@ -1,0 +1,13 @@
+src/cats.ts(11,56): error TS2339: Property 'since' does not exist on type 'Mood'.
+  Property 'since' does not exist on type '{ kind: "hungry"; wants: string; }'.
+src/home.ts(2,10): error TS6133: 'wake' is declared but its value is never read.
+src/home.ts(3,10): error TS6133: 'yowl' is declared but its value is never read.
+src/home.ts(3,22): error TS2307: Cannot find module './dogs' or its corresponding type declarations.
+src/home.ts(5,33): error TS2322: Type 'string' is not assignable to type 'number'.
+src/home.ts(6,37): error TS2561: Object literal may only specify known properties, but 'nam' does not exist in type 'Partial<Cat>'. Did you mean to write 'name'?
+src/home.ts(7,61): error TS18048: 'cat.toys' is possibly 'undefined'.
+src/home.ts(8,11): error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+src/home.ts(9,10): error TS2345: Argument of type '{ kind: "hungry"; }' is not assignable to parameter of type 'Mood'.
+  Property 'wants' is missing in type '{ kind: "hungry"; }' but required in type '{ kind: "hungry"; wants: string; }'.
+src/home.ts(11,1): error TS2454: Variable 'later' is used before being assigned.
+src/home.ts(13,6): error TS2339: Property 'wants' does not exist on type '{ kind: "asleep"; since: number; }'.

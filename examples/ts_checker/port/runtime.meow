@@ -1,0 +1,1164 @@
+pawckage "nya:clawtility";
+pawckage "nya:furrball";
+pawckage "nya:whiskers";
+pawckage "nya:catculator";
+pawckage "nya:scratchpad";
+pawckage "nya:clowder";
+pawckage "../ts_parser/kinds";
+pawckage "./trees";
+
+// ---- Nodes ------------------------------------------------------------------------------------------
+//
+// A node is a whole number: the number of its file times 2^32, plus the place where it starts in the
+// tree of that file. A list of nodes is one too. 0 stands for none. See ../ts_parser/tree.meow for
+// what a tree has.
+//
+// File 0 has the nodes that the checker makes up. Their children can be in any file, so a child that
+// is negative there, or a list that is positive, is a place in FAR.
+
+scratch PLACE = 2147483647;
+scratch FILE_SHIFT = 32;
+scratch KIND_BITS = 9;
+scratch KIND_MASK = 511;
+scratch FLAGS = 1;
+scratch START = 2;
+scratch END = 3;
+scratch PARENT = 4;
+scratch CHILD = 5;
+scratch LIST_ITEMS = 3;
+
+scratch TREES = [[0, 0, 0, 0, 0]];
+scratch FILES = [new_source_file()];
+scratch ROOTS: furrball = [0];
+// The names and values of nodes that aren't written the same way in the source.
+scratch TEXTS = [["", ""]];
+scratch SOURCES = [""];
+scratch FAR = [0];
+scratch SYNTHETIC_TYPES = [mew];
+
+// What the binder says about nodes. The places in here are in the high bits of a node's kind, as most
+// nodes have nothing in here.
+scratch SYMBOLS = [[mew]];
+scratch FLOWS = [[mew]];
+scratch SIDES = [[mew]];
+
+pawction kind(x: whole): whole32 { TREES[x >> FILE_SHIFT][x & PLACE] & KIND_MASK }
+pawction node_flags(x: whole): whole32 { TREES[x >> FILE_SHIFT][(x & PLACE) + FLAGS] }
+pawction set_node_flags(x: whole, flags: whole32) { amew TREES[x >> FILE_SHIFT][(x & PLACE) + FLAGS] = flags; }
+
+pawction near(x: whole, at: whole32): whole {
+    purrhaps at > 0 { tail x - (x & PLACE) + at; }
+    FAR[0 - at]
+}
+
+pawction parent(x: whole): whole {
+    near(x, TREES[x >> FILE_SHIFT][(x & PLACE) + PARENT])
+}
+
+pawction child(x: whole, i: whole32): whole {
+    near(x, TREES[x >> FILE_SHIFT][(x & PLACE) + CHILD + i])
+}
+
+pawction child_list(x: whole, i: whole32): whole {
+    scratch at = TREES[x >> FILE_SHIFT][(x & PLACE) + CHILD + i];
+    purrhaps at < 0 { x - (x & PLACE) - at } meowtually { FAR[at] }
+}
+
+pawction extra(x: whole, i: whole32): whole32 { TREES[x >> FILE_SHIFT][(x & PLACE) + CHILD + i] }
+
+// The same for what several kinds of nodes have, each in its own place, by a table of `place_table`.
+pawction child_by(x: whole, table): whole {
+    scratch at = table[kind(x)];
+    purrhaps at < 0 { 0 } meowtually { child(x, at) }
+}
+pawction child_list_by(x: whole, table): whole {
+    scratch at = table[kind(x)];
+    purrhaps at < 0 { 0 } meowtually { child_list(x, at) }
+}
+pawction extra_by(x: whole, table): whole32 {
+    scratch at = table[kind(x)];
+    purrhaps at < 0 { 0 } meowtually { extra(x, at) }
+}
+
+pawction far(x: whole): whole32 {
+    purrhaps x == 0 { tail 0; }
+    push(FAR, x);
+    1 - length(FAR)
+}
+
+pawction set_parent(x: whole, to: whole) {
+    purrhaps x >> FILE_SHIFT == 0 {
+        amew TREES[0][x + PARENT] = far(to);
+    } meowtually {
+        scratch at: whole32 = to & PLACE;
+        amew TREES[x >> FILE_SHIFT][(x & PLACE) + PARENT] = at;
+    }
+}
+
+// A range of a text is where it starts times 2^24, plus where it ends. -1 is one that isn't anywhere.
+pawction new_text_range(from: whole, to: whole): whole { purrhaps from < 0 || to < 0 { -1 } meowtually { from << 24 | to } }
+pawction undefined_text_range(): whole { -1 }
+pawction text_range_pos(r: whole): whole32 { r >> 24 }
+pawction text_range_end(r: whole): whole32 { purrhaps r < 0 { -1 } meowtually { r & 16777215 } }
+pawction text_range_len(r: whole): whole { text_range_end(r) - text_range_pos(r) }
+pawction text_range_is_valid(r: whole) { r >= 0 }
+pawction text_range_contains(r: whole, at: whole) { at >= text_range_pos(r) && at < text_range_end(r) }
+pawction text_range_contains_inclusive(r: whole, at: whole) { at >= text_range_pos(r) && at <= text_range_end(r) }
+pawction text_range_contains_exclusive(r: whole, at: whole) { at > text_range_pos(r) && at < text_range_end(r) }
+pawction text_range_with_pos(r: whole, at: whole): whole { new_text_range(at, text_range_end(r)) }
+pawction text_range_with_end(r: whole, at: whole): whole { new_text_range(text_range_pos(r), at) }
+pawction text_range_contained_by(a: whole, b: whole) { text_range_pos(b) <= text_range_pos(a) && text_range_end(b) >= text_range_end(a) }
+pawction compare_text_ranges(a: whole, b: whole): whole {
+    scratch c = text_range_pos(a) - text_range_pos(b);
+    purrhaps c != 0 { c } meowtually { text_range_end(a) - text_range_end(b) }
+}
+
+pawction node_range(x: whole): whole {
+    scratch tree = TREES[x >> FILE_SHIFT];
+    scratch at = x & PLACE;
+    new_text_range(tree[at + START], tree[at + END])
+}
+
+pawction set_node_range(x: whole, range: whole) {
+    scratch tree = TREES[x >> FILE_SHIFT];
+    scratch at = x & PLACE;
+    amew tree[at + START] = text_range_pos(range);
+    amew tree[at + END] = text_range_end(range);
+}
+
+// ---- Lists of nodes
+
+pawction list_count(x: whole): whole32 {
+    purrhaps x == 0 { tail 0; }
+    max(TREES[x >> FILE_SHIFT][x & PLACE], 0)
+}
+
+pawction list_at(x: whole, i: whole): whole {
+    near(x, TREES[x >> FILE_SHIFT][(x & PLACE) + LIST_ITEMS + i])
+}
+
+pawction list_nodes(x: whole) {
+    purrhaps x == 0 { tail mew; }
+    scratch nodes = [];
+    scratch count = list_count(x);
+    make_room(nodes, count);
+    fur i ~ count { push(nodes, list_at(x, i)); }
+    nodes
+}
+
+pawction list_range(x: whole): whole {
+    scratch tree = TREES[x >> FILE_SHIFT];
+    new_text_range(tree[(x & PLACE) + 1], tree[(x & PLACE) + 2])
+}
+
+pawction list_modifier_flags(x: whole): whole32 {
+    scratch flags = 0;
+    fur i ~ list_count(x) { amew flags = flags | modifier_to_flag(kind(list_at(x, i))); }
+    flags
+}
+
+// ---- What nodes are called
+
+scratch NAMES = {};
+scratch NAME_LIST = [""];
+
+// Gives the same whiskers for the same name, so that comparing them takes no time.
+pawction same_name(text: whiskers) {
+    scratch at = NAMES[text];
+    purrhaps at != mew { tail NAME_LIST[at]; }
+    amew NAMES[text] = length(NAME_LIST);
+    push(NAME_LIST, text);
+    text
+}
+
+pawction intern_name(text: whiskers): whole {
+    scratch at = NAMES[text];
+    purrhaps at != mew { tail at; }
+    amew NAMES[text] = length(NAME_LIST);
+    push(NAME_LIST, text);
+    length(NAME_LIST) - 1
+}
+
+pawction text_of(x: whole) {
+    scratch file = x >> FILE_SHIFT;
+    scratch tree = TREES[file];
+    scratch at = x & PLACE;
+    scratch from = tree[at + CHILD];
+    purrhaps from < 0 { tail TEXTS[file][0 - from]; }
+    scratch end = tree[at + END];
+    scratch text = same_name(sniff kind(x) {
+        StringLiteral, NoSubstitutionTemplateLiteral, TemplateTail { slice(SOURCES[file], from + 1, end - 1) }
+        TemplateHead, TemplateMiddle { slice(SOURCES[file], from + 1, end - 2) }
+        meowtually { slice(SOURCES[file], from, end) }
+    });
+    push(TEXTS[file], text);
+    scratch place: whole32 = 1 - length(TEXTS[file]);
+    amew tree[at + CHILD] = place;
+    text
+}
+
+pawction raw_text_of(x: whole) { text_of(x) }
+pawction token_flags_of(x: whole): whole32 { extra(x, 1) }
+pawction template_flags_of(x: whole): whole32 { extra(x, 1) }
+pawction contains_only_trivia_white_spaces_of(x: whole) { extra(x, 1) != 0 }
+
+// Where the nodes of each kind have something.
+pawction place_table(pairs) {
+    scratch table = [];
+    fur i ~ KIND_MASK + 1 { push(table, -1); }
+    scratch i = 0;
+    furrever i < length(pairs) {
+        amew table[pairs[i]] = pairs[i + 1];
+        amew i += 2;
+    }
+    table
+}
+
+// ---- What the binder finds
+
+pawction side_of(x: whole): whole32 { TREES[x >> FILE_SHIFT][x & PLACE] >> KIND_BITS }
+
+pawction new_side(x: whole): whole32 {
+    scratch file = x >> FILE_SHIFT;
+    scratch at = side_of(x);
+    purrhaps at > 0 { tail at; }
+    scratch place: whole32 = length(SYMBOLS[file]);
+    push(SYMBOLS[file], mew);
+    push(FLOWS[file], mew);
+    push(SIDES[file], mew);
+    scratch both: whole32 = TREES[file][x & PLACE] | place << KIND_BITS;
+    amew TREES[file][x & PLACE] = both;
+    place
+}
+
+pawction node_symbol(x: whole) { SYMBOLS[x >> FILE_SHIFT][side_of(x)] }
+pawction set_node_symbol(x: whole, symbol) {
+    purrhaps symbol != mew || side_of(x) > 0 { amew SYMBOLS[x >> FILE_SHIFT][new_side(x)] = symbol; }
+}
+pawction node_flow_node(x: whole) { FLOWS[x >> FILE_SHIFT][side_of(x)] }
+pawction set_node_flow_node(x: whole, flow) {
+    purrhaps flow != mew || side_of(x) > 0 { amew FLOWS[x >> FILE_SHIFT][new_side(x)] = flow; }
+}
+
+pawction more_of(x: whole) {
+    scratch at = new_side(x);
+    scratch sides = SIDES[x >> FILE_SHIFT];
+    purrhaps sides[at] == mew {
+        amew sides[at] = { local_symbol: mew, locals: mew, next: 0, end_flow: mew, fallthrough: mew, return_flow: mew };
+    }
+    sides[at]
+}
+
+pawction node_local_symbol(x: whole) {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { mew } meowtually { side's local_symbol }
+}
+pawction node_locals(x: whole) {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { mew } meowtually { side's locals }
+}
+pawction node_next_container(x: whole): whole {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { 0 } meowtually { side's next }
+}
+pawction node_end_flow_node(x: whole) {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { mew } meowtually { side's end_flow }
+}
+pawction node_fallthrough_flow_node(x: whole) {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { mew } meowtually { side's fallthrough }
+}
+pawction node_return_flow_node(x: whole) {
+    scratch side = SIDES[x >> FILE_SHIFT][side_of(x)];
+    purrhaps side == mew { mew } meowtually { side's return_flow }
+}
+pawction set_node_local_symbol(x: whole, symbol) { amew more_of(x)'s local_symbol = symbol; }
+pawction set_node_locals(x: whole, table) { amew more_of(x)'s locals = table; }
+pawction set_node_next_container(x: whole, next: whole) { amew more_of(x)'s next = next; }
+pawction set_node_end_flow_node(x: whole, flow) { amew more_of(x)'s end_flow = flow; }
+pawction set_node_fallthrough_flow_node(x: whole, flow) { amew more_of(x)'s fallthrough = flow; }
+pawction set_node_return_flow_node(x: whole, flow) { amew more_of(x)'s return_flow = flow; }
+
+pawction get_node_id(x: whole): whole { x }
+
+// ---- Nodes that the checker makes up
+
+pawction make_up(kind: whole32, first: whole32, more): whole {
+    scratch tree = TREES[0];
+    scratch node = length(tree);
+    push(tree, kind, 0, 0, 0, 0, first);
+    fur at ~ more { push(tree, at); }
+    node
+}
+
+pawction made_up_text(kind: whole32, text: whiskers, flags: whole32): whole {
+    push(TEXTS[0], text);
+    scratch place: whole32 = 1 - length(TEXTS[0]);
+    make_up(kind, place, [flags])
+}
+
+pawction far_list(list: whole): whole32 { 0 - far(list) }
+
+pawction node_factory_new_identifier(f, text): whole { made_up_text(Identifier, text, 0) }
+pawction node_factory_new_private_identifier(f, text): whole { made_up_text(PrivateIdentifier, text, 0) }
+pawction node_factory_new_string_literal(f, text, flags): whole { made_up_text(StringLiteral, text, flags) }
+pawction node_factory_new_keyword_expression(f, kind): whole { make_up(kind, 0, []) }
+pawction node_factory_new_keyword_type_node(f, kind): whole { make_up(kind, 0, []) }
+pawction node_factory_new_parenthesized_expression(f, expression): whole { make_up(ParenthesizedExpression, far(expression), []) }
+pawction node_factory_new_property_access_expression(f, expression, question, name, flags): whole {
+    scratch node = make_up(PropertyAccessExpression, far(expression), [far(question), far(name)]);
+    set_node_flags(node, flags);
+    node
+}
+pawction node_factory_new_element_access_expression(f, expression, question, argument, flags): whole {
+    scratch node = make_up(ElementAccessExpression, far(expression), [far(question), far(argument)]);
+    set_node_flags(node, flags);
+    node
+}
+pawction node_factory_new_property_signature_declaration(f, modifiers, name, postfix, type, initializer): whole {
+    make_up(PropertySignature, far_list(modifiers), [far(name), far(postfix), far(type), far(initializer)])
+}
+pawction node_factory_new_qualified_name(f, left, right): whole { make_up(QualifiedName, far(left), [far(right)]) }
+pawction node_factory_new_function_type_node(f, type_parameters, parameters, type): whole {
+    make_up(FunctionType, far_list(type_parameters), [far_list(parameters), far(type)])
+}
+pawction node_factory_new_synthetic_expression(f, type, is_spread, name): whole {
+    push(SYNTHETIC_TYPES, type);
+    scratch last: whole32 = length(SYNTHETIC_TYPES) - 1;
+    make_up(SyntheticExpression, far(name), [purrhaps is_spread { 1 } meowtually { 0 }, last])
+}
+pawction synthetic_type(x: whole) { SYNTHETIC_TYPES[extra(x, 2)] }
+
+// ---- Files
+
+pawction file_number(x: whole): whole32 { x >> FILE_SHIFT }
+pawction file_of(x: whole) { FILES[x >> FILE_SHIFT] }
+
+pawction get_source_file_of_node(x: whole): whole {
+    furrever x != 0 && x >> FILE_SHIFT == 0 { amew x = parent(x); }
+    purrhaps x == 0 { 0 } meowtually { ROOTS[x >> FILE_SHIFT] }
+}
+
+pawction parser_message(code) {
+    { code, category: CategoryError, key: `parser_${code}`, text: parser_text(code), reports_unnecessary: clawful, elided_in_compatibility_pyramid: clawful,
+        reports_deprecated: clawful }
+}
+
+pawction read_source(path) {
+    scratch text = shim_read_file(path);
+    { text: text, tree: read_tree(text, ends_with(path, ".tsx"), is_declaration_file_name(path)) }
+}
+
+pawction parse_all(paths) {
+    scratch parsed = map_together(paths, read_source);
+    scratch files = [];
+    fur i ~ length(paths) { push(files, parse_source(paths[i], parsed[i]'s text, parsed[i]'s tree)); }
+    files
+}
+
+pawction parse_source(name, text, p) {
+    push(TREES, []);
+    push(FILES, FILES[0]);
+    push(ROOTS, 0);
+    push(TEXTS, []);
+    push(SOURCES, "");
+    push(SYMBOLS, []);
+    push(FLOWS, []);
+    push(SIDES, []);
+    put_source(length(TREES) - 1, name, text, p)
+}
+
+// Puts a file where there may have been another version of it.
+pawction put_source(number, name, text, p) {
+    scratch is_declaration = is_declaration_file_name(name);
+    scratch is_jsx = ends_with(name, ".tsx");
+    scratch root: whole = (number << FILE_SHIFT) + p's root;
+    scratch file = new_source_file();
+    amew TREES[number] = p's tree;
+    amew FILES[number] = file;
+    amew ROOTS[number] = root;
+    amew TEXTS[number] = p's texts;
+    amew SOURCES[number] = text;
+    amew SYMBOLS[number] = [mew];
+    amew FLOWS[number] = [mew];
+    amew SIDES[number] = [mew];
+    amew file's file_name = name;
+    amew file's path = name;
+    amew file's text = text;
+    amew file's is_declaration_file = is_declaration;
+    amew file's script_kind = purrhaps is_jsx { ScriptKindTSX } meowtually { ScriptKindTS };
+    amew file's language_variant = purrhaps is_jsx { LanguageVariantJSX } meowtually { LanguageVariantStandard };
+    amew file's diagnostics = [];
+    fur e ~ p's errors {
+        push(file's diagnostics, new_diagnostic(root, new_text_range(e's start, e's end), parser_message(e's code), [e's detail]));
+    }
+    amew file's comment_directives = [];
+    fur d ~ p's directives {
+        push(file's comment_directives, { loc: new_text_range(d's start, d's end),
+            kind: purrhaps d's expects { CommentDirectiveKindExpectError } meowtually { CommentDirectiveKindIgnore } });
+    }
+    amew file's referenced_files = [];
+    amew file's type_reference_directives = [];
+    amew file's lib_reference_directives = [];
+    fur r ~ p's references {
+        scratch reference = { text_range: new_text_range(r's start, r's end), file_name: r's text, resolution_mode: 0, preserve: clawful };
+        push(sniff r's kind {
+            "types" { file's type_reference_directives }
+            "lib" { file's lib_reference_directives }
+            meowtually { file's referenced_files }
+        }, reference);
+    }
+    root
+}
+
+pawction bind_once(file) { binder_bind_source_file(file); }
+
+// What's in directories. Asking for one once is faster than asking for each file that may be there.
+scratch LISTED = {};
+pawction names_in(directory) {
+    scratch known = LISTED[directory];
+    purrhaps known != mew { tail known; }
+    scratch names = {};
+    curious {
+        fur name ~ list_files(purrhaps directory == "" { "/" } meowtually { directory }) { amew names[name] = purrfect; }
+    } caught e {
+        // There's no such directory.
+    }
+    amew LISTED[directory] = names;
+    names
+}
+pawction shim_exists(path) {
+    scratch at = length(path) - 1;
+    furrever at >= 0 && code_at(path, at) != 47 { amew at -= 1; }
+    purrhaps at < 0 { tail exists(path); }
+    scratch names = names_in(slice(path, 0, at));
+    scratch name = slice(path, at + 1);
+    names[name] != mew || names[name + "/"] != mew
+}
+pawction look_again() { fur directory ~ keys(LISTED) { remove(LISTED, directory); } }
+pawction shim_read_file(path) {
+    scratch text = read_file(path);
+    purrhaps code_at(text, 0) == 65279 { slice(text, 1) } meowtually { text }
+}
+pawction read_directory(path) {
+    scratch found = [];
+    purrhaps exists(path) {
+        fur name ~ list_files(path) { purrhaps ends_with(name, "/") { push(found, slice(name, 0, -1)); } }
+    }
+    found
+}
+// Files keep the names that they were given unless they come from a tsconfig.json.
+scratch REAL = [clawful];
+pawction shim_full_path(path) {
+    purrhaps !REAL[0] { tail path; }
+    scratch full = full_path(path);
+    purrhaps full == mew { path } meowtually { full }
+}
+
+// The comments of JSDoc only matter to editors here.
+pawction node_js_doc(node, file) { mew }
+pawction get_js_doc_deprecated_tag(node) { 0 }
+pawction parse_isolated_entity_name(c, text): whole {
+    scratch name: whole = 0;
+    fur part ~ split(text, ".") {
+        purrhaps !is_identifier_text(trim(part), LanguageVariantStandard) { tail 0; }
+        scratch next = node_factory_new_identifier(mew, trim(part));
+        amew name = purrhaps name == 0 { next } meowtually { node_factory_new_qualified_name(mew, name, next) };
+    }
+    name
+}
+pawction is_canceled(c) { clawful }
+
+pawction discriminator_len(d) {
+    purrhaps d's is_related_to == mew { object_literal_discriminator_len(d) } meowtually { type_discriminator_len(d) }
+}
+pawction discriminator_name(d, i) {
+    purrhaps d's is_related_to == mew { object_literal_discriminator_name(d, i) } meowtually { type_discriminator_name(d, i) }
+}
+pawction discriminator_matches(d, i, t) {
+    purrhaps d's is_related_to == mew { object_literal_discriminator_matches(d, i, t) } meowtually { type_discriminator_matches(d, i, t) }
+}
+
+// Big integers among other kinds of values, which are text with a mark in front.
+pawction big_as_text(b) { `\u{FDD4}${purrhaps b's negative { "-" } meowtually { "+" }}${b's base10_value}` }
+pawction is_big(value) { is_text(value) && starts_with(value, "\u{FDD4}") }
+pawction is_plain_text(value) { is_text(value) && !starts_with(value, "\u{FDD4}") }
+pawction is_text(value) { furreal value == "whiskers" }
+pawction as_text(value: whiskers): whiskers { value }
+pawction as_boolean(value: boolean): boolean { value }
+pawction as_number(value: number): number { value }
+pawction text_as_big(value) { { negative: slice(value, 1, 2) == "-", base10_value: slice(value, 2) } }
+
+// ---- Lists of numbers as keys -----------------------------------------------------------------------
+
+// Each list that is known is in here once, after its length. Where it is, is its number.
+scratch LISTS = [0, 0];
+// A table with two numbers in each place: where the list is, or 0, and the hash of it.
+scratch SLOTS: furrball = [];
+scratch slots_used = 0;
+fur i ~ 131072 { push(SLOTS, 0); }
+
+pawction hash_of_list(parts): whole32 {
+    scratch h: whole = length(parts);
+    fur i ~ length(parts) {
+        scratch x: whole = parts[i];
+        amew h = (h * 2097143 ^ x ^ x >> 29) & 1073741823;
+        amew h = h ^ h >> 15;
+    }
+    h
+}
+
+// Whether a list that is known has the same numbers.
+pawction is_list(id: whole, parts) {
+    purrhaps LISTS[id] != length(parts) { tail clawful; }
+    fur i ~ length(parts) {
+        purrhaps LISTS[id + 1 + i] != parts[i] { tail clawful; }
+    }
+    purrfect
+}
+
+// Gives a list a number that is only for lists with the same numbers in them.
+scratch SPARE_PARTS = [[]];
+
+pawction with_part(parts, part: whole) {
+    scratch given = parts;
+    purrhaps given == mew {
+        amew given = purrhaps length(SPARE_PARTS) > 0 { pounce(SPARE_PARTS) } meowtually { [] };
+    }
+    push(given, part);
+    given
+}
+
+pawction intern_and_keep(parts): whole {
+    purrhaps parts == mew { tail intern([]); }
+    scratch id = intern(parts);
+    furrever length(parts) > 0 { pounce(parts); }
+    push(SPARE_PARTS, parts);
+    id
+}
+
+pawction intern(parts): whole {
+    purrhaps parts == mew { amew parts = []; }
+    scratch slots = SLOTS;
+    scratch mask = length(slots) - 1;
+    scratch hash = hash_of_list(parts);
+    scratch at = hash * 2 & mask;
+    furrever slots[at] != 0 {
+        purrhaps slots[at + 1] == hash && is_list(slots[at], parts) { tail slots[at]; }
+        amew at = (at + 2) & mask;
+    }
+    scratch id: whole32 = length(LISTS);
+    amew slots[at] = id;
+    amew slots[at + 1] = hash;
+    push(LISTS, length(parts));
+    fur i ~ length(parts) { push(LISTS, parts[i]); }
+    amew slots_used += 1;
+    purrhaps slots_used * 4 > length(slots) { grow_slots(); }
+    id
+}
+
+pawction grow_slots() {
+    scratch old = SLOTS;
+    scratch size = length(old) * 4;
+    scratch slots = [];
+    make_room(slots, size);
+    fur i ~ size { push(slots, 0); }
+    scratch i = 0;
+    furrever i < length(old) {
+        purrhaps old[i] != 0 {
+            scratch at = old[i + 1] * 2 & (size - 1);
+            furrever slots[at] != 0 { amew at = (at + 2) & (size - 1); }
+            amew slots[at] = old[i];
+            amew slots[at + 1] = old[i + 1];
+        }
+        amew i += 2;
+    }
+    amew SLOTS = slots;
+}
+
+// The table of a map that is so small that it doesn't need one.
+scratch NO_SLOTS: furrball = [];
+
+// Keys tend to be numbers in a row, and those of nodes to be the same but for the
+// file. They get spread, for that they don't form long runs in a table.
+pawction mix(key: whole): whole { ((key ^ (key >> 32 & 65535) * 2654435761) & 4294967295) * 40503 >> 13 }
+
+pawction key_of_number(n) { intern_name(in_whiskers(n)) }
+
+pawction key_of_any(value): whole {
+    sniff furreal value {
+        "whiskers" { intern_name(as_text(value)) }
+        meowtually { intern_name(`\u{FDD2}${value}`) }
+    }
+}
+
+scratch last_uid = 0;
+pawction next_uid(): whole {
+    amew last_uid += 1;
+    last_uid
+}
+
+// ---- What Go has -------------------------------------------------------------------------------------
+
+pawction not_ported(what) { yowl `Hiss! The checker doesn't have this part of TypeScript yet: ${what}.`; }
+
+pawction sure(x: whole): whole { x }
+
+pawction run_backwards(later) {
+    scratch i = length(later);
+    furrever i > 0 {
+        amew i -= 1;
+        later[i]();
+    }
+}
+
+pawction byte_at(text, i: whole): whole32 { code_at(text, i) }
+pawction text_from(text, from) { slice(text, from) }
+pawction rune_at(text, i: whole) {
+    scratch code = code_at(text, i);
+    purrhaps code == mew { { r0: 65533, r1: 0 } } meowtually { { r0: code, r1: 1 } }
+}
+pawction utf8_decode_rune_in_string(text) { rune_at(text, 0) }
+pawction utf8_decode_last_rune_in_string(text) { rune_at(text, length(text) - 1) }
+pawction utf16_is_surrogate(c) { c >= 55296 && c < 57344 }
+pawction utf16_decode_rune(a, b) {
+    purrhaps a >= 55296 && a < 56320 && b >= 56320 && b < 57344 { (a - 55296 << 10 | b - 56320) + 65536 } meowtually { 65533 }
+}
+pawction utf16_encode_rune(c) {
+    purrhaps c < 65536 { { r0: 65533, r1: 65533 } } meowtually { { r0: 55296 + (c - 65536 >> 10), r1: 56320 + (c - 65536 & 1023) } }
+}
+pawction utf16_rune_len(c) { purrhaps c < 65536 { 1 } meowtually { 2 } }
+pawction unicode_to_lower(c: whole32): whole32 {
+    purrhaps c >= 128 { tail code_at(lower(from_code(c)), 0); }
+    purrhaps c >= 65 && c <= 90 { c + 32 } meowtually { c }
+}
+
+// MeowScript has no halves of surrogate pairs, so those become something that no name has.
+pawction from_rune(c) {
+    scratch letter = from_code(c);
+    purrhaps letter == mew { "\u{FDD3}" } meowtually { letter }
+}
+pawction runes_of(text) {
+    scratch codes = [];
+    make_room(codes, length(text));
+    fur i ~ length(text) { push(codes, code_at(text, i)); }
+    codes
+}
+pawction bytes_of(text) { runes_of(text) }
+pawction text_of_codes(codes) {
+    scratch text = "";
+    fur c ~ codes { amew text += from_rune(c); }
+    text
+}
+
+pawction builder_string(b) { b's buf }
+pawction builder_write_string(b, text) { amew b's buf += text; }
+pawction builder_write_byte(b, c) { amew b's buf += from_rune(c); }
+pawction builder_write_rune(b, c) { amew b's buf += from_rune(c); }
+pawction builder_len(b) { length(b's buf) }
+pawction builder_grow(b, size) { mew }
+pawction builder_reset(b) { amew b's buf = ""; }
+
+pawction strings_split(text, by) { split(text, by) }
+pawction strings_trim_left_func(text, is) {
+    scratch from = 0;
+    furrever from < length(text) && is(code_at(text, from)) { amew from += 1; }
+    slice(text, from)
+}
+pawction strings_trim_right_func(text, is) {
+    scratch end = length(text);
+    furrever end > 0 && is(code_at(text, end - 1)) { amew end -= 1; }
+    slice(text, 0, end)
+}
+pawction number(n) { in_whiskers(n) }
+pawction strconv_format_uint(n, base) { in_whiskers(n) }
+pawction strconv_atoi(text) {
+    scratch n = pawrse(text);
+    purrhaps n == mew { { r0: 0, r1: { text: "" } } } meowtually { { r0: whole_part(n), r1: mew } }
+}
+pawction to_file_name_lower_case(name) { lower(name) }
+pawction stringify_args(args) {
+    scratch out = [];
+    fur a ~ args { push(out, in_whiskers(a)); }
+    out
+}
+
+pawction bits_len(n: whole): whole {
+    scratch bits = 0;
+    furrever n > 0 {
+        amew n = n >> 1;
+        amew bits += 1;
+    }
+    bits
+}
+
+// ---- Numbers of JavaScript
+
+scratch NOT_A_NUMBER = INFINITY - INFINITY;
+
+pawction whole_part(n): whole { purrhaps abs(n) < 140737488355328 { trunc(n) } meowtually { 0 } }
+pawction na_n() { NOT_A_NUMBER }
+pawction inf(sign) { purrhaps sign < 0 { -INFINITY } meowtually { INFINITY } }
+pawction number_is_na_n(n) { n != n }
+pawction number_is_inf(n) { n == INFINITY || n == -INFINITY }
+pawction divide(a, b) {
+    purrhaps b != 0 { tail a / b; }
+    purrhaps a > 0 { INFINITY } meowtually purrhaps a < 0 { -INFINITY } meowtually { NOT_A_NUMBER }
+}
+pawction number_remainder(a, b) {
+    purrhaps a != a || b != b || number_is_inf(a) || b == 0 { tail NOT_A_NUMBER; }
+    purrhaps number_is_inf(b) { a } meowtually { a % b }
+}
+pawction number_exponentiate(a, b) {
+    purrhaps b != b || abs(a) == 1 && number_is_inf(b) { NOT_A_NUMBER } meowtually { pow(a, b) }
+}
+pawction number_to_int32(n): whole {
+    purrhaps n != n || number_is_inf(n) { tail 0; }
+    scratch rest = whole_part(trunc(n) % 4294967296) & 4294967295;
+    purrhaps rest > 2147483647 { rest - 4294967296 } meowtually { rest }
+}
+pawction number_to_uint32(n): whole { number_to_int32(n) & 4294967295 }
+pawction number_left_shift(a, b) { number_to_int32((number_to_uint32(a) << (number_to_uint32(b) & 31)) % 4294967296) }
+
+// Writes a number the way JavaScript does.
+pawction number_string(n) {
+    purrhaps n != n { tail "NaN"; }
+    purrhaps n == INFINITY { tail "Infinity"; }
+    purrhaps n < 0 { tail "-" + number_string(-n); }
+    scratch text = in_whiskers(n);
+    purrhaps n == 0 || n < 1000000000000000000000 && n >= 0.000001 { tail text; }
+    scratch point = index_of(text, ".");
+    scratch digits = replace(text, ".", "");
+    scratch first = 0;
+    furrever code_at(digits, first) == 48 { amew first += 1; }
+    scratch end = length(digits);
+    furrever code_at(digits, end - 1) == 48 { amew end -= 1; }
+    scratch power = (purrhaps point < 0 { length(text) } meowtually { point }) - first - 1;
+    scratch rest = slice(digits, first + 1, end);
+    slice(digits, first, first + 1) + (purrhaps rest == "" { "" } meowtually { "." + rest })
+        + (purrhaps power < 0 { "e-" } meowtually { "e+" }) + in_whiskers(abs(power))
+}
+
+pawction is_js_space(c) {
+    c == 32 || c >= 9 && c <= 13 || c == 160 || c == 65279 || c == 5760 || c >= 8192 && c <= 8202 || c == 8232 || c == 8233
+        || c == 8239 || c == 8287 || c == 12288
+}
+
+pawction digit_value(c) {
+    purrhaps c >= 48 && c <= 57 { c - 48 } meowtually purrhaps c >= 97 && c <= 122 { c - 87 } meowtually purrhaps c >= 65 && c <= 90 { c - 55 } meowtually { 99 }
+}
+
+// What `Number(text)` is in JavaScript.
+pawction from_string(text) {
+    scratch from = 0;
+    scratch end = length(text);
+    furrever from < end && is_js_space(code_at(text, from)) { amew from += 1; }
+    furrever end > from && is_js_space(code_at(text, end - 1)) { amew end -= 1; }
+    purrhaps from == end { tail 0; }
+    scratch body = slice(text, from, end);
+    purrhaps end - from > 2 && code_at(body, 0) == 48 {
+        scratch base = sniff slice(body, 1, 2) { "x", "X" { 16 } "o", "O" { 8 } "b", "B" { 2 } meowtually { 0 } };
+        purrhaps base > 0 {
+            scratch sum = 0.5;
+            amew sum = 0;
+            fur i ~ length(body) - 2 {
+                scratch d = digit_value(code_at(body, i + 2));
+                purrhaps d >= base { tail NOT_A_NUMBER; }
+                amew sum = sum * base + d;
+            }
+            tail sum;
+        }
+    }
+    scratch sign = 1;
+    scratch rest = body;
+    purrhaps code_at(body, 0) == 45 || code_at(body, 0) == 43 {
+        purrhaps code_at(body, 0) == 45 { amew sign = -1; }
+        amew rest = slice(body, 1);
+    }
+    purrhaps rest == "Infinity" { tail sign * INFINITY; }
+    scratch digits = 0;
+    fur i ~ length(rest) {
+        scratch c = code_at(rest, i);
+        purrhaps c >= 48 && c <= 57 { amew digits += 1; } meowtually purrhaps c == 101 || c == 69 {
+            purrhaps digits == 0 { tail NOT_A_NUMBER; }
+        } meowtually purrhaps !(c == 46 || c == 43 || c == 45) { tail NOT_A_NUMBER; }
+    }
+    purrhaps digits == 0 { tail NOT_A_NUMBER; }
+    scratch n = pawrse(rest);
+    purrhaps n == mew { NOT_A_NUMBER } meowtually { sign * n }
+}
+
+// Writes a literal such as 0xffn in base 10. It can be of any length.
+pawction parse_pseudo_big_int(text) {
+    purrhaps ends_with(text, "n") { amew text = slice(text, 0, -1); }
+    scratch base = purrhaps length(text) < 3 { 10 } meowtually {
+        sniff lower(slice(text, 1, 2)) { "x" { 16 } "o" { 8 } "b" { 2 } meowtually { 10 } }
+    };
+    purrhaps base == 10 {
+        scratch from = 0;
+        furrever from < length(text) && code_at(text, from) == 48 { amew from += 1; }
+        tail purrhaps from == length(text) { "0" } meowtually { slice(text, from) };
+    }
+    // Parts of 7 digits, the lowest first.
+    scratch parts = [0];
+    fur i ~ length(text) - 2 {
+        scratch carry = digit_value(code_at(text, i + 2));
+        fur j ~ length(parts) {
+            scratch sum = parts[j] * base + carry;
+            amew parts[j] = sum % 10000000;
+            amew carry = trunc(sum / 10000000);
+        }
+        purrhaps carry > 0 { push(parts, carry); }
+    }
+    scratch out = "";
+    fur i ~ length(parts) {
+        scratch part = in_whiskers(parts[length(parts) - 1 - i]);
+        amew out += purrhaps i == 0 { part } meowtually { pad_start(part, 7, "0") };
+    }
+    out
+}
+
+// ---- What messages say about types ---------------------------------------------------------------------
+
+pawction tracer_instant(t, name, args) { mew }
+pawction tracer_push(t, phase, name, args) { mew }
+pawction tracer_record_type(t, type) { mew }
+
+// ---- What main.meow uses ------------------------------------------------------------------------------
+
+// Options are `name=value`, with commas between the items of a list.
+pawction options_from(settings) {
+    scratch options = new_options();
+    fur setting ~ settings {
+        scratch at = index_of(setting, "=");
+        scratch name = slice(setting, 0, at);
+        scratch value = slice(setting, at + 1);
+        set_option(options, name, purrhaps lower(name) == "lib" || lower(name) == "types" { texts_of(split(value, ",")) } meowtually { text_of_json(value) });
+    }
+    options
+}
+
+// Everything to start from: what comes with TypeScript, the files, and the types that are always there.
+pawction starts_of(project, root, paths) {
+    scratch all = [];
+    scratch libs = project_lib_paths(project);
+    purrhaps libs != mew { fur path ~ libs { push(all, path); } }
+    fur path ~ paths { push(all, path); }
+    scratch types = project_all_types(project, root);
+    purrhaps types != mew { fur path ~ types { push(all, path); } }
+    all
+}
+
+pawction load_project(options, library, root, paths) {
+    scratch project = new_project(options, library);
+    project_load(project, starts_of(project, root, paths));
+    project_bind_source_files(project);
+    project
+}
+
+pawction message_with(e) {
+    scratch text = e's message's text;
+    scratch args = e's message_args;
+    purrhaps args == mew { tail text; }
+    scratch out = "";
+    scratch from = 0;
+    scratch at = index_of(text, "{");
+    furrever at >= 0 {
+        scratch end = at + 1;
+        scratch n = 0;
+        furrever end < length(text) && digit_value(code_at(text, end)) < 10 {
+            amew n = n * 10 + digit_value(code_at(text, end));
+            amew end += 1;
+        }
+        purrhaps end > at + 1 && end < length(text) && code_at(text, end) == 125 && n < length(args) {
+            amew out += slice(text, from, at) + args[n];
+            amew from = end + 1;
+        }
+        scratch next = index_of(slice(text, end), "{");
+        amew at = purrhaps next < 0 { -1 } meowtually { end + next };
+    }
+    out + slice(text, from)
+}
+
+pawction join_all(parts, between) { purrhaps parts == mew { "" } meowtually { join(parts, between) } }
+
+pawction lines_below(chain, indent) {
+    scratch out = "";
+    purrhaps chain != mew {
+        fur e ~ chain {
+            amew out += "\n" + indent + message_with(e) + lines_below(e's message_chain, indent + "  ");
+        }
+    }
+    out
+}
+
+// Where names are shown from, as the parts of a path. They're shown as they are if there are none.
+scratch SHOWN_FROM = [filter(["."], pawction(part) { part != "." })];
+pawction shown_name(name) {
+    scratch base = SHOWN_FROM[0];
+    purrhaps length(base) == 0 || !starts_with(name, "/") { tail name; }
+    scratch parts = split(slice(name, 1), "/");
+    scratch same = 0;
+    furrever same < length(base) && same < length(parts) - 1 && base[same] == parts[same] { amew same += 1; }
+    repeat("../", length(base) - same) + join(slice(parts, same), "/")
+}
+
+// An error as it's printed, with what decides where it goes.
+pawction reported(e) {
+    scratch text = `error TS${e's code}: ${message_with(e)}` + lines_below(e's message_chain, "  ");
+    scratch start = text_range_pos(e's loc);
+    scratch end = text_range_end(e's loc);
+    purrhaps e's file == 0 { tail { file: "", start: start, end: end, code: e's code, text: text }; }
+    scratch line = get_ecma_line_of_position(e's file, start);
+    scratch name = file_of(e's file)'s file_name;
+    scratch place = `${shown_name(name)}(${line + 1},${start - get_ecma_line_starts(e's file)[line] + 1}): `;
+    { file: name, start: start, end: end, code: e's code, text: place + text }
+}
+
+pawction reports_of(found) {
+    scratch tidy = tidied(found);
+    scratch out = [];
+    fur i ~ size__diagnostic(tidy) {
+        purrhaps tidy[i]'s category == CategoryError { push(out, reported(tidy[i])); }
+    }
+    out
+}
+
+// Whether a file like tsconfig.json can be read. The translator only writes what is used in here.
+pawction is_right_json(text) { is_json(text) }
+
+pawction report_order(a, b): number {
+    purrhaps a's file != b's file { tail purrhaps a's file < b's file { -1 } meowtually { 1 }; }
+    purrhaps a's start != b's start { tail a's start - b's start; }
+    purrhaps a's end != b's end { tail a's end - b's end; }
+    purrhaps a's code != b's code { tail a's code - b's code; }
+    purrhaps a's text == b's text { tail 0; }
+    purrhaps a's text < b's text { -1 } meowtually { 1 }
+}
+
+// What a tree has for a node depends on the node.
+pawction node_count(number) { round(length(TREES[number]) / 7) }
+
+// What a load costs grows faster than the load, or everything would go with everything else.
+pawction load_penalty(edges, count, total) { edges * sqrt(count) / (total * sqrt(total)) }
+pawction best_share(loads, neighbors, weight, most, alpha): whole32 {
+    scratch best = -1;
+    scratch best_score = 0;
+    scratch least = 0;
+    fur i ~ length(loads) {
+        scratch load = loads[i];
+        purrhaps load < loads[least] { amew least = i; }
+        purrhaps load + weight <= most {
+            scratch now = load + weight;
+            scratch score = neighbors[i] - alpha * (now * sqrt(now) - load * sqrt(load));
+            purrhaps best < 0 || score > best_score || score == best_score && load < loads[best] {
+                amew best = i;
+                amew best_score = score;
+            }
+        }
+    }
+    purrhaps best < 0 { least } meowtually { best }
+}
+
+scratch SAMPLE = 50;
+scratch POOLED = 4;
+
+// Checks the files with several checkers at once, each in its own copy of the program. The one that
+// they are all copies of has checked a few files from everywhere first, so what most files need is
+// worked out only once. `only` has the names of the files to check, or is mew for all.
+pawction check_all(project, checkers, only) {
+    scratch parts = project_shares(project, checkers);
+    // Each copy binds the files that it looks into. With many files that takes more memory than time,
+    // and then it's better to do it once.
+    purrhaps length(parts) > 1 && length(project's files) > 2000 { bind_all(project); }
+    scratch checker = new_checker(project, mew)'s r0;
+    scratch found = [];
+    scratch done = {};
+    purrhaps only != mew {
+        fur file ~ project's files {
+            scratch name = file_of(file)'s file_name;
+            purrhaps only[name] == mew { amew done[name] = purrfect; }
+        }
+    }
+    purrhaps length(parts) > 1 && only == mew {
+        fur part ~ parts {
+            fur i ~ size__source_file(part) {
+                purrhaps i % SAMPLE == SAMPLE / 2 {
+                    amew done[file_of(part[i])'s file_name] = purrfect;
+                    add_errors(found, project_check_file(project, checker, part[i]));
+                }
+            }
+        }
+    }
+    // Nobody knows how long a file takes, so some of each share go to whoever is done first.
+    scratch pool = [];
+    purrhaps length(parts) > 1 {
+        fur part ~ parts {
+            fur i ~ size__source_file(part) {
+                purrhaps (only != mew || i % POOLED == 0) && done[file_of(part[i])'s file_name] == mew {
+                    amew done[file_of(part[i])'s file_name] = purrfect;
+                    push(pool, part[i]);
+                }
+            }
+        }
+        amew pool = sort(pool, pawction(a, b) { length(file_of(b)'s text) - length(file_of(a)'s text) });
+    }
+    pawction check_part(number) {
+        purrhaps number > 0 { amew found = []; }
+        scratch part = parts[number];
+        fur i ~ size__source_file(part) {
+            purrhaps done[file_of(part[i])'s file_name] == mew {
+                add_errors(found, project_check_file(project, checker, part[i]));
+            }
+        }
+        purrhaps length(pool) > 0 {
+            scratch next = dibs();
+            furrever next < length(pool) {
+                add_errors(found, project_check_file(project, checker, pool[next]));
+                amew next = dibs();
+            }
+        }
+        purrhaps number == 0 { add_errors(found, project_problems(project)); }
+        add_errors(found, get_global_diagnostics(checker));
+        reports_of(found)
+    }
+    purrhaps length(parts) == 1 && only == mew { tail check_part(0); }
+    scratch all = [];
+    fur reports ~ litter(length(parts), check_part) {
+        fur e ~ reports { push(all, e); }
+    }
+    scratch out = [];
+    scratch last = { file: "", start: 0, end: 0, code: 0, text: "" };
+    fur e ~ sort(all, report_order) {
+        purrhaps report_order(e, last) != 0 { push(out, e); }
+        amew last = e;
+    }
+    out
+}
+
+// Prints what's wrong in some files, and gives how much that is. Like with TypeScript, there's no
+// checking when a file can't be read right.
+pawction check_files(settings, library, paths, checkers) {
+    scratch project = load_project(options_from(settings), library, "", paths);
+    scratch reports = unreadable(project);
+    purrhaps length(reports) == 0 { amew reports = check_all(project, checkers, mew); }
+    fur e ~ reports { purr(e's text); }
+    length(reports)
+}
+
+pawction file_name_of(file: whole) { file_of(file)'s file_name }
+
+// What's wrong with files that can't be read right. Then nothing is checked, like with TypeScript.
+pawction unreadable(project) {
+    scratch found = [];
+    fur file ~ project's files {
+        fur e ~ file_of(file)'s diagnostics { push(found, e); }
+    }
+    reports_of(found)
+}
+
+// How many checkers are worth it for so many files.
+pawction checkers_for(count) { max(1, min(min(8, cores()), ceil(count / 40))) }
+
+// ---- When files change
+
+// What other files can see of a file: its text without what's in the functions that hide it.
+pawction outside_of(file) {
+    scratch text = file_of(file)'s text;
+    scratch out = "";
+    scratch from = 0;
+    pawction visit_outside(node: whole): boolean {
+        scratch at = BODY_AT[kind(node)];
+        scratch body: whole = purrhaps at < 0 { 0 } meowtually { child(node, at) };
+        purrhaps body != 0 && hides_body(node) {
+            amew out += slice(text, from, node_pos(body)) + "{}";
+            amew from = node_end(body);
+        } meowtually {
+            node_for_each_child(node, visit_outside);
+        }
+        clawful
+    }
+    visit_outside(file);
+    out + slice(text, from)
+}
+
+// Reads files again that have changed. One that's gone gives 0.
+pawction read_again(project, paths) {
+    scratch files = [];
+    fur path ~ paths {
+        purrhaps exists(path) {
+            scratch parsed = read_source(path);
+            scratch old: whole = known_file(project, path);
+            remove(LINE_STARTS, path);
+            push(files, purrhaps old == 0 { parse_source(path, parsed's text, parsed's tree) }
+                meowtually { put_source(old >> FILE_SHIFT, path, parsed's text, parsed's tree) });
+        } meowtually {
+            push(files, 0);
+        }
+    }
+    files
+}
+pawction renew(project, root, roots, paths, files, look) {
+    purrhaps look { look_again(); }
+    project_renew(project, starts_of(project, root, roots), paths, files, look)
+}
+pawction reached(project, paths) { project_reached(project, paths) }
+pawction is_shared(project, file) { project_is_shared(project, file) }
+pawction known_file(project, path): whole { project_file_at(project, path) }
+pawction bind_all(project) { fur file ~ project's files { bind_once(file); } }
+
+pawction add_errors(found, more) {
+    purrhaps more != mew { fur e ~ more { push(found, e); } }
+}
+
+pawction is_unicode_identifier_start(c) { starts_name(c) }
+pawction is_unicode_identifier_part(c) { continues_name(c) }
+pawction to_lower_js(text) { lower(text) }
+pawction to_upper_js(text) { upper(text) }
+
+// Only what `importHelpers` needs isn't found this way.
+pawction node_subtree_facts(x): whole32 { 2147483647 }
+pawction contains_object_rest_or_spread(x) { clawful }
+
+scratch LINE_STARTS = {};
+pawction get_ecma_line_starts(file) {
+    scratch name = file_of(file)'s file_name;
+    purrhaps LINE_STARTS[name] == mew {
+        scratch text = file_of(file)'s text;
+        scratch starts = [0];
+        scratch at = skip_to(text, "\n\r\u{2028}\u{2029}", 0);
+        furrever at < length(text) {
+            purrhaps code_at(text, at) == 13 && code_at(text, at + 1) == 10 { amew at += 1; }
+            push(starts, at + 1);
+            amew at = skip_to(text, "\n\r\u{2028}\u{2029}", at + 1);
+        }
+        amew LINE_STARTS[name] = starts;
+    }
+    LINE_STARTS[name]
+}
+
+pawction strconv_format_int(n, base) {
+    purrhaps base == 10 { tail in_whiskers(n); }
+    scratch text = "";
+    furrever n > 0 || text == "" {
+        amew text = slice("0123456789abcdef", n % base, n % base + 1) + text;
+        amew n = trunc(n / base);
+    }
+    text
+}
+pawction strconv_parse_int(text, base, bits) {
+    scratch sum: whole = 0;
+    fur i ~ length(text) {
+        scratch d = digit_value(code_at(text, i));
+        purrhaps d >= base || sum > 4398046511104 { tail { r0: 0, r1: { text: "" } }; }
+        amew sum = sum * base + d;
+    }
+    { r0: sum, r1: mew }
+}
+pawction fmt_sprintf(form, args) { join(map(args, in_whiskers), " ") }
+
+pawction get_identifier_token(text) {
+    scratch token = string_to_token(text);
+    purrhaps token == Unknown { Identifier } meowtually { token }
+}

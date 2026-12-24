@@ -15,7 +15,8 @@ use crate::span::{SourceFile, Span, line_number};
 use crate::stdlib;
 use crate::text::Str;
 use crate::value::{
-    Arity, Captured, Closure, Map, Shared, Value, check_item_count, check_text_size, format_number,
+    Arity, Captured, Closure, Copier, Map, Shared, Value, check_item_count, check_text_size,
+    format_number,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -104,6 +105,8 @@ pub struct Interpreter {
     /// The files whose import is still going on, with the path that asked for each.
     loading: Vec<(String, String)>,
     rng: Rng,
+    /// The `litter`s that are going on, one inside the other, with the next number to call `dibs` on.
+    pub(crate) litters: Vec<u32>,
     stack: Vec<Slot>,
     /// The calls that wait for the one that is running.
     calls: Vec<Call>,
@@ -129,6 +132,7 @@ impl Interpreter {
             module: Module::new(),
             base_dir: None,
             loaded: HashMap::new(),
+            litters: Vec::new(),
             loading: Vec::new(),
             rng: Rng::seeded(seed),
             stack: Vec::new(),
@@ -222,6 +226,37 @@ impl Interpreter {
         };
         self.stack.truncate(below);
         result
+    }
+
+    /// Calls a pawction in a copy of the program, which is gone afterwards.
+    pub(crate) fn call_apart(&mut self, callee: &Value, args: &[Value]) -> Result<Value> {
+        let mut copier = Copier::default();
+        let callee = copier.value(callee);
+        let loaded = self.loaded.iter().map(|(path, loaded)| {
+            let (file, module) = (loaded.file.clone(), copier.module(&loaded.module));
+            (path.clone(), Loaded { file, module })
+        });
+        let loaded = loaded.collect();
+        let module = copier.module(&self.module);
+        copier.finish();
+        drop(copier);
+
+        let loaded = std::mem::replace(&mut self.loaded, loaded);
+        let module = std::mem::replace(&mut self.module, module);
+        let rng = self.rng.clone();
+        let result = self.call(&callee, args, None);
+        self.rng = rng;
+        let own = std::mem::replace(&mut self.loaded, loaded);
+        for loaded in own.into_values() {
+            loaded.module.clear();
+        }
+        std::mem::replace(&mut self.module, module).clear();
+        result
+    }
+
+    /// Whether a pawction that `litter` called is running.
+    pub(crate) fn is_apart(&self) -> bool {
+        !self.litters.is_empty()
     }
 
     pub fn print(&mut self, line: &str) {
@@ -572,9 +607,21 @@ impl Interpreter {
                         break;
                     }
 
+                    Op::Check(ty) => {
+                        let (ty, what) = &tables.types[ty as usize];
+                        let value = self.pop();
+                        self.push(ty.check(value, what)?);
+                    }
+
                     Op::Define(place) => {
                         let value = self.pop();
-                        self.define(&tables.places[place as usize], value, call);
+                        match &tables.places[place as usize] {
+                            // Most are, and nothing can go wrong there.
+                            Place::Local(slot) => {
+                                self.stack[call.base + *slot as usize] = Slot::Value(value);
+                            }
+                            place => self.define(place, value, call)?,
+                        }
                     }
                     Op::DefineEach(slot) => {
                         let variable = Shared::new(Some(self.pop()));
@@ -583,7 +630,12 @@ impl Interpreter {
                     Op::Assign(place) => {
                         let value = self.pop();
                         let place = &tables.places[place as usize];
-                        if !self.put(place, value, call) {
+                        if let Place::Local(slot) = place
+                            && let slot = &mut self.stack[call.base + *slot as usize]
+                            && matches!(slot, Slot::Value(_))
+                        {
+                            *slot = Slot::Value(value);
+                        } else if !self.put(place, value, call)? {
                             return Err(self.never_scratched(place, call));
                         }
                     }
@@ -655,6 +707,14 @@ impl Interpreter {
                         let to = switch.cases.find(&self.pop());
                         call.at = to.unwrap_or(switch.otherwise) as usize;
                     }
+                    Op::IfSame(to) => {
+                        let label = self.pop();
+                        if matches!(self.stack.last(), Some(Slot::Value(value)) if *value == label)
+                        {
+                            self.stack.pop();
+                            call.at = to as usize;
+                        }
+                    }
                     Op::Walk => {
                         let walk = Walk::over(self.pop())?;
                         self.stack.push(Slot::Walk(Box::new(walk)));
@@ -678,7 +738,7 @@ impl Interpreter {
                     Op::ImportPackage(import) => {
                         let (package, places) = &tables.packages[import as usize];
                         for (value, place) in package.values().zip(places) {
-                            self.define(place, value, call);
+                            self.define(place, value, call)?;
                         }
                     }
                     Op::ImportFile(import) => {
@@ -837,11 +897,12 @@ impl Interpreter {
                 }
                 self.get(&loose.2, call)
             }
+            Place::Typed(typed) => self.get(&typed.place, call),
         }
     }
 
     /// `scratch`: gives a variable its value, whether or not it had one.
-    fn define(&mut self, place: &Place, value: Value, call: &Call) {
+    fn define(&mut self, place: &Place, value: Value, call: &Call) -> Result<()> {
         match place {
             Place::Local(slot) => self.stack[call.base + *slot as usize] = Slot::Value(value),
             Place::Shared(slot) => self.shared(*slot, call).set(value),
@@ -850,15 +911,26 @@ impl Interpreter {
                     variable.set(value);
                 }
             }
-            Place::Global(global) => call.closure.module.set(global.place, value),
+            Place::Global(global) => call.closure.module.set(global.place, value, None),
+            Place::Typed(typed) => {
+                let value = typed.check(value)?;
+                match &typed.place {
+                    Place::Global(global) => {
+                        let module = &call.closure.module;
+                        module.set(global.place, value, Some(typed.ty));
+                    }
+                    place => self.define(place, value, call)?,
+                }
+            }
             Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => {
                 unreachable!("nothing is `scratch`ed there")
             }
         }
+        Ok(())
     }
 
     /// `amew`: changes a variable, or says that there is none by that name.
-    fn put(&mut self, place: &Place, value: Value, call: &Call) -> bool {
+    fn put(&mut self, place: &Place, value: Value, call: &Call) -> Result<bool> {
         let is_set = match place {
             Place::Local(slot) => {
                 matches!(self.stack[call.base + *slot as usize], Slot::Value(_))
@@ -869,7 +941,12 @@ impl Interpreter {
                 Captured::Pawction(_) => false,
             },
             Place::Global(global) => {
-                global.prelude.is_some() || call.closure.module.is_set(global.place)
+                let module = &call.closure.module;
+                let is_set = global.prelude.is_some() || module.is_set(global.place);
+                if is_set {
+                    module.change(global.place, value)?;
+                }
+                return Ok(is_set);
             }
             Place::Itself | Place::NoSelf => false,
             Place::Maybe(maybe) => {
@@ -883,15 +960,21 @@ impl Interpreter {
                     && names.borrow().contains_key(&loose.1)
                 {
                     names.borrow_mut().insert(loose.1.clone(), value);
-                    return true;
+                    return Ok(true);
                 }
                 return self.put(&loose.2, value, call);
             }
+            Place::Typed(typed) => {
+                if self.get(&typed.place, call).is_none() {
+                    return Ok(false);
+                }
+                return self.put(&typed.place, typed.check(value)?, call);
+            }
         };
         if is_set {
-            self.define(place, value, call);
+            self.define(place, value, call)?;
         }
-        is_set
+        Ok(is_set)
     }
 
     /// Runs `change` on the whiskers in a variable, if that is what it holds.
@@ -912,6 +995,7 @@ impl Interpreter {
                 Captured::Pawction(_) => None,
             },
             Place::Global(global) => call.closure.module.with_str(global.place, change),
+            Place::Typed(typed) => self.with_str(&typed.place, call, change),
             Place::Itself | Place::NoSelf | Place::Maybe(_) | Place::Loose(_) => None,
         }
     }
@@ -973,7 +1057,7 @@ impl Interpreter {
                 continue;
             }
             if let Some((_, place)) = import.declared.iter().find(|(own, _)| *own == name) {
-                self.define(place, value, call);
+                self.define(place, value, call)?;
             } else if import.loose.is_some() {
                 loose.insert(name, value);
             } else {
@@ -984,7 +1068,7 @@ impl Interpreter {
             if let Some(Value::Object(earlier)) = self.get(place, call) {
                 earlier.borrow_mut().extend(loose);
             } else {
-                self.define(place, Value::object(loose), call);
+                self.define(place, Value::object(loose), call)?;
             }
         }
         Ok(())

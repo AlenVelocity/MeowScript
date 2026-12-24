@@ -69,13 +69,14 @@ Prebuilt binaries for Windows x64, macOS (Apple silicon and Intel), and Linux (x
 With a Rust toolchain (1.88 or newer):
 
 ```bash
-cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.2.0 meowscript-cli
+cargo install --git https://github.com/AlenVelocity/MeowScript --tag v0.2.1 meowscript-cli
 ```
 
 ```
 meowscript                    # the REPL
 meowscript hello.meow         # run a file
 meowscript hello.meow a b     # run it with arguments, for args()
+meowscript build hello.meow   # compile it into a program of its own
 meowscript eval "1 + 2"       # evaluate a snippet
 meowscript packages           # what the nya: pawckages contain
 ```
@@ -87,9 +88,12 @@ Changes between versions are in [CHANGELOG.md](CHANGELOG.md).
 ```
 crates/meowscript        the language: lexer, parser, compiler, interpreter, standard library
 crates/meowscript-cli    the `meowscript` binary (runner and REPL)
+crates/meowscript-native the native compiler behind `meowscript build`
 crates/meowscript-wasm   the wasm-bindgen entry point for the browser
 examples/                programs; those with a .out file are snapshot-tested
 examples/ts_scanner/     TypeScript's scanner, ported to MeowScript and checked against the original
+examples/ts_parser/      TypeScript's parser, the same way and made for speed
+examples/ts_checker/     TypeScript's type checker, translated from Go
 site/                    the playground and docs (Next.js)
 ```
 
@@ -114,4 +118,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Cat puns welcome.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). `examples/ts_scanner` has [its own notices](examples/ts_scanner/NOTICE.md).
+MIT, see [LICENSE](LICENSE). `examples/ts_scanner`, `examples/ts_parser` and `examples/ts_checker` have [their](examples/ts_scanner/NOTICE.md) [own](examples/ts_parser/NOTICE.md) [notices](examples/ts_checker/NOTICE.md).

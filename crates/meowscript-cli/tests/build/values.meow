@@ -1,0 +1,86 @@
+// Numbers, furrballs and objects: every way that a value is stored, and what happens where two
+// of them meet.
+pawckage "nya:furrball";
+pawckage "nya:catculator";
+pawckage "nya:clawtility";
+
+// Whole numbers past where they are exact, and zeros with a sign.
+purr(9007199254740991 + 1, 9007199254740993, 123456789012345680 * 3, 1e21, 1e-7, 5e-324);
+purr(-0, 0 * -1, 0 - 0, -(1 - 1), 1.5 - 1.5, max(-0, 0), min(0, -0), "" + -0);
+scratch big = 3;
+fur i ~ 60 { amew big = big * 3; }
+purr(big, big % 7, -big % 7, 7 % -3, -7 % 3, 5.5 % 2);
+purr(1 << 52, 1 << 62, -1 >> 3, -8 >> 1, 5 & 3, 5 | 3, 5 ^ 3, -1 & 255);
+purr(floor(7 / 2), floor(-7 / 2), ceil(7 / 2), ceil(-7 / 2), round(7 / 2), round(-7 / 2), trunc(-7 / 2));
+purr(floor(9007199254740993 / 2), modulo(-7, 3), modulo(7, -3), abs(-3), pow(2, 0.5), sqrt(2));
+purr(INFINITY, -INFINITY, INFINITY - INFINITY, 7 / 2, 6 / 2, 0.1 + 0.2);
+scratch total = 0;
+fur i ~ 1000 { amew total += i * i; }
+purr(total);
+
+// The value of a block that may be several kinds.
+purr(-curious { 100 } caught { clawful });
+purr(-(purrhaps clawful { clawful } meowtually { purrfect } && -1));
+scratch anything = [1, 1.5, "a", "", "word", mew, purrfect, [1], { a: 1 }, clawful];
+fur a ~ anything {
+  purr(a, furreal a, !a, a || "or", a && "and", [a], { a: a });
+  fur b ~ anything { purr(a == b, a != b); }
+}
+scratch maybe = mew;
+fur i ~ 3 { purr(maybe, maybe == i, maybe == mew); amew maybe = i; }
+scratch first = [];
+purr(first == [], [first] == [[]], mew == clawful, 0 == clawful, "" == mew);
+
+// Furrballs that share and that change under a loop.
+scratch cats = ["Tom", "Mia"];
+scratch same = cats;
+push(same, "Luna");
+purr(cats, cats == same, cats[-1], cats[0], length(cats));
+amew cats[-1] = "Leo";
+amew cats[0] += "my";
+purr(same, reverse(cats), slice(cats, 1), slice(cats, -2, -1), cats + ["Sam"], pounce(cats), cats);
+scratch numbers = [3, 1, 2];
+fur n ~ numbers { purrhaps length(numbers) < 6 { push(numbers, n * 10); } purr(n); }
+amew numbers[0] = 0.5;
+amew numbers[1] /= 4;
+purr(numbers, sort(numbers), min(numbers), max(1, 2.5), reduce(numbers, pawction(a, b) { a + b }, 0));
+purr(sort(["b", "a", "é", "B", ""]), sort([3, 1, 2], pawction(a, b) { b - a }));
+purr(range(3), range(2, 5), range(9, 0, -4), 2 ~ range(3), "2" ~ range(3));
+scratch grid = map(range(3), pawction(y) { map(range(3), pawction(x) { x * y }) });
+amew grid[1][2] = 100;
+purr(grid);
+
+// Objects: with the same keys everywhere, with keys that are worked out, and with cycles.
+scratch cat = { name: "Tom", age: 3, "toy box": ["ball"], é: 1, tail: mew };
+amew cat's age += 1;
+amew cat's name = "Tim";
+purr(cat, cat's name, cat["age"], keys(cat), values(cat), "age" ~ cat, "nope" ~ cat);
+scratch key = "lives";
+amew cat[key] = 9;
+amew cat's friend = cat;
+purr(cat, cat's friend's friend's age, cat's nope, remove(cat, "é"), length(cat));
+fur name ~ cat { purr(name); }
+scratch counts = {};
+fur letter ~ "hello wörld" { amew counts[letter] = (counts[letter] || 0) + 1; }
+purr(counts, counts == { h: 1 }, { a: 1, b: 2 } == { b: 2, a: 1 });
+scratch loop = [1];
+push(loop, loop);
+purr(loop, loop == loop);
+fur i ~ 3 { fur j ~ 3 { purrhaps j == 1 { continue; } purrhaps i == 2 { hiss; } purr(i, j); } }
+scratch lives = 9;
+furrever lives > 0 { amew lives -= 4; purr(lives); }
+
+// ---- One and the same ----
+scratch tom = { name: "Tom", toys: ["yarn"] };
+scratch twin = { name: "Tom", toys: ["yarn"] };
+scratch same_tom = tom;
+purr(tom == twin, is_same(tom, twin), is_same(tom, same_tom));
+purr(is_same(tom's toys, same_tom's toys), is_same(tom's toys, twin's toys));
+purr(is_same(mew, mew), is_same(tom, mew), is_same(1, 1), is_same("yarn", "ya" + "rn"), is_same(1, "1"));
+scratch things = [1, "a", tom, [1], mew, purrfect];
+purr(is_same(things[2], tom), is_same(things[2], twin), is_same(things[3], [1]), is_same(things[3], things[3]));
+scratch maybe = purrhaps length(args()) > 100 { tom } meowtually { mew };
+purr(is_same(maybe, tom), is_same(maybe, mew), is_same(maybe, maybe));
+pawction play() { 1 }
+scratch game = play;
+purr(is_same(game, play), is_same(game, args));

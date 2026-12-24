@@ -1,0 +1,68 @@
+// Skipping letters, near the ends of blocks of 16 and with letters that aren't ASCII.
+pawckage "nya:whiskers";
+pawckage "nya:furrball";
+
+pawction slowly(text, letters, from, past) {
+    scratch at = from;
+    furrever at < length(text) {
+        purrhaps includes(letters, text[at]) != past { hiss; }
+        amew at += 1;
+    }
+    at
+}
+
+scratch SPACES = " \t";
+fur base ~ ["cat nap", " \t  \tfur", "aé🐱b\u{2028}c", "", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab", "éééééééééééééééééééé a", "\u{7f}~\u{0}@`PQ"] {
+    fur times ~ [1, 3, 7] {
+        scratch text = base * times;
+        fur letters ~ ["a", "", " \t", "é", "ca\u{2028}", "🐱éa ", "\u{0}~\u{7f}Pp"] {
+            fur from ~ length(text) + 1 {
+                scratch to = skip_to(text, letters, from);
+                scratch past = skip_past(text, letters, from);
+                purrhaps to != slowly(text, letters, from, clawful) { purr("skip_to", text, letters, from, to); }
+                purrhaps past != slowly(text, letters, from, purrfect) { purr("skip_past", text, letters, from, past); }
+            }
+        }
+        purr(skip_past(text, SPACES), skip_to(text, " \t"), skip_to(text, "\u{2028}\n"), skip_past(text, "aé", -3), skip_to(text, "a", 1.5));
+    }
+}
+fur bad ~ [pawction() { skip_to(1, "a") }, pawction() { skip_past("a", mew) }, pawction() { skip_past("a", "a", "b") }] {
+    curious { bad(); } caught e { purr(e's message); }
+}
+
+// Parts that are only compared.
+scratch WORDS = ["cat", "é🐱", "", "a", "a cat that is longer than sixteen letters", mew, "cab"];
+fur text ~ ["a cat", "cat é🐱 cat", "a cat that is longer than sixteen letters", ""] {
+    fur from ~ [0, 2, 4, -3, -1, 100] {
+        fur to ~ [0, 1, 3, 5, 6, -1, 41, 1.5] {
+            curious {
+                scratch hits = [];
+                fur i ~ length(WORDS) {
+                    purrhaps slice(text, from, to) == WORDS[i] { push(hits, i); }
+                    purrhaps WORDS[i] != slice(text, from, to) { push(hits, -i); }
+                }
+                purr(text, from, to, hits, slice(text, from) == slice(text, to));
+            } caught e { purr(e's message); }
+        }
+    }
+}
+purr(slice("tail", 1) == "ail" && slice("tail", 0, 1) == slice("cat", -1), slice([1, 2], 1) == [2]);
+
+// Room for more changes nothing but the time it takes.
+scratch pile = [1, 2];
+purr(make_room(pile, 1000), length(pile), make_room(pile, 0), make_room(pile, -5), make_room(pile, 1.5));
+fur i ~ 3000 { push(pile, i, i * 2, -i); }
+purr(length(pile), pile[1], pile[9001], slice(pile, -4));
+purr(length(make_room([], 1e18)), length(make_room(["a", mew], -1e300)));
+scratch words = make_room([], 100);
+push(words, "purr", "nap");
+purr(words, push([], 1, 2, 3), push([1], "a", mew, [2]));
+fur bad ~ [pawction() { make_room("a", 1) }, pawction() { make_room([], "a") }] {
+    curious { bad(); } caught e { purr(e's message); }
+}
+fur far ~ [1e18, 1e300, -1e300, 4294967296, -4294967296] {
+    fur text ~ ["cat", "é🐱"] {
+        curious { purr(skip_to(text, "t", far), skip_past(text, "c", far), slice(text, far) == ""); } caught e { purr(e's message); }
+        curious { purr(code_at(text, far)); } caught e { purr(e's message); }
+    }
+}

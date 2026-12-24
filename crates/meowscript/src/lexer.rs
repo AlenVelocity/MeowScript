@@ -342,6 +342,7 @@ impl<'a> Lexer<'a> {
             ']' => TokenKind::RBracket,
             ',' => TokenKind::Comma,
             ':' => TokenKind::Colon,
+            '?' => TokenKind::Question,
             ';' => TokenKind::Semicolon,
             other => {
                 return Err(Error::syntax(

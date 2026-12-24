@@ -1,0 +1,176 @@
+// Checks what a tsconfig.json asks for, and with `watching` again each time that a file changes.
+// Then only the files are checked that can tell the difference, in copies of the program that have
+// everything read and nothing checked. So no old answer is ever in the way.
+pawckage "nya:catculator";
+pawckage "nya:clawtility";
+pawckage "nya:furrball";
+pawckage "nya:scratchpad";
+pawckage "nya:whiskers";
+pawckage "./checker";
+pawckage "./config";
+
+pawction check_project(path, library, checkers, watching) {
+    purrhaps !exists(path) { yowl(`Hiss! there's no ${path}`); }
+    scratch full = full_path(path);
+    scratch config_path = purrhaps exists(full + "/tsconfig.json") { full + "/tsconfig.json" } meowtually { full };
+    furrever {
+        scratch problems = check_config(config_path, library, checkers, watching);
+        purrhaps !watching { tail problems; }
+    }
+}
+
+pawction check_config(config_path, library, checkers, watching) {
+    scratch start = now();
+    amew REAL[0] = purrfect;
+    amew SHOWN_FROM[0] = parts_of(full_path("."));
+    scratch root = directory_of(config_path);
+    scratch config = read_config(config_path, root, 0);
+    scratch chosen = files_of(config, root);
+    scratch has_own = length(filter(config's options, pawction(option) { option's name == "nolib" && option's value's text == "true" })) > 0;
+    purrhaps !has_own && !exists(library + "/lib.d.ts") {
+        yowl(`Hiss! --lib is where TypeScript's lib.d.ts is, and it isn't in "${library}"`);
+    }
+    scratch project = load_project(options_of(config), library, root, chosen's files);
+    scratch reports = {};
+    pawction keep(names, found) {
+        fur name ~ names { amew reports[name] = []; }
+        fur e ~ found {
+            purrhaps reports[e's file] == mew { amew reports[e's file] = []; }
+            // What's wrong with no file in particular is found each time.
+            scratch is_known = e's file == "" && length(filter(reports[""], pawction(old) { old's text == e's text })) > 0;
+            purrhaps !is_known { push(reports[e's file], e); }
+        }
+    }
+    pawction show(began, count) {
+        scratch all = unreadable(project);
+        purrhaps length(all) == 0 {
+            fur name ~ keys(reports) { fur e ~ reports[name] { push(all, e); } }
+        }
+        fur path ~ config's broken {
+            push(all, { file: path, start: 0, end: 0, code: 0, text: `${shown_name(path)}: error: this isn't right JSON.` });
+        }
+        purrhaps length(chosen's files) == 0 {
+            push(all, { file: "", start: 0, end: 0, code: 18003, text: `error TS18003: No inputs were found in config file '${config_path}'.` });
+        }
+        fur e ~ sort(all, report_order) { purr(e's text); }
+        purrhaps watching { purr(`Purr. ${length(all)} errors, ${count} files checked in ${round(now() - began)} ms.`); }
+        length(all)
+    }
+    pawction names_of_all() { map(project's files, pawction(file) { file_name_of(file) }) }
+    pawction checkers_of(count) { purrhaps checkers > 0 { min(checkers, max(1, count)) } meowtually { checkers_for(count) } }
+
+    // What's still to be checked, when a file couldn't be read before.
+    scratch waiting = {};
+    pawction check(names) {
+        fur name ~ names { amew waiting[name] = purrfect; }
+        purrhaps length(unreadable(project)) > 0 { tail 0; }
+        scratch count = 0;
+        fur name ~ keys(waiting) { purrhaps known_file(project, name) != 0 { amew count += 1; } }
+        scratch is_all = count == length(project's files);
+        keep(keys(waiting), check_all(project, checkers_of(count), purrhaps is_all { mew } meowtually { waiting }));
+        amew waiting = {};
+        count
+    }
+    scratch count = check(names_of_all());
+    scratch problems = show(start, count);
+    purrhaps !watching { tail problems; }
+
+    bind_all(project);
+    scratch times = {};
+    pawction look_at(path) {
+        scratch time = changed_at(path);
+        purrhaps time == mew { -1 } meowtually { time }
+    }
+    fur name ~ names_of_all() { amew times[name] = look_at(name); }
+    fur path ~ config's read { amew times[path] = look_at(path); }
+    scratch directories = {};
+    pawction watch_directories() {
+        fur path ~ chosen's directories { purrhaps directories[path] == mew { amew directories[path] = look_at(path); } }
+        fur name ~ names_of_all() {
+            scratch path = directory_of(name);
+            purrhaps directories[path] == mew { amew directories[path] = look_at(path); }
+        }
+    }
+    watch_directories();
+    // Looking at everything takes a while, and it shouldn't be all that this does. What changed lately
+    // is what changes next, so those files are looked at all the time.
+    scratch pause = 20;
+    scratch lately = [];
+    furrever {
+        scratch rested = now();
+        scratch is_new = pawction(name) { times[name] != mew && look_at(name) != times[name] };
+        furrever {
+            nap(3);
+            purrhaps now() - rested > pause || length(filter(lately, is_new)) > 0 { hiss; }
+        }
+        scratch began = now();
+        scratch changed = [];
+        fur name ~ keys(times) {
+            scratch time = look_at(name);
+            purrhaps time != times[name] {
+                amew times[name] = time;
+                push(changed, name);
+            }
+        }
+        scratch look = clawful;
+        fur path ~ keys(directories) {
+            scratch time = look_at(path);
+            purrhaps time != directories[path] {
+                amew directories[path] = time;
+                amew look = purrfect;
+            }
+        }
+        amew pause = max(20, (now() - began) * 10);
+        fur path ~ config's read { purrhaps index_of(changed, path) >= 0 { tail 0; } }
+        purrhaps length(changed) == 0 && !look { continue; }
+
+        amew lately = slice(concat(changed, filter(lately, pawction(name) { index_of(changed, name) < 0 })), 0, 8);
+        purrhaps look { amew chosen = files_of(config, root); }
+        scratch before = {};
+        fur name ~ names_of_all() { amew before[name] = purrfect; }
+        scratch seen = {};
+        scratch was_shared = {};
+        scratch is_wide = clawful;
+        fur name ~ changed {
+            scratch file: whole = known_file(project, name);
+            purrhaps file != 0 {
+                amew seen[name] = outside_of(file);
+                purrhaps is_shared(project, file) { amew was_shared[name] = purrfect; }
+            }
+        }
+        scratch files = read_again(project, changed);
+        scratch different = renew(project, root, chosen's files, changed, files, look);
+        bind_all(project);
+        scratch from = purrhaps different == mew { [] } meowtually { different };
+        fur i ~ length(changed) {
+            scratch is_same_outside = files[i] != 0 && seen[changed[i]] != mew && seen[changed[i]] == outside_of(files[i]);
+            purrhaps !is_same_outside {
+                push(from, changed[i]);
+                amew is_wide = is_wide || was_shared[changed[i]] != mew || files[i] != 0 && is_shared(project, files[i]);
+            }
+        }
+        scratch after = {};
+        fur name ~ names_of_all() {
+            amew after[name] = purrfect;
+            purrhaps before[name] == mew {
+                amew times[name] = look_at(name);
+                push(from, name);
+                amew is_wide = is_wide || is_shared(project, known_file(project, name));
+            }
+        }
+        fur name ~ keys(before) {
+            purrhaps after[name] == mew {
+                amew is_wide = is_wide || ends_with(name, ".d.ts");
+                remove(times, name);
+                remove(reports, name);
+                remove(waiting, name);
+            }
+        }
+        watch_directories();
+        scratch affected = purrhaps is_wide { names_of_all() } meowtually { reached(project, from) };
+        scratch names = concat(purrhaps affected == mew { [] } meowtually { affected }, filter(changed, pawction(name) { after[name] != mew }));
+        purrhaps length(names) == 0 { continue; }
+        amew count = check(names);
+        show(began, count);
+    }
+}
